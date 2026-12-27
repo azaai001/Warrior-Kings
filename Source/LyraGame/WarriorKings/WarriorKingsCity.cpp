@@ -20,6 +20,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "WarriorKings/WarriorKingsBlades.h"
+#include "ProceduralMeshComponent.h"
 #include "WarriorKings/WarriorKingsBats.h"
 #include "WarriorKings/WarriorKingsPaint.h"
 #include "WarriorKings/WarriorKingsStrokeBatch.h"
@@ -118,9 +119,12 @@ void UWarriorKingsCity::Build(UWorld* InWorld, const FVector& InOrigin)
 			USceneComponent* Root = NewObject<USceneComponent>(Display);
 			Display->SetRootComponent(Root);
 			Root->RegisterComponent();
-			TArray<TObjectPtr<UStaticMeshComponent>> DisplayPieces;
-			WarriorKingsBlades::BuildEben(Display, Root, DisplayPieces);
-			Display->SetActorScale3D(FVector(1.6f));
+			if (WarriorKingsBlades::AttachEben(Display, Root, FVector::ZeroVector, FRotator(0.0f, 180.0f, 0.0f), 1.6f) == nullptr)
+			{
+				TArray<TObjectPtr<UStaticMeshComponent>> DisplayPieces;
+				WarriorKingsBlades::BuildEben(Display, Root, DisplayPieces);
+				Display->SetActorScale3D(FVector(1.6f));
+			}
 			SpawnedActors.Add(Display);
 			SpawnLabel(TEXT("Eben"), Origin + FVector(220.0f, 2480.0f, 220.0f), FColor(230, 200, 120));
 		}

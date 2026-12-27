@@ -507,7 +507,11 @@ void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
 	const bool bHide = !bVisible;
 	if (BodyMesh) { BodyMesh->SetHiddenInGame(true); }
 	if (CollarMesh) { CollarMesh->SetHiddenInGame(true); }
-	if (WarriorAnim) { WarriorAnim->SetWarriorHidden(bHide); }
+	if (WarriorAnim)
+	{
+		WarriorAnim->SetWarriorHidden(bHide);
+		WarriorAnim->SetCeremonialHeld(bCeremonialBladeVisible);
+	}
 	if (WarriorMesh) { WarriorMesh->SetHiddenInGame(bHide || !bUsingWarriorModel); }
 	if (HeadMesh) { HeadMesh->SetHiddenInGame(bHide || bUsingWarriorModel); }
 	if (BladeMesh) { BladeMesh->SetHiddenInGame(true); }
@@ -524,7 +528,8 @@ void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
 	{
 		if (Piece != nullptr)
 		{
-			Piece->SetHiddenInGame(bHide || !bCeremonialBladeVisible);
+			const bool bModeledEben = WarriorAnim != nullptr && WarriorAnim->HasCeremonialEben();
+			Piece->SetHiddenInGame(bHide || !bCeremonialBladeVisible || bModeledEben);
 		}
 	}
 	for (UStaticMeshComponent* Piece : ArmorPieces)

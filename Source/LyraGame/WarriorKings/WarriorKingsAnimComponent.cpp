@@ -53,7 +53,8 @@ namespace WarriorAnim
 
 	static FAsset GAsset;
 	static TWeakObjectPtr<UTexture2D> GBodyTexture;
-	static TWeakObjectPtr<UTexture2D> GSwordTexture;
+	static TWeakObjectPtr<UTexture2D> GAdaTexture;
+	static TWeakObjectPtr<UTexture2D> GEbenTexture;
 
 	static FString FindRuntimeFile(const TCHAR* FileName)
 	{
@@ -311,8 +312,16 @@ bool UWarriorKingsAnimComponent::LoadWarrior(USceneComponent* Parent, const FVec
 
 	BodyMesh = NewObject<UProceduralMeshComponent>(GetOwner());
 	SwordMesh = NewObject<UProceduralMeshComponent>(GetOwner());
-	for (UProceduralMeshComponent* Mesh : { BodyMesh.Get(), SwordMesh.Get() })
+	if (WarriorAnim::GAsset.Meshes.Num() >= 3)
 	{
+		EbenMesh = NewObject<UProceduralMeshComponent>(GetOwner());
+	}
+	for (UProceduralMeshComponent* Mesh : { BodyMesh.Get(), SwordMesh.Get(), EbenMesh.Get() })
+	{
+		if (Mesh == nullptr)
+		{
+			continue;
+		}
 		Mesh->SetupAttachment(Parent);
 		Mesh->SetRelativeLocation(RelativeLocation);
 		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -326,13 +335,25 @@ bool UWarriorKingsAnimComponent::LoadWarrior(USceneComponent* Parent, const FVec
 		bLoaded = false;
 		BodyMesh->DestroyComponent();
 		SwordMesh->DestroyComponent();
+		if (EbenMesh) { EbenMesh->DestroyComponent(); }
 		BodyMesh = nullptr;
 		SwordMesh = nullptr;
+		EbenMesh = nullptr;
 		return false;
 	}
+	UTexture2D* AdaTexture = WarriorAnim::LoadTexture(TEXT("WarriorAda.png"), WarriorAnim::GAdaTexture);
+	if (AdaTexture == nullptr)
+	{
+		AdaTexture = WarriorAnim::LoadTexture(TEXT("WarriorSword.png"), WarriorAnim::GAdaTexture);
+	}
 	WarriorAnim::ApplyMaterial(BodyMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("WarriorBody.png"), WarriorAnim::GBodyTexture));
-	WarriorAnim::ApplyMaterial(SwordMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("WarriorSword.png"), WarriorAnim::GSwordTexture));
+	WarriorAnim::ApplyMaterial(SwordMesh, GetOwner(), AdaTexture);
+	if (EbenMesh != nullptr)
+	{
+		WarriorAnim::ApplyMaterial(EbenMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("Eben.png"), WarriorAnim::GEbenTexture));
+	}
 	bMaterialsApplied = true;
+	RefreshBladeVisibility();
 	return true;
 }
 
@@ -350,8 +371,23 @@ void UWarriorKingsAnimComponent::PlayAttack()
 
 void UWarriorKingsAnimComponent::SetWarriorHidden(bool bHidden)
 {
+	bWarriorHidden = bHidden;
 	if (BodyMesh) { BodyMesh->SetHiddenInGame(bHidden); }
-	if (SwordMesh) { SwordMesh->SetHiddenInGame(bHidden); }
+	RefreshBladeVisibility();
+}
+
+void UWarriorKingsAnimComponent::SetCeremonialHeld(bool bHeld)
+{
+	bCeremonialHeld = bHeld;
+	RefreshBladeVisibility();
+}
+
+void UWarriorKingsAnimComponent::RefreshBladeVisibility()
+{
+	const bool bShowAda = !bWarriorHidden && !bCeremonialHeld;
+	const bool bShowEben = !bWarriorHidden && bCeremonialHeld && EbenMesh != nullptr;
+	if (SwordMesh) { SwordMesh->SetHiddenInGame(!bShowAda); }
+	if (EbenMesh) { EbenMesh->SetHiddenInGame(!bShowEben); }
 }
 
 void UWarriorKingsAnimComponent::ChooseClip()
@@ -426,15 +462,19 @@ void UWarriorKingsAnimComponent::ApplyPose()
 
 	HeadRelativeLocation = FMath::Lerp(Clip->Heads[FrameA], Clip->Heads[FrameB], Alpha);
 
-	UProceduralMeshComponent* Targets[2] = { BodyMesh.Get(), SwordMesh.Get() };
-	TArray<FVector>* PositionSets[2] = { &BodyPositions, &SwordPositions };
-	TArray<FVector>* NormalSets[2] = { &BodyNormals, &SwordNormals };
-	TArray<FVector2D>* UvSets[2] = { &BodyUVs, &SwordUVs };
-	TArray<FLinearColor>* ColorSets[2] = { &BodyColors, &SwordColors };
+	UProceduralMeshComponent* Targets[3] = { BodyMesh.Get(), SwordMesh.Get(), EbenMesh.Get() };
+	TArray<FVector>* PositionSets[3] = { &BodyPositions, &SwordPositions, &EbenPositions };
+	TArray<FVector>* NormalSets[3] = { &BodyNormals, &SwordNormals, &EbenNormals };
+	TArray<FVector2D>* UvSets[3] = { &BodyUVs, &SwordUVs, &EbenUVs };
+	TArray<FLinearColor>* ColorSets[3] = { &BodyColors, &SwordColors, &EbenColors };
 	TArray<FProcMeshTangent> Tangents;
 
-	for (int32 MeshIndex = 0; MeshIndex < WarriorAnim::GAsset.Meshes.Num() && MeshIndex < 2; ++MeshIndex)
+	for (int32 MeshIndex = 0; MeshIndex < WarriorAnim::GAsset.Meshes.Num() && MeshIndex < 3; ++MeshIndex)
 	{
+		if (Targets[MeshIndex] == nullptr)
+		{
+			continue;
+		}
 		const WarriorAnim::FMesh& Source = WarriorAnim::GAsset.Meshes[MeshIndex];
 		TArray<FVector>& Positions = *PositionSets[MeshIndex];
 		TArray<FVector>& Normals = *NormalSets[MeshIndex];
