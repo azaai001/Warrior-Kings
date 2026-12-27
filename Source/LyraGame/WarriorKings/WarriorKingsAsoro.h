@@ -80,6 +80,9 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> EbenPieces;
 
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> IdiaMaskPieces;
+
 	float Health = 100.0f;
 	float MaxHealth = 100.0f;
 	float BladeCooldown = 0.0f;

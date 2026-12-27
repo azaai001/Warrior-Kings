@@ -8,6 +8,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
+#include "WarriorKings/WarriorKingsIdiaMask.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WarriorKingsMaskPickup)
 
@@ -68,6 +69,17 @@ void AWarriorKingsMaskPickup::Configure(EWarriorKingsMask InMask)
 			CrownMid->SetVectorParameterValue(TEXT("Color"), CrownColor);
 			CrownMesh->SetMaterial(0, CrownMid);
 		}
+	}
+
+	if (MaskKind == EWarriorKingsMask::Idia)
+	{
+		FaceMesh->SetHiddenInGame(true);
+		CrownMesh->SetHiddenInGame(true);
+		if (IdiaPieces.Num() == 0)
+		{
+			WarriorKingsIdiaMask::Build(this, TouchSphere, IdiaPieces, 1.35f);
+		}
+		WarriorKingsIdiaMask::SetVisible(IdiaPieces, true);
 	}
 }
 

@@ -35,6 +35,9 @@ private:
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> CrownMesh;
 
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> IdiaPieces;
+
 	EWarriorKingsMask MaskKind = EWarriorKingsMask::WarriorKings;
 	bool bAvailable = true;
 	float BobTime = 0.0f;

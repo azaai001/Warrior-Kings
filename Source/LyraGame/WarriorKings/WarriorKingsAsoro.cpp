@@ -15,6 +15,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "WarriorKings/WarriorKingsBlades.h"
+#include "WarriorKings/WarriorKingsIdiaMask.h"
 #include "WarriorKings/WarriorKingsInvader.h"
 #include "WarriorKings/WarriorKingsMaskPickup.h"
 #include "WarriorKings/WarriorKingsWorldSubsystem.h"
@@ -379,7 +380,25 @@ void AWarriorKingsAsoro::BuildArmor()
 		MaskMesh->SetRelativeLocation(FVector(16.0f, 0.0f, 78.0f));
 		MaskMesh->SetRelativeScale3D(FVector(0.28f, 0.18f, 0.34f));
 		MaskMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		{
+			if (UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, this))
+			{
+				Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.55f, 0.36f, 0.16f));
+				MaskMesh->SetMaterial(0, Mid);
+			}
+		}
 	}
+
+	WarriorKingsIdiaMask::Build(this, GetRootComponent(), IdiaMaskPieces, 0.85f);
+	for (UStaticMeshComponent* Piece : IdiaMaskPieces)
+	{
+		if (Piece != nullptr)
+		{
+			Piece->SetRelativeLocation(Piece->GetRelativeLocation() + FVector(18.0f, 0.0f, 78.0f));
+		}
+	}
+	WarriorKingsIdiaMask::SetVisible(IdiaMaskPieces, false);
 }
 
 void AWarriorKingsAsoro::SetCeremonialBladeVisible(bool bVisible)
@@ -395,11 +414,10 @@ void AWarriorKingsAsoro::ApplyMaskVisual()
 		return;
 	}
 
-	MaskMesh->SetHiddenInGame(HeldMask == EWarriorKingsMask::None || IsVanished());
-	if (HeldMask == EWarriorKingsMask::Idia)
-	{
-		MaskMesh->SetRelativeScale3D(FVector(0.32f, 0.2f, 0.4f));
-	}
+	const bool bShowWarriorMask = HeldMask == EWarriorKingsMask::WarriorKings && !IsVanished();
+	const bool bShowIdiaMask = HeldMask == EWarriorKingsMask::Idia && !IsVanished();
+	MaskMesh->SetHiddenInGame(!bShowWarriorMask);
+	WarriorKingsIdiaMask::SetVisible(IdiaMaskPieces, bShowIdiaMask);
 }
 
 void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
@@ -409,7 +427,8 @@ void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
 	if (CollarMesh) { CollarMesh->SetHiddenInGame(true); }
 	if (HeadMesh) { HeadMesh->SetHiddenInGame(bHide); }
 	if (BladeMesh) { BladeMesh->SetHiddenInGame(true); }
-	if (MaskMesh) { MaskMesh->SetHiddenInGame(bHide || HeldMask == EWarriorKingsMask::None); }
+	if (MaskMesh) { MaskMesh->SetHiddenInGame(bHide || HeldMask != EWarriorKingsMask::WarriorKings); }
+	WarriorKingsIdiaMask::SetVisible(IdiaMaskPieces, !bHide && HeldMask == EWarriorKingsMask::Idia);
 	for (UStaticMeshComponent* Piece : AdaPieces)
 	{
 		if (Piece != nullptr)
