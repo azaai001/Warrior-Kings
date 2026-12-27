@@ -19,6 +19,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "WarriorKings/WarriorKingsPaint.h"
+#include "WarriorKings/WarriorKingsStrokeBatch.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WarriorKingsCity)
 
@@ -189,7 +190,34 @@ AActor* UWarriorKingsCity::SpawnMesh(UStaticMesh* Mesh, const FVector& Location,
 
 void UWarriorKingsCity::SpawnStroke(const FVector& Location, const FRotator& Rotation, float Length, float Width, float Height, const FLinearColor& Color)
 {
-	SpawnMesh(StrokeMesh, Location, Rotation, FVector(Length / 100.0f, Width / 100.0f, Height / 100.0f), Color, false);
+	AddBatchedMesh(StrokeMesh, Location, Rotation, FVector(Length / 100.0f, Width / 100.0f, Height / 100.0f), Color);
+}
+
+void UWarriorKingsCity::EnsureStrokeBatch()
+{
+	if (StrokeBatch != nullptr || World == nullptr)
+	{
+		return;
+	}
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	StrokeBatch = World->SpawnActor<AWarriorKingsStrokeBatch>(Origin, FRotator::ZeroRotator, Params);
+	if (StrokeBatch != nullptr)
+	{
+		SpawnedActors.Add(StrokeBatch);
+	}
+}
+
+void UWarriorKingsCity::AddBatchedMesh(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color)
+{
+	EnsureStrokeBatch();
+	if (StrokeBatch == nullptr)
+	{
+		return;
+	}
+
+	StrokeBatch->AddStroke(Mesh, FTransform(Rotation, Location, Scale), Color);
 }
 
 void UWarriorKingsCity::BuildPaintedSurroundings()
@@ -201,21 +229,24 @@ void UWarriorKingsCity::BuildPaintedSurroundings()
 
 	// Painted sky: irregular stroke bands around the city, deep blue and purple above, red and gold at the horizon.
 	const float SkyRadius = 19000.0f;
-	for (int32 Band = 0; Band < 16; ++Band)
+	for (int32 Pass = 0; Pass < 2; ++Pass)
 	{
-		const float Height01 = static_cast<float>(Band) / 15.0f;
-		const float Height = 200.0f + Height01 * 9800.0f;
-		const int32 Count = 40 + (Band % 4);
-		for (int32 Index = 0; Index < Count; ++Index)
+		for (int32 Band = 0; Band < 16; ++Band)
 		{
-			const int32 Seed = 1000 + Band * 80 + Index;
-			const float Angle = (static_cast<float>(Index) / static_cast<float>(Count)) * 2.0f * PI
-				+ WarriorKingsPaint::HashRange(Seed, -0.05f, 0.05f);
-			const float Radius = SkyRadius + WarriorKingsPaint::HashRange(Seed + 1, -500.0f, 700.0f);
-			const FVector Location = Origin + FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, Height + WarriorKingsPaint::HashRange(Seed + 2, -120.0f, 120.0f));
-			const FRotator Rotation(WarriorKingsPaint::HashRange(Seed + 3, -10.0f, 10.0f), FMath::RadiansToDegrees(Angle) + 90.0f, WarriorKingsPaint::HashRange(Seed + 4, -14.0f, 14.0f));
-			const float Length = WarriorKingsPaint::HashRange(Seed + 5, 2800.0f, 4600.0f);
-			SpawnStroke(Location, Rotation, Length, WarriorKingsPaint::HashRange(Seed + 7, 280.0f, 520.0f), WarriorKingsPaint::HashRange(Seed + 6, 420.0f, 760.0f), WarriorKingsPaint::SkyBand(Height01, Seed));
+			const float Height01 = static_cast<float>(Band) / 15.0f;
+			const float Height = 200.0f + Height01 * 9800.0f + static_cast<float>(Pass) * 220.0f;
+			const int32 Count = 44 + (Band % 4);
+			for (int32 Index = 0; Index < Count; ++Index)
+			{
+				const int32 Seed = 1000 + Pass * 4000 + Band * 80 + Index;
+				const float Angle = ((static_cast<float>(Index) + 0.5f * static_cast<float>(Pass)) / static_cast<float>(Count)) * 2.0f * PI
+					+ WarriorKingsPaint::HashRange(Seed, -0.04f, 0.04f);
+				const float Radius = SkyRadius + WarriorKingsPaint::HashRange(Seed + 1, -500.0f, 700.0f) + static_cast<float>(Pass) * 180.0f;
+				const FVector Location = Origin + FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, Height + WarriorKingsPaint::HashRange(Seed + 2, -140.0f, 140.0f));
+				const FRotator Rotation(WarriorKingsPaint::HashRange(Seed + 3, -10.0f, 10.0f), FMath::RadiansToDegrees(Angle) + 90.0f, WarriorKingsPaint::HashRange(Seed + 4, -14.0f, 14.0f));
+				const float Length = WarriorKingsPaint::HashRange(Seed + 5, 3400.0f, 5200.0f);
+				SpawnStroke(Location, Rotation, Length, WarriorKingsPaint::HashRange(Seed + 7, 360.0f, 640.0f), WarriorKingsPaint::HashRange(Seed + 6, 520.0f, 860.0f), WarriorKingsPaint::SkyBand(Height01, Seed));
+			}
 		}
 	}
 
@@ -227,7 +258,7 @@ void UWarriorKingsCity::BuildPaintedSurroundings()
 		const float Radius = WarriorKingsPaint::HashRange(Seed + 1, 10500.0f, 14500.0f);
 		const float Height = WarriorKingsPaint::HashRange(Seed + 2, 280.0f, 900.0f);
 		const FVector Location = Origin + FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, Height * 0.35f);
-		SpawnMesh(StrokeMesh, Location, FRotator(0.0f, WarriorKingsPaint::HashRange(Seed + 3, 0.0f, 180.0f), 0.0f), FVector(WarriorKingsPaint::HashRange(Seed + 4, 18.0f, 34.0f), WarriorKingsPaint::HashRange(Seed + 5, 8.0f, 16.0f), Height / 100.0f), WarriorKingsPaint::HillBand(Seed), false);
+		AddBatchedMesh(StrokeMesh, Location, FRotator(0.0f, WarriorKingsPaint::HashRange(Seed + 3, 0.0f, 180.0f), 0.0f), FVector(WarriorKingsPaint::HashRange(Seed + 4, 18.0f, 34.0f), WarriorKingsPaint::HashRange(Seed + 5, 8.0f, 16.0f), Height / 100.0f), WarriorKingsPaint::HillBand(Seed));
 	}
 
 	// Ground strokes inside the walls, kept off the straight streets and the gate road.
@@ -268,7 +299,7 @@ void UWarriorKingsCity::BuildPaintedSurroundings()
 		}
 		const float Radius = WarriorKingsPaint::HashRange(Seed + 1, 7600.0f, 9800.0f);
 		const FVector Base = Origin + FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 0.0f);
-		SpawnMesh(StrokeMesh, Base + FVector(0.0f, 0.0f, 220.0f), FRotator::ZeroRotator, FVector(0.7f, 0.7f, 4.4f), FLinearColor(0.28f, 0.14f, 0.06f), false);
+		AddBatchedMesh(StrokeMesh, Base + FVector(0.0f, 0.0f, 220.0f), FRotator::ZeroRotator, FVector(0.7f, 0.7f, 4.4f), FLinearColor(0.28f, 0.14f, 0.06f));
 		for (int32 Leaf = 0; Leaf < 14; ++Leaf)
 		{
 			const int32 LeafSeed = Seed + 2 + Leaf;

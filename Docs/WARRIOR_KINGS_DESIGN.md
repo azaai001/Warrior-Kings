@@ -83,7 +83,8 @@ Street lamps, oil palms, and bronze plaques can dress the city later. They are n
 
 Until custom art exists, Asoro and the invaders are simple figures. The intended look, drawn from Benin court art and dress, is:
 
-- **Asoro and Benin warriors.** Strong standing figures, close to the bronze warrior plaques: a cap or helmet, a collar, arm bands, a wrapper, and a blade or spear. Coral beads mark rank. The Warrior Kings mask is a bronze-coloured war mask.
+- **Asoro and Benin warriors.** Heavy dark metal plate, with lighter metal trim. The armor has large layered shoulder guards, a fitted chest plate, forearm bracers, an armored skirt of hanging panels, and knee and shin guards. Raised lighter bands stand in for engraved scroll patterns until finished art exists. The blade is clean metal. There is no blood on the armor or the weapon. Asoro wears this armor in the current slice, and the third-person camera shows it. Later Benin warriors, including Ologbosere and the warrior kings in battle dress, should use the same armor family, with rank shown by trim and coral rather than by a different army's kit. The Warrior Kings mask is a bronze-coloured war mask.
+- **Armor for later characters.** Oba figures in ceremony can still wear coral dress. When an Oba or war leader fights, the battle dress follows this plate style. Idia's fighting dress can use the same dark plate and lighter trim, fitted for her, while her mask stays the ivory-and-coral supreme mask.
 - **The Oba.** A high coral collar, a coral cap, layered coral strands, rich cloth, and bronze or coral ornaments. Bare feet in ceremonial dress. This look is for Ovonramwen and the earlier Obas when they appear.
 - **Idia and the Idia mask.** The mask is an ivory-coloured face with a crown of coral beads and a high collar of beads. In play it is carried as the supreme mask.
 - **British soldiers.** Dark coats, pale helmets, and rifles. The second wave adds a field cannon. They should read as invaders at the gate, not as the heroes of the scene.
@@ -94,7 +95,7 @@ Colours for the slice: red earth, coral red, bronze, ivory, deep green for the m
 
 The invasion slice should feel painted, with thick visible strokes, strong contrast, and saturated colour. The sky uses deep blues and purples above bands of red, orange, and gold. The ground and the land outside the walls use vivid greens, golds, and earth reds. Distant hills sit in blue, purple, and deep green. Benin City stays readable: walls, gate, straight streets, moat, and palace.
 
-This look is built in code when the slice starts. The game places many short stroke shapes, colours them from a fixed palette, and lights the scene with a warm sun, tinted fog, and stronger contrast. There are no imported painting files, no image textures, and no looping video. Stroke positions are jittered so the ground and sky do not read as a repeating tile.
+This look is built in code when the slice starts. The painted strokes are batched into instanced meshes, grouped by colour, so the game does not spawn one actor for every stroke. A second offset row of sky strokes helps close gaps in the sky. Colours come from a fixed palette, and the scene uses a warm sun, tinted fog, and stronger contrast. There are no imported painting files, no image textures, and no looping video. Stroke positions are jittered so the ground and sky do not read as a repeating tile.
 
 When a mask power is active, a still ring of coloured strokes appears around Asoro. The Warrior Kings vanish uses bronze, earth, and muted blue. The Idia pause uses stronger red, orange, blue, and purple. The ring follows Asoro and disappears when the power ends. It does not spin as a looping animation.
 

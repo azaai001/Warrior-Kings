@@ -42,7 +42,8 @@ public:
 	void TryBladeStrike();
 
 private:
-	void BuildPlaceholderBody();
+	void BuildArmor();
+	UStaticMeshComponent* AddArmorPiece(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color);
 	void ApplyMaskVisual();
 	void SetPlaceholderVisible(bool bVisible);
 	void PollControls(float DeltaSeconds);
@@ -68,6 +69,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> MaskMesh;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> ArmorPieces;
 
 	float Health = 100.0f;
 	float MaxHealth = 100.0f;

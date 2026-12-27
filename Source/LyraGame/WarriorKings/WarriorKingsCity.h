@@ -6,6 +6,7 @@
 #include "WarriorKingsCity.generated.h"
 
 class AActor;
+class AWarriorKingsStrokeBatch;
 class UMaterialInterface;
 class UStaticMesh;
 class UWorld;
@@ -34,6 +35,8 @@ private:
 	void SpawnLighting();
 	void BuildPaintedSurroundings();
 	void BuildMaskMood();
+	void EnsureStrokeBatch();
+	void AddBatchedMesh(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color);
 	UMaterialInterface* GetBaseMaterial() const;
 
 	UPROPERTY()
@@ -47,6 +50,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> StrokeMesh;
+
+	UPROPERTY()
+	TObjectPtr<AWarriorKingsStrokeBatch> StrokeBatch;
 
 	FVector Origin = FVector::ZeroVector;
 	bool bMaskMoodVisible = false;

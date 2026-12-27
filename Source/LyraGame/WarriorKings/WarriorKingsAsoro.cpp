@@ -59,7 +59,7 @@ AWarriorKingsAsoro::AWarriorKingsAsoro()
 void AWarriorKingsAsoro::BeginPlay()
 {
 	Super::BeginPlay();
-	BuildPlaceholderBody();
+	BuildArmor();
 	ApplyMaskVisual();
 }
 
@@ -242,39 +242,138 @@ void AWarriorKingsAsoro::TryBladeStrike()
 	}
 }
 
-void AWarriorKingsAsoro::BuildPlaceholderBody()
+UStaticMeshComponent* AWarriorKingsAsoro::AddArmorPiece(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color)
+{
+	UStaticMeshComponent* Piece = NewObject<UStaticMeshComponent>(this);
+	Piece->SetupAttachment(RootComponent);
+	Piece->SetStaticMesh(Mesh);
+	Piece->SetRelativeLocation(Location);
+	Piece->SetRelativeRotation(Rotation);
+	Piece->SetRelativeScale3D(Scale);
+	Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Piece->RegisterComponent();
+
+	if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+	{
+		if (UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, this))
+		{
+			Mid->SetVectorParameterValue(TEXT("Color"), Color);
+			Mid->SetVectorParameterValue(TEXT("BaseColor"), Color);
+			Piece->SetMaterial(0, Mid);
+		}
+	}
+
+	ArmorPieces.Add(Piece);
+	return Piece;
+}
+
+void AWarriorKingsAsoro::BuildArmor()
 {
 	UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-
-	auto Paint = [this, Base](UStaticMeshComponent* Component, UStaticMesh* Mesh, const FVector& Location, const FVector& Scale, const FLinearColor& Color)
+	if (Cylinder == nullptr || Sphere == nullptr || Cube == nullptr)
 	{
-		if (Component == nullptr)
+		return;
+	}
+
+	const FLinearColor DarkMetal(0.08f, 0.07f, 0.07f);
+	const FLinearColor Plate(0.16f, 0.13f, 0.11f);
+	const FLinearColor Trim(0.62f, 0.52f, 0.34f);
+	const FLinearColor Skin(0.32f, 0.20f, 0.13f);
+
+	// The old simple body pieces stay unused. The third-person camera shows the full armor.
+	if (BodyMesh) { BodyMesh->SetHiddenInGame(true); }
+	if (CollarMesh) { CollarMesh->SetHiddenInGame(true); }
+
+	AddArmorPiece(Cylinder, FVector(0.0f, 0.0f, -8.0f), FRotator::ZeroRotator, FVector(0.62f, 0.46f, 1.05f), DarkMetal);
+	AddArmorPiece(Cube, FVector(8.0f, 0.0f, 28.0f), FRotator::ZeroRotator, FVector(0.42f, 0.62f, 0.72f), Plate);
+	AddArmorPiece(Cube, FVector(18.0f, 0.0f, 46.0f), FRotator::ZeroRotator, FVector(0.08f, 0.50f, 0.08f), Trim);
+	AddArmorPiece(Cube, FVector(18.0f, 0.0f, 28.0f), FRotator::ZeroRotator, FVector(0.08f, 0.46f, 0.06f), Trim);
+	AddArmorPiece(Cube, FVector(18.0f, 0.0f, 12.0f), FRotator::ZeroRotator, FVector(0.08f, 0.40f, 0.06f), Trim);
+
+	// Raised lighter bands suggest engraved scrollwork without a texture.
+	for (int32 Index = 0; Index < 6; ++Index)
+	{
+		const float Side = (Index % 2 == 0) ? -1.0f : 1.0f;
+		const float Height = 18.0f + static_cast<float>(Index / 2) * 14.0f;
+		AddArmorPiece(Cylinder, FVector(20.0f, Side * 12.0f, Height), FRotator(0.0f, 0.0f, 90.0f), FVector(0.10f, 0.10f, 0.04f), Trim);
+	}
+
+	// Layered shoulder guards.
+	AddArmorPiece(Cube, FVector(0.0f, -42.0f, 52.0f), FRotator(0.0f, 0.0f, 18.0f), FVector(0.55f, 0.38f, 0.16f), Plate);
+	AddArmorPiece(Cube, FVector(-4.0f, -50.0f, 42.0f), FRotator(0.0f, 0.0f, 28.0f), FVector(0.48f, 0.34f, 0.12f), DarkMetal);
+	AddArmorPiece(Cube, FVector(-8.0f, -56.0f, 32.0f), FRotator(0.0f, 0.0f, 36.0f), FVector(0.40f, 0.28f, 0.10f), Plate);
+	AddArmorPiece(Cube, FVector(0.0f, 42.0f, 52.0f), FRotator(0.0f, 0.0f, -18.0f), FVector(0.55f, 0.38f, 0.16f), Plate);
+	AddArmorPiece(Cube, FVector(-4.0f, 50.0f, 42.0f), FRotator(0.0f, 0.0f, -28.0f), FVector(0.48f, 0.34f, 0.12f), DarkMetal);
+	AddArmorPiece(Cube, FVector(-8.0f, 56.0f, 32.0f), FRotator(0.0f, 0.0f, -36.0f), FVector(0.40f, 0.28f, 0.10f), Plate);
+	AddArmorPiece(Cube, FVector(0.0f, -42.0f, 58.0f), FRotator(0.0f, 0.0f, 18.0f), FVector(0.50f, 0.34f, 0.04f), Trim);
+	AddArmorPiece(Cube, FVector(0.0f, 42.0f, 58.0f), FRotator(0.0f, 0.0f, -18.0f), FVector(0.50f, 0.34f, 0.04f), Trim);
+
+	// Arms and bracers.
+	AddArmorPiece(Cylinder, FVector(4.0f, -34.0f, 18.0f), FRotator(0.0f, 0.0f, 12.0f), FVector(0.18f, 0.18f, 0.42f), DarkMetal);
+	AddArmorPiece(Cylinder, FVector(4.0f, 34.0f, 18.0f), FRotator(0.0f, 0.0f, -12.0f), FVector(0.18f, 0.18f, 0.42f), DarkMetal);
+	AddArmorPiece(Cylinder, FVector(10.0f, -38.0f, -8.0f), FRotator(70.0f, 0.0f, 0.0f), FVector(0.20f, 0.20f, 0.38f), Plate);
+	AddArmorPiece(Cylinder, FVector(10.0f, 38.0f, -8.0f), FRotator(-70.0f, 0.0f, 0.0f), FVector(0.20f, 0.20f, 0.38f), Plate);
+	AddArmorPiece(Cylinder, FVector(10.0f, -38.0f, 4.0f), FRotator(70.0f, 0.0f, 0.0f), FVector(0.22f, 0.22f, 0.05f), Trim);
+	AddArmorPiece(Cylinder, FVector(10.0f, 38.0f, 4.0f), FRotator(-70.0f, 0.0f, 0.0f), FVector(0.22f, 0.22f, 0.05f), Trim);
+
+	// Armored skirt panels.
+	AddArmorPiece(Cube, FVector(16.0f, 0.0f, -28.0f), FRotator::ZeroRotator, FVector(0.10f, 0.42f, 0.55f), Plate);
+	AddArmorPiece(Cube, FVector(-14.0f, 0.0f, -28.0f), FRotator::ZeroRotator, FVector(0.10f, 0.40f, 0.50f), DarkMetal);
+	AddArmorPiece(Cube, FVector(2.0f, -28.0f, -26.0f), FRotator(0.0f, 0.0f, 8.0f), FVector(0.28f, 0.10f, 0.48f), Plate);
+	AddArmorPiece(Cube, FVector(2.0f, 28.0f, -26.0f), FRotator(0.0f, 0.0f, -8.0f), FVector(0.28f, 0.10f, 0.48f), Plate);
+	AddArmorPiece(Cube, FVector(18.0f, 0.0f, -8.0f), FRotator::ZeroRotator, FVector(0.06f, 0.36f, 0.05f), Trim);
+
+	// Legs, knees, and shins.
+	AddArmorPiece(Cylinder, FVector(0.0f, -16.0f, -48.0f), FRotator::ZeroRotator, FVector(0.20f, 0.20f, 0.42f), DarkMetal);
+	AddArmorPiece(Cylinder, FVector(0.0f, 16.0f, -48.0f), FRotator::ZeroRotator, FVector(0.20f, 0.20f, 0.42f), DarkMetal);
+	AddArmorPiece(Sphere, FVector(8.0f, -16.0f, -62.0f), FRotator::ZeroRotator, FVector(0.22f, 0.22f, 0.20f), Plate);
+	AddArmorPiece(Sphere, FVector(8.0f, 16.0f, -62.0f), FRotator::ZeroRotator, FVector(0.22f, 0.22f, 0.20f), Plate);
+	AddArmorPiece(Cylinder, FVector(2.0f, -16.0f, -82.0f), FRotator::ZeroRotator, FVector(0.18f, 0.18f, 0.36f), Plate);
+	AddArmorPiece(Cylinder, FVector(2.0f, 16.0f, -82.0f), FRotator::ZeroRotator, FVector(0.18f, 0.18f, 0.36f), Plate);
+	AddArmorPiece(Cylinder, FVector(2.0f, -16.0f, -70.0f), FRotator::ZeroRotator, FVector(0.20f, 0.20f, 0.04f), Trim);
+	AddArmorPiece(Cylinder, FVector(2.0f, 16.0f, -70.0f), FRotator::ZeroRotator, FVector(0.20f, 0.20f, 0.04f), Trim);
+
+	if (HeadMesh != nullptr)
+	{
+		HeadMesh->SetStaticMesh(Sphere);
+		HeadMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 78.0f));
+		HeadMesh->SetRelativeScale3D(FVector(0.40f, 0.40f, 0.40f));
+		HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
 		{
-			return;
-		}
-		Component->SetStaticMesh(Mesh);
-		Component->SetRelativeLocation(Location);
-		Component->SetRelativeScale3D(Scale);
-		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		if (Base != nullptr)
-		{
-			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, this);
-			if (Mid != nullptr)
+			if (UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, this))
 			{
-				Mid->SetVectorParameterValue(TEXT("Color"), Color);
-				Component->SetMaterial(0, Mid);
+				Mid->SetVectorParameterValue(TEXT("Color"), Skin);
+				HeadMesh->SetMaterial(0, Mid);
 			}
 		}
-	};
+	}
 
-	Paint(BodyMesh, Cylinder, FVector(0.0f, 0.0f, -10.0f), FVector(0.7f, 0.5f, 1.15f), FLinearColor(0.62f, 0.28f, 0.14f));
-	Paint(HeadMesh, Sphere, FVector(0.0f, 0.0f, 78.0f), FVector(0.42f, 0.42f, 0.42f), FLinearColor(0.36f, 0.22f, 0.14f));
-	Paint(CollarMesh, Cylinder, FVector(0.0f, 0.0f, 48.0f), FVector(0.85f, 0.85f, 0.18f), FLinearColor(0.75f, 0.2f, 0.12f));
-	Paint(BladeMesh, Cube, FVector(46.0f, 28.0f, 10.0f), FVector(0.08f, 0.08f, 1.15f), FLinearColor(0.7f, 0.7f, 0.72f));
-	Paint(MaskMesh, Sphere, FVector(18.0f, 0.0f, 78.0f), FVector(0.28f, 0.18f, 0.34f), FLinearColor(0.55f, 0.36f, 0.16f));
+	if (BladeMesh != nullptr)
+	{
+		BladeMesh->SetStaticMesh(Cube);
+		BladeMesh->SetRelativeLocation(FVector(42.0f, 30.0f, 8.0f));
+		BladeMesh->SetRelativeScale3D(FVector(0.07f, 0.07f, 1.2f));
+		BladeMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		{
+			if (UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, this))
+			{
+				Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.72f, 0.72f, 0.74f));
+				BladeMesh->SetMaterial(0, Mid);
+			}
+		}
+	}
+
+	if (MaskMesh != nullptr)
+	{
+		MaskMesh->SetStaticMesh(Sphere);
+		MaskMesh->SetRelativeLocation(FVector(16.0f, 0.0f, 78.0f));
+		MaskMesh->SetRelativeScale3D(FVector(0.28f, 0.18f, 0.34f));
+		MaskMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
 }
 
 void AWarriorKingsAsoro::ApplyMaskVisual()
@@ -294,11 +393,18 @@ void AWarriorKingsAsoro::ApplyMaskVisual()
 void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
 {
 	const bool bHide = !bVisible;
-	if (BodyMesh) { BodyMesh->SetHiddenInGame(bHide); }
+	if (BodyMesh) { BodyMesh->SetHiddenInGame(true); }
+	if (CollarMesh) { CollarMesh->SetHiddenInGame(true); }
 	if (HeadMesh) { HeadMesh->SetHiddenInGame(bHide); }
-	if (CollarMesh) { CollarMesh->SetHiddenInGame(bHide); }
 	if (BladeMesh) { BladeMesh->SetHiddenInGame(bHide); }
 	if (MaskMesh) { MaskMesh->SetHiddenInGame(bHide || HeldMask == EWarriorKingsMask::None); }
+	for (UStaticMeshComponent* Piece : ArmorPieces)
+	{
+		if (Piece != nullptr)
+		{
+			Piece->SetHiddenInGame(bHide);
+		}
+	}
 }
 
 void AWarriorKingsAsoro::PollControls(float DeltaSeconds)
