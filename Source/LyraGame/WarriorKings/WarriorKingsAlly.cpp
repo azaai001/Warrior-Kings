@@ -10,6 +10,7 @@
 #include "Materials/MaterialInterface.h"
 #include "WarriorKings/WarriorKingsBlades.h"
 #include "WarriorKings/WarriorKingsInvader.h"
+#include "WarriorKings/WarriorKingsAnimComponent.h"
 #include "WarriorKings/WarriorKingsWarriorMesh.h"
 #include "ProceduralMeshComponent.h"
 
@@ -45,6 +46,16 @@ void AWarriorKingsAlly::BuildPiece(UStaticMesh* Mesh, const FVector& Location, c
 
 void AWarriorKingsAlly::BuildArmor()
 {
+	WarriorAnim = NewObject<UWarriorKingsAnimComponent>(this);
+	WarriorAnim->RegisterComponent();
+	if (WarriorAnim->LoadWarrior(GetRootComponent(), FVector::ZeroVector))
+	{
+		LastLocation = GetActorLocation();
+		return;
+	}
+	WarriorAnim->DestroyComponent();
+	WarriorAnim = nullptr;
+
 	WarriorMesh = WarriorKingsWarriorMesh::Attach(this, GetRootComponent(), FVector::ZeroVector);
 	if (WarriorMesh != nullptr)
 	{
@@ -89,6 +100,12 @@ void AWarriorKingsAlly::Rally()
 void AWarriorKingsAlly::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (WarriorAnim != nullptr && WarriorAnim->IsLoaded() && DeltaSeconds > 0.0f)
+	{
+		const float Speed = FVector::Dist2D(GetActorLocation(), LastLocation) / DeltaSeconds;
+		WarriorAnim->SetLocomotion(bRallied ? Speed : 0.0f);
+		LastLocation = GetActorLocation();
+	}
 	if (!bRallied)
 	{
 		return;
@@ -118,6 +135,10 @@ void AWarriorKingsAlly::Tick(float DeltaSeconds)
 	{
 		Target->ReceiveBladeHit(18.0f);
 		AttackCooldown = 0.85f;
+		if (WarriorAnim != nullptr && WarriorAnim->IsLoaded())
+		{
+			WarriorAnim->PlayAttack();
+		}
 	}
 }
 

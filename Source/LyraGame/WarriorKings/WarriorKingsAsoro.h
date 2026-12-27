@@ -10,6 +10,7 @@
 class UCameraComponent;
 class UProceduralMeshComponent;
 class USpringArmComponent;
+class UWarriorKingsAnimComponent;
 class UStaticMeshComponent;
 class UWarriorKingsWorldSubsystem;
 
@@ -87,7 +88,11 @@ private:
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> WarriorMesh;
 
+	UPROPERTY()
+	TObjectPtr<UWarriorKingsAnimComponent> WarriorAnim;
+
 	bool bUsingWarriorModel = false;
+	FVector LastMaskHead = FVector::ZeroVector;
 
 	float Health = 100.0f;
 	float MaxHealth = 100.0f;

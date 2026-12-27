@@ -1,0 +1,44 @@
+// Plays the baked warrior animation with runtime skinning.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "WarriorKingsAnimComponent.generated.h"
+
+class UProceduralMeshComponent;
+
+UCLASS()
+class LYRAGAME_API UWarriorKingsAnimComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	UWarriorKingsAnimComponent();
+
+	bool LoadWarrior(USceneComponent* Parent, const FVector& RelativeLocation);
+	void SetLocomotion(float Speed);
+	void PlayAttack();
+	void SetWarriorHidden(bool bHidden);
+	FVector GetHeadRelativeLocation() const { return HeadRelativeLocation; }
+	bool IsLoaded() const { return bLoaded; }
+
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+private:
+	void ApplyPose();
+	void ChooseClip();
+
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> BodyMesh;
+
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> SwordMesh;
+
+	FString CurrentClip = TEXT("Sword_Idle");
+	float ClipTime = 0.0f;
+	float Speed = 0.0f;
+	bool bAttacking = false;
+	bool bLoaded = false;
+	FVector HeadRelativeLocation = FVector(0.0f, 0.0f, 170.0f);
+};

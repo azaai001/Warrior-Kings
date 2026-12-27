@@ -117,11 +117,13 @@ The city, invaders, masks, and strokes are still placeholders. Finished Benin ar
 
 ## Warrior model
 
-Asoro and the allied Benin warriors use `warrior-trellis-community.glb`. The owner supplied that model and approved its use. It was generated with Microsoft TRELLIS from the owner's own character image. TRELLIS is under the MIT license. The original file is stored at `Content/WarriorKings/Source/warrior-trellis-community.glb`.
+Asoro and the allied Benin warriors use the owner-approved rigged model `warrior_rigged_v5`. The earlier static TRELLIS mesh remains only as a fallback. The rigged model was generated from the owner's character and then given an upright stance, a 25-bone skeleton, and animation clips. It is not the Unreal Engine 5 mannequin skeleton.
 
-The source mesh is a static textured mesh of about 11,700 triangles, with one base-color texture and UVs. It has no skeleton and no animation. The game uses a prepared copy: normals were computed, the figure was turned to face forward, scaled to about 185 cm, and stood with the feet on the ground. The texture was brightened so the armor reads in play. Those prepared files are `Content/WarriorKings/Runtime/Warrior.obj` and `Warrior.png`.
+The animation clips come from the Quaternius Universal Animation Library, which is licensed under CC0 1.0. The clips used here are Sword_Idle, Walk, Run, and Sword_Attack. The license text supplied with the animations is stored at `Content/WarriorKings/Source/LICENSE-UAL.txt`.
 
-The packaging script stages those runtime files with the Windows build. When the slice starts, the game loads the mesh and texture directly. No Unreal Editor import step is required. The model does not walk or swing. It stays a still figure while Asoro moves and strikes.
+The game does not import the FBX in the Unreal Editor. A prepared runtime file, `Content/WarriorKings/Runtime/Warrior.anim`, stores the bind mesh, skin weights, and baked bone poses. The body texture is brightened and stored as `WarriorBody.png`. The sword uses `WarriorSword.png`. Packaging stages those files with the Windows build. When the slice starts, the game loads them, skins the mesh on the CPU, and plays the clips. If that load fails, the earlier static warrior is used. If that also fails, the blockout remains.
+
+Asoro and the allies stand in Sword_Idle, walk or run when they move, and play Sword_Attack when they strike. The Idia mask follows Asoro's head bone. The figures have no Unreal animation blueprint. The motion comes from the baked clips.
 
 ## Masks and combat
 

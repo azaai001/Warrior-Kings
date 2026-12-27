@@ -9,6 +9,7 @@
 class AWarriorKingsInvader;
 class UProceduralMeshComponent;
 class UStaticMeshComponent;
+class UWarriorKingsAnimComponent;
 
 UCLASS()
 class LYRAGAME_API AWarriorKingsAlly : public AActor
@@ -33,6 +34,11 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> WarriorMesh;
+
+	UPROPERTY()
+	TObjectPtr<UWarriorKingsAnimComponent> WarriorAnim;
+
+	FVector LastLocation = FVector::ZeroVector;
 
 	float AttackCooldown = 0.0f;
 	bool bRallied = false;

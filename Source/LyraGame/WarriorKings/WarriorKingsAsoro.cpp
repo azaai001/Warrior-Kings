@@ -18,6 +18,7 @@
 #include "WarriorKings/WarriorKingsIdiaMask.h"
 #include "WarriorKings/WarriorKingsInvader.h"
 #include "WarriorKings/WarriorKingsMaskPickup.h"
+#include "WarriorKings/WarriorKingsAnimComponent.h"
 #include "WarriorKings/WarriorKingsWarriorMesh.h"
 #include "WarriorKings/WarriorKingsWorldSubsystem.h"
 #include "ProceduralMeshComponent.h"
@@ -91,6 +92,28 @@ void AWarriorKingsAsoro::Tick(float DeltaSeconds)
 	{
 		const float Swing = StrikeFlash > 0.0f ? -50.0f : 0.0f;
 		BladeMesh->SetRelativeRotation(FRotator(Swing, 0.0f, 20.0f));
+	}
+
+	if (WarriorAnim != nullptr && WarriorAnim->IsLoaded())
+	{
+		WarriorAnim->SetLocomotion(GetVelocity().Size2D());
+		const FVector HeadLocal = WarriorAnim->GetHeadRelativeLocation() + FVector(0.0f, 0.0f, -96.0f);
+		const FVector Delta = HeadLocal - LastMaskHead;
+		if (!LastMaskHead.IsNearlyZero())
+		{
+			for (UStaticMeshComponent* Piece : IdiaMaskPieces)
+			{
+				if (Piece != nullptr)
+				{
+					Piece->AddRelativeLocation(Delta);
+				}
+			}
+			if (MaskMesh != nullptr)
+			{
+				MaskMesh->AddRelativeLocation(Delta);
+			}
+		}
+		LastMaskHead = HeadLocal;
 	}
 
 	if (bCombatEnabled && !IsDefeated())
@@ -218,6 +241,10 @@ void AWarriorKingsAsoro::TryBladeStrike()
 
 	BladeCooldown = 0.42f;
 	StrikeFlash = 0.16f;
+	if (WarriorAnim != nullptr && WarriorAnim->IsLoaded())
+	{
+		WarriorAnim->PlayAttack();
+	}
 
 	const float Damage = (HeldMask == EWarriorKingsMask::None) ? 28.0f : 84.0f;
 	const FVector Start = GetActorLocation();
@@ -402,8 +429,32 @@ void AWarriorKingsAsoro::BuildArmor()
 	}
 	WarriorKingsIdiaMask::SetVisible(IdiaMaskPieces, false);
 
-	WarriorMesh = WarriorKingsWarriorMesh::Attach(this, GetRootComponent(), FVector(0.0f, 0.0f, -96.0f));
-	bUsingWarriorModel = WarriorMesh != nullptr;
+	WarriorAnim = NewObject<UWarriorKingsAnimComponent>(this);
+	WarriorAnim->RegisterComponent();
+	if (WarriorAnim->LoadWarrior(GetRootComponent(), FVector(0.0f, 0.0f, -96.0f)))
+	{
+		bUsingWarriorModel = true;
+		LastMaskHead = WarriorAnim->GetHeadRelativeLocation() + FVector(0.0f, 0.0f, -96.0f);
+		const FVector MaskAtHead = LastMaskHead + FVector(16.0f, 0.0f, 6.0f);
+		for (UStaticMeshComponent* Piece : IdiaMaskPieces)
+		{
+			if (Piece != nullptr)
+			{
+				Piece->SetRelativeLocation(Piece->GetRelativeLocation() - FVector(18.0f, 0.0f, 78.0f) + MaskAtHead);
+			}
+		}
+		if (MaskMesh != nullptr)
+		{
+			MaskMesh->SetRelativeLocation(MaskAtHead);
+		}
+	}
+	else
+	{
+		WarriorAnim->DestroyComponent();
+		WarriorAnim = nullptr;
+		WarriorMesh = WarriorKingsWarriorMesh::Attach(this, GetRootComponent(), FVector(0.0f, 0.0f, -96.0f));
+		bUsingWarriorModel = WarriorMesh != nullptr;
+	}
 	if (bUsingWarriorModel)
 	{
 		if (HeadMesh) { HeadMesh->SetHiddenInGame(true); }
@@ -452,6 +503,7 @@ void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
 	const bool bHide = !bVisible;
 	if (BodyMesh) { BodyMesh->SetHiddenInGame(true); }
 	if (CollarMesh) { CollarMesh->SetHiddenInGame(true); }
+	if (WarriorAnim) { WarriorAnim->SetWarriorHidden(bHide); }
 	if (WarriorMesh) { WarriorMesh->SetHiddenInGame(bHide || !bUsingWarriorModel); }
 	if (HeadMesh) { HeadMesh->SetHiddenInGame(bHide || bUsingWarriorModel); }
 	if (BladeMesh) { BladeMesh->SetHiddenInGame(true); }
