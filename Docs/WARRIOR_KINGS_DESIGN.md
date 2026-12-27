@@ -1,0 +1,129 @@
+# Warrior-Kings design
+
+Warrior-Kings is a game told from the Kingdom of Benin's side. The player stands with Benin's warrior kings and with Asoro, defending the kingdom and, in later chapters, remembering how it grew. The first playable slice is the defence of Benin City after the kingdom refuses a British treaty.
+
+This document is the working design. The owner's decisions lead. Historical research fills in people, places, and tone. Present-day political or ethnic arguments are not part of the game.
+
+## What is playable now
+
+The packaged game opens on a Warrior-Kings title and briefing, then a short treaty scene. The player is Asoro, inside a blockout of Benin City: earth walls, a moat, a south gate, straight streets, and the palace.
+
+1. Benin refuses the treaty. That refusal is the reason the invasion begins.
+2. A small first wave of British soldiers comes up to the gate. They are slow and easy to drive back with the blade.
+3. A much stronger second wave follows, with more soldiers and a cannon.
+4. Two masks can be picked up. The Warrior Kings mask and the Idia mask both raise blade damage and let Asoro vanish, so gun and cannon fire miss. Only the Idia mask can stop enemy firing, and only for 5 seconds.
+
+The city, characters, masks, and soldiers in this slice are placeholders built from simple shapes and colours. They are meant to read as Benin City and its defenders, not as finished art.
+
+## What comes later
+
+- Playable chapters for the earlier warrior kings, including expansion, the building of the city works, and river or frontier campaigns.
+- A chapter or council scene for the Berlin Conference, showing outside powers planning a takeover while Benin is not in the room.
+- The years of treaty and trade pressure before the invasion.
+- The wider 1897 invasion, the burning of the city, the looting of the Bronzes, Ovonramwen's exile, and Ologbosere's resistance.
+- Finished character art, Benin bronze-inspired weapons and dress, authored animation, and a hand-built city.
+- Extra defenders, including Ologbosere and palace guards, and a fuller role for Oba Ovonramwen.
+
+The slice ends when Asoro holds the gate through both waves. That is a playable defence, not the whole historical ending. Later chapters tell the capture of the city, the exile, and the long fight to recover what was taken.
+
+## Story the game follows
+
+The owner's story is the spine:
+
+- Benin warrior kings and Asoro defend and expand the kingdom.
+- The Berlin Conference sets up a forcible takeover of the territory.
+- Benin refuses a treaty. The refusal prompts the British invasion.
+- The invasion comes in two waves. The first is a small British force that the defenders defeat easily. The second is much more powerful.
+
+Chapters, in the order the full game should tell them:
+
+1. **The city and the early kings.** Benin City as a planned capital: moats, walls, gates, straight streets, guild quarters, and the palace. Oba Ewuare's rebuilding and expansion belong here.
+2. **Warrior kings.** Campaigns under Ozolua, then Esigie with Idia, and later Orhogbua and Ehengbuda. These chapters are about defending and widening the kingdom.
+3. **The conference.** A short scene of the Berlin Conference. African rulers are absent. The game treats this as the start of the planned takeover, which is the owner's framing.
+4. **Treaties.** British officers press Benin and its neighbours to sign. The playable slice begins at the moment Benin refuses.
+5. **The invasion.** Asoro defends the gate. First wave, then second wave. This is the current slice.
+6. **After the gate.** Later work covers the rest of the war, exile, resistance, and the Bronzes, without turning the game into a present-day argument.
+
+## Characters
+
+**Asoro.** The playable defender of the slice. He is a Benin war leader associated with the 1897 defence of the city. Stories that bullets could not harm him, and that he was forbidden to look back, are legend. If the game uses that legend later, it should say so.
+
+**Oba Ovonramwen Nogbaisi.** The Oba at the time of the invasion. In this game he refuses the treaty and keeps Benin's independence as the stake of the defence. He is not playable in the slice. His later exile belongs to a future chapter.
+
+**Ologbosere.** A senior Benin war leader. He is part of the kingdom's defence and, after the city falls, of continued resistance. He is named in the design and the briefing. He is not yet a playable or fighting character in the slice.
+
+**Oba Ewuare.** Remembered for conquest and for the works of Benin City, including the moats. A later chapter can make him playable.
+
+**Oba Ozolua.** A warrior king of the expansion age, associated with many campaigns and with armour in Benin art. A later chapter.
+
+**Oba Esigie.** A later warrior king. His reign is tied to war, diplomacy, and the rise of his mother's title.
+
+**Idia.** Esigie's mother, queen mother, and a leader in her own right. Her ivory mask is the supreme mask in this game. The mask's power is a game rule chosen by the owner, not a claim that the historical pendant was a battlefield device.
+
+**Ezomo.** Commander of the Benin army in the later kingdom. A later chapter can place him beside Asoro and Ologbosere.
+
+**Orhogbua and Ehengbuda.** Later Obas associated with river war and with campaigns on several fronts. Reserved for later chapters.
+
+**British figures.** The slice names the invasion as British and uses plain soldier and officer roles. Later chapters can name the treaty mission, the January clash, and the February expedition more fully. They are opponents, not viewpoint characters.
+
+## Benin City
+
+The slice blockout is a readable piece of the capital, not a survey of the whole kingdom.
+
+- **Moats.** A broad ditch around the walls. In the full city these works are deep and layered. The slice shows one outer moat and a causeway at the gate.
+- **Walls.** High earth walls in a red-brown colour, with a wall walk suggested by the thickness of the blockout.
+- **Gates.** The defended entrance is the south gate, the way the invasion approaches. The full city had many gates. Later art should show more of them, each closed and guarded.
+- **Straight streets.** Roads run straight and cross at right angles, with compound blocks between them.
+- **Palace.** The palace stands at the inner end of the main street, larger and higher than the houses, with a courtyard. The Idia mask is kept there in the slice.
+- **Quarters.** Later work can add craft quarters, the chiefs' houses, and the wider sprawl beyond the inner walls.
+
+Street lamps, oil palms, and bronze plaques can dress the city later. They are not required for this slice.
+
+## Look of the characters
+
+Until custom art exists, Asoro and the invaders are simple figures. The intended look, drawn from Benin court art and dress, is:
+
+- **Asoro and Benin warriors.** Strong standing figures, close to the bronze warrior plaques: a cap or helmet, a collar, arm bands, a wrapper, and a blade or spear. Coral beads mark rank. The Warrior Kings mask is a bronze-coloured war mask.
+- **The Oba.** A high coral collar, a coral cap, layered coral strands, rich cloth, and bronze or coral ornaments. Bare feet in ceremonial dress. This look is for Ovonramwen and the earlier Obas when they appear.
+- **Idia and the Idia mask.** The mask is an ivory-coloured face with a crown of coral beads and a high collar of beads. In play it is carried as the supreme mask.
+- **British soldiers.** Dark coats, pale helmets, and rifles. The second wave adds a field cannon. They should read as invaders at the gate, not as the heroes of the scene.
+
+Colours for the slice: red earth, coral red, bronze, ivory, deep green for the moat, and a warm sky.
+
+## Masks and combat
+
+Combat in the slice is blade combat. Asoro strikes at close range. British soldiers and the cannon attack from farther away.
+
+**Warrior Kings mask**
+
+- Found just inside the south gate.
+- While held, blade damage is greatly increased.
+- While held, Asoro can vanish for a short time. Gun and cannon fire miss during the vanish.
+
+**Idia mask**
+
+- Found in the palace courtyard. It is the supreme mask.
+- It has the same blade and vanish powers as the Warrior Kings mask.
+- Only this mask can pause enemy firing, for 5 seconds.
+- If both masks are held, the Idia powers apply.
+
+Vanish lasts 3 seconds and then needs a short rest. The Idia pause also needs a rest after use. Neither mask makes Asoro impossible to defeat. A soldier who reaches him can still wound him at close range, and vanish does not restore health.
+
+## Controls in the slice
+
+- **W A S D** move. **Mouse** looks. **Left mouse** strikes with the blade.
+- **E** picks up a mask when standing close to it.
+- **Q** vanishes, if a mask is held.
+- **F** pauses enemy firing for 5 seconds, if the Idia mask is held.
+- **Enter** advances the title, the briefing, and the treaty refusal.
+- **R** starts the defence again after a defeat or a victory.
+
+## How this fits the existing project
+
+The project is Unreal Engine 5.3 Lyra, packaged as `LyraGame` and streamed with the existing Pixel Streaming scripts. The Warrior-Kings slice is C++ inside the Lyra game module. It builds the title, the city blockout, the waves, and the masks when the game starts. The owner does not need to place these pieces in the Unreal Editor before packaging.
+
+The Lyra front-end map is still the map that boots, so the current packaging and streaming setup can stay as it is. Lyra's own shooter matches are covered by the Warrior-Kings title when the game launches.
+
+## Tone
+
+The game speaks from Benin City: a sovereign kingdom, a planned capital, and a defence of the gate. It can show refusal, invasion, and loss. It does not take up present-day ethnic quarrels or political campaigns. Where a story is legend, the game should call it legend.
