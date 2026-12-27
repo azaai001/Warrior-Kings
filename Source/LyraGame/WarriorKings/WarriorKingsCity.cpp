@@ -18,6 +18,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "WarriorKings/WarriorKingsBats.h"
 #include "WarriorKings/WarriorKingsPaint.h"
 #include "WarriorKings/WarriorKingsStrokeBatch.h"
 
@@ -113,6 +114,14 @@ void UWarriorKingsCity::Build(UWorld* InWorld, const FVector& InOrigin)
 	BuildPaintedSurroundings();
 	BuildMaskMood();
 	SpawnLighting();
+
+	FActorSpawnParameters BatParams;
+	BatParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AWarriorKingsBatFlock* Flock = World->SpawnActor<AWarriorKingsBatFlock>(Origin, FRotator::ZeroRotator, BatParams))
+	{
+		Flock->Build(Origin);
+		SpawnedActors.Add(Flock);
+	}
 }
 
 FVector UWarriorKingsCity::GetPlayerStart() const

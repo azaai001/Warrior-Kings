@@ -12,6 +12,7 @@ The packaged game opens on a Warrior-Kings title and briefing, then a short trea
 2. A small first wave of British soldiers comes up to the gate. They are slow and easy to drive back with the blade.
 3. A much stronger second wave follows, with more soldiers and a cannon.
 4. Two masks can be picked up. The Warrior Kings mask and the Idia mask both raise blade damage and let Asoro vanish, so gun and cannon fire miss. Only the Idia mask can stop enemy firing, and only for 5 seconds.
+5. Bats fly over the city. Pressing H sounds a war horn. The first horn calls a small group of Benin warriors in the same dark armor, and later horns rally them again to fight the invaders beside Asoro.
 
 The city, characters, masks, and soldiers in this slice are placeholders built from simple shapes and colours. The sky, ground, and land around the walls use procedural painted strokes. They are meant to read as Benin City and its defenders, not as finished art.
 
@@ -101,6 +102,8 @@ When a mask power is active, a still ring of coloured strokes appears around Aso
 
 The paintings that inspired this direction are not part of the game and are not stored in the repository. The slice matches the general painted style only. It does not copy those compositions.
 
+Bats fly over Benin City as part of the surroundings. Each bat has its own path, height, and wing rhythm, so the flock does not share one repeated loop. They are simple dark shapes and are cheap to draw.
+
 The city, figures, and strokes are still placeholders. Finished Benin art can replace them later. The painted surroundings are meant to make the current blockout feel like a place, not to stand in for final environment art.
 
 ## Masks and combat
@@ -128,6 +131,7 @@ Vanish lasts 3 seconds and then needs a short rest. The Idia pause also needs a 
 - **E** picks up a mask when standing close to it.
 - **Q** vanishes, if a mask is held.
 - **F** pauses enemy firing for 5 seconds, if the Idia mask is held.
+- **H** sounds the war horn. The first call brings four Benin warriors in dark armor. They rally and fight the invaders beside Asoro. The horn then has a 12 second cooldown. A gold light and an on-screen message show that the signal was given.
 - **Enter** advances the title, the briefing, and the treaty refusal.
 - **R** starts the defence again after a defeat or a victory.
 

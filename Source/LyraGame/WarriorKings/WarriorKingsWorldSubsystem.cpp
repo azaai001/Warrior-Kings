@@ -12,6 +12,9 @@
 #include "Kismet/GameplayStatics.h"
 #include "Styling/CoreStyle.h"
 #include "TimerManager.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/PointLight.h"
+#include "WarriorKings/WarriorKingsAlly.h"
 #include "WarriorKings/WarriorKingsAsoro.h"
 #include "WarriorKings/WarriorKingsCity.h"
 #include "WarriorKings/WarriorKingsInvader.h"
@@ -117,6 +120,76 @@ void UWarriorKingsWorldSubsystem::NotifyInvaderDefeated(AWarriorKingsInvader* In
 	}
 }
 
+void UWarriorKingsWorldSubsystem::SignalWarriors()
+{
+	if (Phase != EWarriorKingsPhase::WaveOne && Phase != EWarriorKingsPhase::WaveTwo && Phase != EWarriorKingsPhase::BetweenWaves)
+	{
+		return;
+	}
+	if (SignalCooldown > 0.0f || Asoro == nullptr)
+	{
+		return;
+	}
+
+	SignalCooldown = 12.0f;
+	SpawnAlliesIfNeeded();
+	for (AWarriorKingsAlly* Ally : Allies)
+	{
+		if (Ally != nullptr)
+		{
+			Ally->Rally();
+		}
+	}
+
+	SignalMessage = TEXT("Asoro sounds the war horn. Benin warriors rally to fight beside him.");
+	SignalMessageRemaining = 4.0f;
+	ShowHornCue();
+	LastHudText.Reset();
+}
+
+void UWarriorKingsWorldSubsystem::SpawnAlliesIfNeeded()
+{
+	if (Allies.Num() > 0 || GetWorld() == nullptr || City == nullptr)
+	{
+		return;
+	}
+
+	const FVector Base = City->GetPlayerStart() + FVector(-400.0f, 500.0f, -60.0f);
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FVector Location = Base + FVector(static_cast<float>(Index) * 180.0f, 0.0f, 0.0f);
+		if (AWarriorKingsAlly* Ally = GetWorld()->SpawnActor<AWarriorKingsAlly>(Location, FRotator(0.0f, -90.0f, 0.0f), Params))
+		{
+			Ally->BuildArmor();
+			Allies.Add(Ally);
+		}
+	}
+}
+
+void UWarriorKingsWorldSubsystem::ShowHornCue()
+{
+	if (GetWorld() == nullptr || Asoro == nullptr)
+	{
+		return;
+	}
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (APointLight* Cue = GetWorld()->SpawnActor<APointLight>(Asoro->GetActorLocation() + FVector(0.0f, 0.0f, 160.0f), FRotator::ZeroRotator, Params))
+	{
+		if (UPointLightComponent* Light = Cast<UPointLightComponent>(Cue->GetLightComponent()))
+		{
+			Light->SetMobility(EComponentMobility::Movable);
+			Light->SetIntensity(8000.0f);
+			Light->SetLightColor(FLinearColor(1.0f, 0.72f, 0.28f));
+			Light->SetAttenuationRadius(900.0f);
+		}
+		Cue->SetLifeSpan(1.4f);
+	}
+}
+
 void UWarriorKingsWorldSubsystem::NotifyAsoroDefeated()
 {
 	if (Phase == EWarriorKingsPhase::WaveOne || Phase == EWarriorKingsPhase::WaveTwo || Phase == EWarriorKingsPhase::BetweenWaves)
@@ -214,7 +287,7 @@ void UWarriorKingsWorldSubsystem::ShowBriefing()
 		TEXT("Ologbosere and the city's warriors stand with the kingdom. This defence is yours to fight.\n\n")
 		TEXT("A small first force will come to the south gate. A much stronger second force will follow, with a cannon.\n\n")
 		TEXT("Pick up the Warrior Kings mask inside the gate, and the Idia mask at the palace. Either mask strengthens the blade and lets you vanish from gun and cannon fire. Only the Idia mask can pause enemy firing, for 5 seconds.\n\n")
-		TEXT("WASD move, mouse look, left mouse strike, E pick up, Q vanish, F Idia pause.");
+		TEXT("WASD move, mouse look, left mouse strike, E pick up, Q vanish, F Idia pause, H war horn.");
 
 	TSharedRef<SWidget> Panel =
 		SNew(SOverlay)
@@ -465,8 +538,16 @@ void UWarriorKingsWorldSubsystem::TickSlice()
 	const float Delta = 0.016f;
 	PhaseTime += Delta;
 	FirePausedRemaining = FMath::Max(0.0f, FirePausedRemaining - Delta);
+	SignalCooldown = FMath::Max(0.0f, SignalCooldown - Delta);
+	SignalMessageRemaining = FMath::Max(0.0f, SignalMessageRemaining - Delta);
 
 	APlayerController* PC = World->GetFirstPlayerController();
+	const bool bSignalDown = PC != nullptr && PC->IsInputKeyDown(EKeys::H);
+	if (bSignalDown && !bSignalWasDown)
+	{
+		SignalWarriors();
+	}
+	bSignalWasDown = bSignalDown;
 	const bool bEnterDown = PC != nullptr && PC->IsInputKeyDown(EKeys::Enter);
 	if (bEnterDown && !bEnterWasDown)
 	{
@@ -678,7 +759,15 @@ FString UWarriorKingsWorldSubsystem::BuildHudText() const
 	{
 		Text += FString::Printf(TEXT("\nIdia mask: enemy fire paused (%.1fs)"), FirePausedRemaining);
 	}
-	Text += TEXT("\nE mask   Q vanish   F Idia pause   Left mouse blade");
+	if (!GetSignalMessage().IsEmpty())
+	{
+		Text += TEXT("\n") + GetSignalMessage();
+	}
+	if (SignalCooldown > 0.0f)
+	{
+		Text += FString::Printf(TEXT("\nWar horn ready in %.0fs"), SignalCooldown);
+	}
+	Text += TEXT("\nE mask   Q vanish   F Idia pause   H war horn   Left mouse blade");
 	if (Phase == EWarriorKingsPhase::BetweenWaves)
 	{
 		Text += TEXT("\nThe stronger second wave is coming. The Idia mask is at the palace.");
