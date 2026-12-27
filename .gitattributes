@@ -1,3 +1,6 @@
+# Windows batch files must keep CRLF so cmd.exe parses labels and blocks correctly.
+*.bat text eol=crlf
+
 ## Unreal Engine Binary Files
 #*.uasset filter=lfs diff=lfs merge=lfs -text
 #*.umap filter=lfs diff=lfs merge=lfs -text

@@ -1,0 +1,5 @@
+# Downloaded by 01_Get_PixelStreaming_Infrastructure.bat
+/Infrastructure/
+
+# Signalling server logs, if they are written next to the scripts
+*.log
