@@ -2,11 +2,13 @@
 
 #include "WarriorKings/WarriorKingsAlly.h"
 
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "WarriorKings/WarriorKingsBlades.h"
 #include "WarriorKings/WarriorKingsInvader.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WarriorKingsAlly)
@@ -61,8 +63,14 @@ void AWarriorKingsAlly::BuildArmor()
 	BuildPiece(Cylinder, FVector(0.0f, -14.0f, 8.0f), FVector(0.16f, 0.16f, 0.40f), DarkMetal);
 	BuildPiece(Cylinder, FVector(0.0f, 14.0f, 8.0f), FVector(0.16f, 0.16f, 0.40f), DarkMetal);
 	BuildPiece(Sphere, FVector(0.0f, 0.0f, 132.0f), FVector(0.34f, 0.34f, 0.34f), FLinearColor(0.32f, 0.20f, 0.13f));
-	BuildPiece(Cube, FVector(28.0f, 22.0f, 70.0f), FVector(0.06f, 0.06f, 0.9f), FLinearColor(0.72f, 0.72f, 0.74f));
 	BuildPiece(Cube, FVector(16.0f, 0.0f, 96.0f), FVector(0.05f, 0.40f, 0.05f), Trim);
+
+	USceneComponent* BladeRoot = NewObject<USceneComponent>(this);
+	BladeRoot->SetupAttachment(GetRootComponent());
+	BladeRoot->SetRelativeLocation(FVector(28.0f, 24.0f, 70.0f));
+	BladeRoot->SetRelativeRotation(FRotator(0.0f, 0.0f, 15.0f));
+	BladeRoot->RegisterComponent();
+	WarriorKingsBlades::BuildAda(this, BladeRoot, Pieces);
 }
 
 void AWarriorKingsAlly::Rally()

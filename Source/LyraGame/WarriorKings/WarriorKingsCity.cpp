@@ -6,6 +6,7 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/LightComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/DirectionalLight.h"
@@ -18,6 +19,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "WarriorKings/WarriorKingsBlades.h"
 #include "WarriorKings/WarriorKingsBats.h"
 #include "WarriorKings/WarriorKingsPaint.h"
 #include "WarriorKings/WarriorKingsStrokeBatch.h"
@@ -105,6 +107,23 @@ void UWarriorKingsCity::Build(UWorld* InWorld, const FVector& InOrigin)
 	{
 		SpawnMesh(Cylinder, Origin + FVector(-900.0f, 2500.0f, 220.0f), FRotator::ZeroRotator, FVector(1.4f, 1.4f, 4.4f), Bronze, true);
 		SpawnMesh(Cylinder, Origin + FVector(900.0f, 2500.0f, 220.0f), FRotator::ZeroRotator, FVector(1.4f, 1.4f, 4.4f), Bronze, true);
+	}
+
+	// The eben, the leaf-shaped ceremonial blade, is displayed in the palace courtyard.
+	{
+		FActorSpawnParameters EbenParams;
+		EbenParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AActor* Display = World->SpawnActor<AActor>(Origin + FVector(220.0f, 2480.0f, 40.0f), FRotator(0.0f, 180.0f, 0.0f), EbenParams))
+		{
+			USceneComponent* Root = NewObject<USceneComponent>(Display);
+			Display->SetRootComponent(Root);
+			Root->RegisterComponent();
+			TArray<TObjectPtr<UStaticMeshComponent>> DisplayPieces;
+			WarriorKingsBlades::BuildEben(Display, Root, DisplayPieces);
+			Display->SetActorScale3D(FVector(1.6f));
+			SpawnedActors.Add(Display);
+			SpawnLabel(TEXT("Eben"), Origin + FVector(220.0f, 2480.0f, 220.0f), FColor(230, 200, 120));
+		}
 	}
 
 	SpawnLabel(TEXT("South Gate"), Origin + FVector(0.0f, -4700.0f, 1100.0f), FColor(230, 190, 120));

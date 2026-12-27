@@ -370,6 +370,7 @@ void UWarriorKingsWorldSubsystem::ShowTreaty()
 			PC->Possess(Asoro);
 			PC->SetViewTarget(Asoro);
 			Asoro->SetCombatEnabled(false);
+			Asoro->SetCeremonialBladeVisible(true);
 		}
 	}
 
@@ -403,7 +404,7 @@ void UWarriorKingsWorldSubsystem::ShowTreaty()
 				[
 					SNew(STextBlock)
 					.AutoWrapText(true)
-					.Text(FText::FromString(TEXT("A British party asks Benin to accept the treaty. Oba Ovonramwen refuses. The refusal prompts the invasion. Soldiers are already coming up to the south gate.")))
+					.Text(FText::FromString(TEXT("A British party asks Benin to accept the treaty. Oba Ovonramwen refuses. The refusal prompts the invasion. Asoro carries the ceremonial eben for this moment. Soldiers are already coming up to the south gate.")))
 					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 16))
 					.ColorAndOpacity(FLinearColor::White)
 				]
@@ -440,6 +441,7 @@ void UWarriorKingsWorldSubsystem::BeginWaveOne()
 	if (Asoro != nullptr)
 	{
 		Asoro->SetCombatEnabled(true);
+		Asoro->SetCeremonialBladeVisible(false);
 	}
 	SetUiInput(false);
 	SpawnWave(1);

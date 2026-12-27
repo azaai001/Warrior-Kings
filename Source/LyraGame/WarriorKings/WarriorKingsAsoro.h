@@ -40,6 +40,7 @@ public:
 	void TryVanish();
 	void TryIdiaPause();
 	void TryBladeStrike();
+	void SetCeremonialBladeVisible(bool bVisible);
 
 private:
 	void BuildArmor();
@@ -73,6 +74,12 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> ArmorPieces;
 
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> AdaPieces;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> EbenPieces;
+
 	float Health = 100.0f;
 	float MaxHealth = 100.0f;
 	float BladeCooldown = 0.0f;
@@ -82,4 +89,5 @@ private:
 	float StrikeFlash = 0.0f;
 	EWarriorKingsMask HeldMask = EWarriorKingsMask::None;
 	bool bCombatEnabled = false;
+	bool bCeremonialBladeVisible = true;
 };

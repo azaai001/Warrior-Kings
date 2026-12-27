@@ -14,6 +14,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "WarriorKings/WarriorKingsBlades.h"
 #include "WarriorKings/WarriorKingsInvader.h"
 #include "WarriorKings/WarriorKingsMaskPickup.h"
 #include "WarriorKings/WarriorKingsWorldSubsystem.h"
@@ -353,19 +354,24 @@ void AWarriorKingsAsoro::BuildArmor()
 
 	if (BladeMesh != nullptr)
 	{
-		BladeMesh->SetStaticMesh(Cube);
-		BladeMesh->SetRelativeLocation(FVector(42.0f, 30.0f, 8.0f));
-		BladeMesh->SetRelativeScale3D(FVector(0.07f, 0.07f, 1.2f));
+		BladeMesh->SetStaticMesh(nullptr);
+		BladeMesh->SetRelativeLocation(FVector(36.0f, 28.0f, 20.0f));
+		BladeMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, 20.0f));
+		BladeMesh->SetRelativeScale3D(FVector::OneVector);
 		BladeMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		BladeMesh->SetHiddenInGame(true);
+		WarriorKingsBlades::BuildAda(this, BladeMesh, AdaPieces);
+	}
+
+	WarriorKingsBlades::BuildEben(this, GetRootComponent(), EbenPieces);
+	for (UStaticMeshComponent* Piece : EbenPieces)
+	{
+		if (Piece != nullptr)
 		{
-			if (UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, this))
-			{
-				Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.72f, 0.72f, 0.74f));
-				BladeMesh->SetMaterial(0, Mid);
-			}
+			Piece->SetRelativeLocation(Piece->GetRelativeLocation() + FVector(-28.0f, -34.0f, 10.0f));
 		}
 	}
+	SetCeremonialBladeVisible(true);
 
 	if (MaskMesh != nullptr)
 	{
@@ -374,6 +380,12 @@ void AWarriorKingsAsoro::BuildArmor()
 		MaskMesh->SetRelativeScale3D(FVector(0.28f, 0.18f, 0.34f));
 		MaskMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
+}
+
+void AWarriorKingsAsoro::SetCeremonialBladeVisible(bool bVisible)
+{
+	bCeremonialBladeVisible = bVisible;
+	SetPlaceholderVisible(!IsVanished());
 }
 
 void AWarriorKingsAsoro::ApplyMaskVisual()
@@ -396,8 +408,22 @@ void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
 	if (BodyMesh) { BodyMesh->SetHiddenInGame(true); }
 	if (CollarMesh) { CollarMesh->SetHiddenInGame(true); }
 	if (HeadMesh) { HeadMesh->SetHiddenInGame(bHide); }
-	if (BladeMesh) { BladeMesh->SetHiddenInGame(bHide); }
+	if (BladeMesh) { BladeMesh->SetHiddenInGame(true); }
 	if (MaskMesh) { MaskMesh->SetHiddenInGame(bHide || HeldMask == EWarriorKingsMask::None); }
+	for (UStaticMeshComponent* Piece : AdaPieces)
+	{
+		if (Piece != nullptr)
+		{
+			Piece->SetHiddenInGame(bHide || bCeremonialBladeVisible);
+		}
+	}
+	for (UStaticMeshComponent* Piece : EbenPieces)
+	{
+		if (Piece != nullptr)
+		{
+			Piece->SetHiddenInGame(bHide || !bCeremonialBladeVisible);
+		}
+	}
 	for (UStaticMeshComponent* Piece : ArmorPieces)
 	{
 		if (Piece != nullptr)
