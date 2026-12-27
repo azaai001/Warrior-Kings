@@ -72,6 +72,8 @@ Package\PixelStreaming\Windows\LyraGame.exe
 Package\PixelStreaming\Windows\Lyra\Binaries\Win64\LyraGame-Win64-Development.exe
 ```
 
+Before cooking, the script tries to import the Warrior-Kings character models. If that import fails, packaging still continues and the game loads the staged model files, or the blockout shapes if those files are missing.
+
 The first package can take 30 minutes or more.
 
 ### 3. Start streaming

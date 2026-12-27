@@ -16,7 +16,9 @@
 #include "Materials/MaterialInterface.h"
 #include "WarriorKings/WarriorKingsBlades.h"
 #include "WarriorKings/WarriorKingsIdiaMask.h"
+#include "ProceduralMeshComponent.h"
 #include "WarriorKings/WarriorKingsInvader.h"
+#include "WarriorKings/WarriorKingsObjMesh.h"
 #include "WarriorKings/WarriorKingsMaskPickup.h"
 #include "WarriorKings/WarriorKingsWorldSubsystem.h"
 
@@ -269,6 +271,56 @@ UStaticMeshComponent* AWarriorKingsAsoro::AddArmorPiece(UStaticMesh* Mesh, const
 	return Piece;
 }
 
+bool AWarriorKingsAsoro::TryShowDetailedModel()
+{
+	DetailedMeshes.Reset();
+	const FLinearColor Skin(0.28f, 0.16f, 0.10f);
+	const FLinearColor Hair(0.02f, 0.015f, 0.012f);
+	const FLinearColor Metal(0.10f, 0.09f, 0.08f);
+	const FLinearColor Gold(0.72f, 0.50f, 0.14f);
+
+	struct FPart
+	{
+		const TCHAR* File;
+		FLinearColor Color;
+	};
+	const FPart Parts[] = {
+		{ TEXT("AsoroBody.obj"), Skin },
+		{ TEXT("AsoroHead.obj"), Skin },
+		{ TEXT("AsoroHair.obj"), Hair },
+		{ TEXT("AsoroArmor.obj"), Metal }
+	};
+
+	for (const FPart& Part : Parts)
+	{
+		UProceduralMeshComponent* Mesh = nullptr;
+		if (!WarriorKingsObjMesh::AttachObj(this, GetRootComponent(), Part.File, Part.Color, 100.0f, Mesh) || Mesh == nullptr)
+		{
+			for (UProceduralMeshComponent* Existing : DetailedMeshes)
+			{
+				if (Existing != nullptr)
+				{
+					Existing->DestroyComponent();
+				}
+			}
+			DetailedMeshes.Reset();
+			return false;
+		}
+		Mesh->SetRelativeLocation(FVector(0.0f, 0.0f, -96.0f));
+		Mesh->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
+		DetailedMeshes.Add(Mesh);
+	}
+
+	UProceduralMeshComponent* WornMask = nullptr;
+	if (WarriorKingsObjMesh::AttachObj(this, GetRootComponent(), TEXT("IdiaMask.obj"), Gold, 55.0f, WornMask) && WornMask != nullptr)
+	{
+		WornMask->SetRelativeLocation(FVector(16.0f, 0.0f, 78.0f));
+		WornMask->SetHiddenInGame(true);
+		DetailedMeshes.Add(WornMask);
+	}
+	return true;
+}
+
 void AWarriorKingsAsoro::BuildArmor()
 {
 	UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
@@ -399,6 +451,19 @@ void AWarriorKingsAsoro::BuildArmor()
 		}
 	}
 	WarriorKingsIdiaMask::SetVisible(IdiaMaskPieces, false);
+
+	if (TryShowDetailedModel())
+	{
+		if (HeadMesh) { HeadMesh->SetHiddenInGame(true); }
+		for (UStaticMeshComponent* Piece : ArmorPieces)
+		{
+			if (Piece != nullptr)
+			{
+				Piece->SetHiddenInGame(true);
+			}
+		}
+		WarriorKingsIdiaMask::SetVisible(IdiaMaskPieces, false);
+	}
 }
 
 void AWarriorKingsAsoro::SetCeremonialBladeVisible(bool bVisible)
@@ -417,7 +482,7 @@ void AWarriorKingsAsoro::ApplyMaskVisual()
 	const bool bShowWarriorMask = HeldMask == EWarriorKingsMask::WarriorKings && !IsVanished();
 	const bool bShowIdiaMask = HeldMask == EWarriorKingsMask::Idia && !IsVanished();
 	MaskMesh->SetHiddenInGame(!bShowWarriorMask);
-	WarriorKingsIdiaMask::SetVisible(IdiaMaskPieces, bShowIdiaMask);
+	WarriorKingsIdiaMask::SetVisible(IdiaMaskPieces, DetailedMeshes.Num() == 0 && bShowIdiaMask);
 }
 
 void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
@@ -428,7 +493,20 @@ void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
 	if (HeadMesh) { HeadMesh->SetHiddenInGame(bHide); }
 	if (BladeMesh) { BladeMesh->SetHiddenInGame(true); }
 	if (MaskMesh) { MaskMesh->SetHiddenInGame(bHide || HeldMask != EWarriorKingsMask::WarriorKings); }
-	WarriorKingsIdiaMask::SetVisible(IdiaMaskPieces, !bHide && HeldMask == EWarriorKingsMask::Idia);
+	const bool bDetailed = DetailedMeshes.Num() > 0;
+	WarriorKingsIdiaMask::SetVisible(IdiaMaskPieces, !bDetailed && !bHide && HeldMask == EWarriorKingsMask::Idia);
+	for (int32 Index = 0; Index < DetailedMeshes.Num(); ++Index)
+	{
+		if (UProceduralMeshComponent* Mesh = DetailedMeshes[Index])
+		{
+			const bool bWornMask = Index == DetailedMeshes.Num() - 1 && DetailedMeshes.Num() >= 5;
+			Mesh->SetHiddenInGame(bHide || (bWornMask && HeldMask != EWarriorKingsMask::Idia));
+		}
+	}
+	if (bDetailed)
+	{
+		if (HeadMesh) { HeadMesh->SetHiddenInGame(true); }
+	}
 	for (UStaticMeshComponent* Piece : AdaPieces)
 	{
 		if (Piece != nullptr)
@@ -447,7 +525,7 @@ void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
 	{
 		if (Piece != nullptr)
 		{
-			Piece->SetHiddenInGame(bHide);
+			Piece->SetHiddenInGame(bHide || DetailedMeshes.Num() > 0);
 		}
 	}
 }

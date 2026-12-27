@@ -8,7 +8,9 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
+#include "ProceduralMeshComponent.h"
 #include "WarriorKings/WarriorKingsIdiaMask.h"
+#include "WarriorKings/WarriorKingsObjMesh.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WarriorKingsMaskPickup)
 
@@ -80,6 +82,12 @@ void AWarriorKingsMaskPickup::Configure(EWarriorKingsMask InMask)
 			WarriorKingsIdiaMask::Build(this, TouchSphere, IdiaPieces, 1.35f);
 		}
 		WarriorKingsIdiaMask::SetVisible(IdiaPieces, true);
+
+		UProceduralMeshComponent* Detailed = nullptr;
+		if (WarriorKingsObjMesh::AttachObj(this, TouchSphere, TEXT("IdiaMask.obj"), FLinearColor(0.72f, 0.50f, 0.14f), 140.0f, Detailed) && Detailed != nullptr)
+		{
+			WarriorKingsIdiaMask::SetVisible(IdiaPieces, false);
+		}
 	}
 }
 
