@@ -1,29 +1,86 @@
-# Builds original Warrior-Kings models in Blender.
-# These are sculpted from meshes and procedural materials. They are not AI-generated.
+# Rebuilds Asoro and the Idia mask from the MakeHuman CC0 base mesh.
 # blender --background --python Tools/WarriorKings/build_models.py
 
 import math
 import os
 
 import bpy
+import bmesh
 from mathutils import Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+SRC = os.path.join(ROOT, "ThirdParty", "MakeHuman")
 OUT = os.path.join(ROOT, "Content", "WarriorKings", "Runtime")
 PREVIEW = os.environ.get("WK_PREVIEW_DIR", "/opt/cursor/artifacts")
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(PREVIEW, exist_ok=True)
 
+BODY_VERTS = 13380
+
 
 def clear_scene():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
-    for block in (bpy.data.meshes, bpy.data.materials, bpy.data.images):
-        for item in list(block):
-            block.remove(item)
 
 
-def material(name, color, metallic, roughness):
+def apply_targets(src_obj, dst_obj, target_paths):
+    coords = []
+    with open(src_obj, "r", encoding="utf-8") as handle:
+        for line in handle:
+            if line.startswith("v "):
+                _, x, y, z = line.split()[:4]
+                coords.append([float(x), float(y), float(z)])
+    for path in target_paths:
+        with open(path, "r", encoding="utf-8") as handle:
+            for line in handle:
+                if not line.strip() or line.startswith("#"):
+                    continue
+                parts = line.split()
+                if len(parts) < 4:
+                    continue
+                index = int(parts[0])
+                if 0 <= index < len(coords):
+                    coords[index][0] += float(parts[1])
+                    coords[index][1] += float(parts[2])
+                    coords[index][2] += float(parts[3])
+    with open(src_obj, "r", encoding="utf-8") as src, open(dst_obj, "w", encoding="utf-8") as dst:
+        vi = 0
+        for line in src:
+            if line.startswith("v "):
+                x, y, z = coords[vi]
+                dst.write(f"v {x:.6f} {y:.6f} {z:.6f}\n")
+                vi += 1
+            else:
+                dst.write(line)
+
+
+def import_body(path):
+    bpy.ops.wm.obj_import(filepath=path)
+    obj = bpy.context.selected_objects[0]
+    obj.name = "AsoroBody"
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    bm = bmesh.from_edit_mesh(obj.data)
+    bm.verts.ensure_lookup_table()
+    doomed = [v for v in bm.verts if v.index >= BODY_VERTS]
+    bmesh.ops.delete(bm, geom=doomed, context="VERTS")
+    bmesh.update_edit_mesh(obj.data)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    # MakeHuman units are decimetres. Convert to metres and stand on the ground.
+    obj.scale = (0.1, 0.1, 0.1)
+    bpy.ops.object.transform_apply(scale=True)
+    min_z = min((obj.matrix_world @ v.co).z for v in obj.data.vertices)
+    obj.location.z -= min_z
+    bpy.ops.object.transform_apply(location=True)
+    # Broaden the build a little without changing the face much.
+    for vert in obj.data.vertices:
+        if vert.co.z < 1.45:
+            vert.co.x *= 1.08
+            vert.co.y *= 1.06
+    return obj
+
+
+def make_material(name, color, metallic, roughness):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
@@ -33,283 +90,193 @@ def material(name, color, metallic, roughness):
     return mat
 
 
-def add_noise_bump(mat, scale, strength):
+def add_engraving(mat, scale):
     nodes = mat.node_tree.nodes
     links = mat.node_tree.links
     bsdf = nodes.get("Principled BSDF")
-    noise = nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = scale
-    noise.inputs["Detail"].default_value = 8.0
+    voronoi = nodes.new("ShaderNodeTexVoronoi")
+    voronoi.inputs["Scale"].default_value = scale
     bump = nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = strength
-    links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    bump.inputs["Strength"].default_value = 0.35
+    links.new(voronoi.outputs["Distance"], bump.inputs["Height"])
     links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
 
-def shade_smooth(obj):
+def assign(obj, mat):
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
     bpy.ops.object.shade_smooth()
     obj.select_set(False)
 
 
-def uv_unwrap(obj):
+def duplicate(obj, name):
+    copy = obj.copy()
+    copy.data = obj.data.copy()
+    copy.name = name
+    bpy.context.collection.objects.link(copy)
+    return copy
+
+
+def keep_faces(obj, predicate):
     bpy.context.view_layer.objects.active = obj
-    obj.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bm = bmesh.from_edit_mesh(obj.data)
+    doomed = []
+    for face in bm.faces:
+        center = face.calc_center_median()
+        if not predicate(center):
+            doomed.append(face)
+    bmesh.ops.delete(bm, geom=doomed, context="FACES")
+    bmesh.update_edit_mesh(obj.data)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def solidify(obj, thickness):
+    bpy.context.view_layer.objects.active = obj
+    wrap = obj.modifiers.new("Wrap", "SHRINKWRAP")
+    wrap.target = bpy.data.objects.get("AsoroBody")
+    wrap.offset = 0.012
+    bpy.ops.object.modifier_apply(modifier=wrap.name)
+    mod = obj.modifiers.new("Solid", "SOLIDIFY")
+    mod.thickness = thickness
+    mod.offset = 1.0
+    bpy.ops.object.modifier_apply(modifier=mod.name)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=66.0, island_margin=0.02)
+    bpy.ops.mesh.normals_make_consistent(inside=False)
     bpy.ops.object.mode_set(mode="OBJECT")
-    obj.select_set(False)
 
 
-def apply_subsurf(obj, levels):
-    mod = obj.modifiers.new("Subsurf", "SUBSURF")
-    mod.levels = levels
-    mod.render_levels = levels
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-
-
-def join_selected(name):
+def join(objects, name):
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
     bpy.ops.object.join()
-    obj = bpy.context.view_layer.objects.active
-    obj.name = name
-    return obj
+    joined = bpy.context.view_layer.objects.active
+    joined.name = name
+    return joined
 
 
-def make_head(skin, hair):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=32, radius=0.11, location=(0.0, 0.0, 1.62))
-    head = bpy.context.active_object
-    head.name = "Head"
-    mesh = head.data
-    for vert in mesh.vertices:
-        x, y, z = vert.co
-        # Face points toward -Y.
-        if y < -0.02:
-            vert.co.y -= 0.012
-        if y < -0.04 and abs(x) < 0.035 and 0.01 < z < 0.05:
-            vert.co.y -= 0.018  # brow
-        if y < -0.05 and abs(x) < 0.018 and -0.01 < z < 0.03:
-            vert.co.y -= 0.028  # nose bridge
-            vert.co.z -= 0.004
-        if y < -0.04 and abs(x) < 0.03 and -0.045 < z < -0.02:
-            vert.co.y -= 0.012  # lips
-        if abs(x) > 0.07 and abs(z) < 0.03:
-            vert.co.x *= 1.08  # cheeks / jaw
-    head.data.materials.append(skin)
-    shade_smooth(head)
-    apply_subsurf(head, 1)
+def build_armor(body, metal, trim):
+    pieces = []
 
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=0.118, location=(0.0, 0.01, 1.66))
-    cap = bpy.context.active_object
-    cap.scale = (1.02, 1.05, 0.72)
-    cap.name = "Hair"
-    cap.data.materials.append(hair)
-    shade_smooth(cap)
-    return head, cap
+    chest = duplicate(body, "Chest")
+    keep_faces(chest, lambda c: 1.02 < c.z < 1.50 and abs(c.x) < 0.24)
+    solidify(chest, 0.028)
+    assign(chest, metal)
+    pieces.append(chest)
 
+    for side, label in ((-1.0, "L"), (1.0, "R")):
+        shoulder = duplicate(body, "Shoulder" + label)
+        keep_faces(shoulder, lambda c, s=side: 1.30 < c.z < 1.54 and c.x * s > 0.10)
+        solidify(shoulder, 0.036)
+        assign(shoulder, metal)
+        pieces.append(shoulder)
 
-def make_body(skin):
-    parts = []
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=0.16, location=(0.0, 0.0, 1.28))
-    torso = bpy.context.active_object
-    torso.scale = (1.15, 0.72, 1.35)
-    parts.append(torso)
+        upper = duplicate(body, "Pauldron" + label)
+        keep_faces(upper, lambda c, s=side: 1.28 < c.z < 1.46 and c.x * s > 0.16)
+        solidify(upper, 0.022)
+        assign(upper, trim)
+        pieces.append(upper)
 
-    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.13, depth=0.22, location=(0.0, 0.0, 1.02))
-    parts.append(bpy.context.active_object)
+        bracer = duplicate(body, "Bracer" + label)
+        keep_faces(bracer, lambda c, s=side: 0.95 < c.z < 1.22 and c.x * s > 0.22)
+        solidify(bracer, 0.016)
+        assign(bracer, metal)
+        pieces.append(bracer)
 
-    for side in (-1.0, 1.0):
-        bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.045, depth=0.28, location=(side * 0.22, 0.0, 1.34))
-        arm = bpy.context.active_object
-        arm.rotation_euler = (0.0, math.radians(side * 18.0), 0.0)
-        parts.append(arm)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.038, depth=0.26, location=(side * 0.30, -0.02, 1.10))
-        parts.append(bpy.context.active_object)
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=0.04, location=(side * 0.32, -0.04, 0.94))
-        parts.append(bpy.context.active_object)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.06, depth=0.42, location=(side * 0.09, 0.0, 0.68))
-        parts.append(bpy.context.active_object)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.05, depth=0.40, location=(side * 0.09, 0.0, 0.28))
-        parts.append(bpy.context.active_object)
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(side * 0.09, -0.06, 0.05))
-        foot = bpy.context.active_object
-        foot.scale = (0.05, 0.12, 0.03)
-        parts.append(foot)
+        shin = duplicate(body, "Shin" + label)
+        keep_faces(shin, lambda c, s=side: 0.08 < c.z < 0.42 and c.x * s > 0.02)
+        solidify(shin, 0.016)
+        assign(shin, metal)
+        pieces.append(shin)
 
-    for part in parts:
-        part.data.materials.append(skin)
-        shade_smooth(part)
-        part.select_set(True)
-    bpy.context.view_layer.objects.active = parts[0]
-    body = join_selected("AsoroBody")
-    apply_subsurf(body, 1)
-    return body
+        knee = duplicate(body, "Knee" + label)
+        keep_faces(knee, lambda c, s=side: 0.40 < c.z < 0.54 and c.x * s > 0.02)
+        solidify(knee, 0.02)
+        assign(knee, trim)
+        pieces.append(knee)
+
+    skirt = duplicate(body, "Skirt")
+    keep_faces(skirt, lambda c: 0.72 < c.z < 1.08 and abs(c.x) < 0.24)
+    solidify(skirt, 0.026)
+    assign(skirt, metal)
+    pieces.append(skirt)
+
+    return join(pieces, "AsoroArmor")
 
 
-def scroll(location, scale, mat):
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.018 * scale, minor_radius=0.004 * scale, location=location)
-    ring = bpy.context.active_object
-    ring.rotation_euler = (math.radians(90.0), 0.0, 0.0)
-    ring.data.materials.append(mat)
-    shade_smooth(ring)
-    return ring
+def build_hair(body, hair_mat):
+    hair = duplicate(body, "AsoroHair")
+    keep_faces(hair, lambda c: c.z > 1.58)
+    solidify(hair, 0.012)
+    assign(hair, hair_mat)
+    return hair
 
 
-def make_armor(metal, trim):
-    parts = []
-
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, -0.02, 1.28))
-    chest = bpy.context.active_object
-    chest.scale = (0.20, 0.12, 0.22)
-    bevel = chest.modifiers.new("Bevel", "BEVEL")
-    bevel.width = 0.02
-    bevel.segments = 3
-    bpy.context.view_layer.objects.active = chest
-    bpy.ops.object.modifier_apply(modifier=bevel.name)
-    chest.data.materials.append(metal)
-    shade_smooth(chest)
-    parts.append(chest)
-
-    for row in range(4):
-        for col in range(3):
-            parts.append(scroll((-0.08 + col * 0.08, -0.145, 1.18 + row * 0.07), 1.0, trim))
-
-    for side in (-1.0, 1.0):
-        for layer, zoff in enumerate((0.08, 0.02, -0.04)):
-            bpy.ops.mesh.primitive_cube_add(size=1.0, location=(side * (0.24 + layer * 0.02), -0.01, 1.42 + zoff))
-            pad = bpy.context.active_object
-            pad.scale = (0.11 - layer * 0.015, 0.09, 0.035)
-            pad.rotation_euler = (0.0, math.radians(side * (12 + layer * 8)), math.radians(side * 8))
-            pad.data.materials.append(metal if layer % 2 == 0 else trim)
-            shade_smooth(pad)
-            parts.append(pad)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=0.055, depth=0.22, location=(side * 0.30, -0.02, 1.10))
-        bracer = bpy.context.active_object
-        bracer.data.materials.append(metal)
-        shade_smooth(bracer)
-        parts.append(bracer)
-        parts.append(scroll((side * 0.30, -0.07, 1.10), 0.8, trim))
-
-    for index, x in enumerate((-0.10, 0.0, 0.10)):
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(x, -0.08 if index == 1 else -0.02, 0.98))
-        panel = bpy.context.active_object
-        panel.scale = (0.07, 0.03, 0.16)
-        panel.data.materials.append(metal)
-        shade_smooth(panel)
-        parts.append(panel)
-        parts.append(scroll((x, -0.12, 0.98), 0.7, trim))
-
-    for side in (-1.0, 1.0):
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=0.055, location=(side * 0.09, -0.04, 0.48))
-        knee = bpy.context.active_object
-        knee.data.materials.append(trim)
-        shade_smooth(knee)
-        parts.append(knee)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.058, depth=0.28, location=(side * 0.09, -0.01, 0.28))
-        shin = bpy.context.active_object
-        shin.data.materials.append(metal)
-        shade_smooth(shin)
-        parts.append(shin)
-
-    for part in parts:
-        part.select_set(True)
-    bpy.context.view_layer.objects.active = parts[0]
-    armor = join_selected("AsoroArmor")
-    return armor
-
-
-def make_mask(gold, dark):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=40, radius=0.12, location=(0.0, 0.0, 0.0))
-    mask = bpy.context.active_object
-    mask.scale = (0.85, 0.62, 1.15)
-    bpy.ops.object.transform_apply(scale=True)
+def build_mask(body, gold):
+    mask = duplicate(body, "IdiaMask")
+    bpy.context.view_layer.objects.active = mask
+    mask.select_set(True)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    mask.select_set(False)
+    keep_faces(mask, lambda c: c.z > 1.50)
+    # Push the face forward slightly so it reads as a mask shell.
     for vert in mask.data.vertices:
-        x, y, z = vert.co
-        if y < 0.0:
-            vert.co.y -= 0.01
-        if y < -0.02 and abs(x) < 0.02 and -0.01 < z < 0.04:
-            vert.co.y -= 0.02
-        if y < -0.03 and abs(x) < 0.035 and -0.05 < z < -0.025:
-            vert.co.y -= 0.01
-    mask.data.materials.append(gold)
-    shade_smooth(mask)
-    apply_subsurf(mask, 1)
+        vert.co.y -= 0.004
+    solidify(mask, 0.008)
+    assign(mask, gold)
+
     parts = [mask]
-
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=0.105, location=(0.0, 0.01, 0.07))
-    cap = bpy.context.active_object
-    cap.scale = (0.9, 0.7, 0.45)
-    cap.data.materials.append(gold)
-    shade_smooth(cap)
-    parts.append(cap)
-
-    for index in range(11):
-        angle = -1.3 + index * 0.26
-        bpy.ops.mesh.primitive_uv_sphere_add(
-            segments=12,
-            ring_count=8,
-            radius=0.016,
-            location=(math.sin(angle) * 0.09, 0.01, 0.12 + math.cos(angle) * 0.015),
-        )
-        head = bpy.context.active_object
-        head.data.materials.append(gold)
-        shade_smooth(head)
+    # Crown of small heads, each a scaled copy of the same face mesh.
+    for index in range(9):
+        angle = -1.15 + index * 0.29
+        head = duplicate(mask, f"Crown{index}")
+        head.scale = (0.16, 0.16, 0.16)
+        head.location = (math.sin(angle) * 0.09, 0.01, 0.10 + math.cos(angle) * 0.01)
+        bpy.context.view_layer.objects.active = head
+        head.select_set(True)
+        bpy.ops.object.transform_apply(location=False, scale=True)
+        head.select_set(False)
         parts.append(head)
 
-    for side in (-1.0, 1.0):
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=0.018, location=(side * 0.09, 0.0, 0.0))
-        ear = bpy.context.active_object
-        ear.scale = (0.5, 0.4, 1.1)
-        ear.data.materials.append(gold)
-        parts.append(ear)
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=0.02, location=(side * 0.035, -0.07, 0.015))
-        eye = bpy.context.active_object
-        eye.scale = (1.3, 0.4, 0.55)
-        eye.data.materials.append(dark)
-        parts.append(eye)
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(side * 0.012, -0.075, 0.055))
-        mark = bpy.context.active_object
-        mark.scale = (0.006, 0.006, 0.028)
-        mark.data.materials.append(gold)
-        parts.append(mark)
-
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=0.022, location=(0.0, -0.08, -0.015))
-    nose = bpy.context.active_object
-    nose.scale = (0.9, 0.7, 1.1)
-    nose.data.materials.append(gold)
-    parts.append(nose)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=0.02, location=(0.0, -0.075, -0.05))
-    lips = bpy.context.active_object
-    lips.scale = (1.4, 0.45, 0.45)
-    lips.data.materials.append(gold)
-    parts.append(lips)
-
-    for index in range(12):
-        angle = 3.4 + index * 0.22
-        bpy.ops.mesh.primitive_cube_add(
-            size=1.0,
-            location=(math.cos(angle) * 0.08, -0.02, -0.09 + math.sin(angle) * 0.02),
-        )
-        bit = bpy.context.active_object
-        bit.scale = (0.012, 0.01, 0.012)
-        bit.data.materials.append(gold)
-        parts.append(bit)
-
-    for part in parts:
-        part.select_set(True)
-    bpy.context.view_layer.objects.active = mask
-    return join_selected("IdiaMask")
+    return join(parts, "IdiaMask")
 
 
-def export_obj(obj, filename):
+def bake_color(obj, path, size=1024):
+    image = bpy.data.images.new(os.path.basename(path), size, size)
+    mat = obj.data.materials[0]
+    nodes = mat.node_tree.nodes
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = image
+    nodes.active = tex
+    bpy.context.scene.render.engine = "CYCLES"
+    bpy.context.scene.cycles.samples = 8
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
-    path = os.path.join(OUT, filename)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=66.0, island_margin=0.03)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"}, use_clear=True)
+    image.filepath_raw = path
+    image.file_format = "PNG"
+    image.save()
+    bsdf = nodes.get("Principled BSDF")
+    if bsdf is not None:
+        mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+
+
+def export_mesh(obj, stem):
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
     bpy.ops.wm.obj_export(
-        filepath=path,
+        filepath=os.path.join(OUT, stem + ".obj"),
         export_selected_objects=True,
         export_materials=True,
         export_uv=True,
@@ -317,37 +284,33 @@ def export_obj(obj, filename):
         forward_axis="Y",
         up_axis="Z",
     )
-    fbx = os.path.splitext(path)[0] + ".fbx"
-    bpy.ops.export_scene.fbx(filepath=fbx, use_selection=True, apply_scale_options="FBX_SCALE_ALL")
+    bpy.ops.export_scene.fbx(
+        filepath=os.path.join(OUT, stem + ".fbx"),
+        use_selection=True,
+        apply_scale_options="FBX_SCALE_ALL",
+        path_mode="COPY",
+        embed_textures=True,
+    )
 
 
-def setup_preview():
-    bpy.ops.object.camera_add(location=(1.6, -2.6, 1.15), rotation=(math.radians(82.0), 0.0, math.radians(32.0)))
-    cam = bpy.context.active_object
-    bpy.context.scene.camera = cam
-    bpy.ops.object.light_add(type="AREA", location=(0.8, -0.8, 2.2))
-    key = bpy.context.active_object
-    key.data.energy = 400.0
-    key.data.size = 1.5
-    bpy.ops.object.light_add(type="AREA", location=(-0.8, -0.4, 1.6))
-    fill = bpy.context.active_object
-    fill.data.energy = 120.0
-    world = bpy.context.scene.world
-    if world is None:
-        world = bpy.data.worlds.new("World")
-        bpy.context.scene.world = world
-    world.use_nodes = True
-    bg = world.node_tree.nodes.get("Background")
-    if bg:
-        bg.inputs["Color"].default_value = (0.04, 0.035, 0.03, 1.0)
-        bg.inputs["Strength"].default_value = 0.4
+def setup_camera():
+    bpy.ops.object.camera_add(location=(1.7, -2.8, 1.15), rotation=(math.radians(80.0), 0.0, math.radians(31.0)))
+    bpy.context.scene.camera = bpy.context.active_object
+    bpy.ops.object.light_add(type="AREA", location=(1.2, -1.4, 2.4))
+    bpy.context.active_object.data.energy = 500.0
+    bpy.context.active_object.data.size = 2.0
+    bpy.ops.object.light_add(type="AREA", location=(-1.4, -0.8, 1.8))
+    bpy.context.active_object.data.energy = 160.0
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 32
+    scene.cycles.samples = 24
     scene.render.resolution_x = 900
     scene.render.resolution_y = 1200
-    scene.render.film_transparent = False
-    scene.render.image_settings.file_format = "PNG"
+    world = bpy.data.worlds.new("World")
+    scene.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    bg.inputs["Color"].default_value = (0.03, 0.028, 0.025, 1.0)
 
 
 def render(path):
@@ -356,43 +319,52 @@ def render(path):
 
 
 def main():
+    shaped = "/tmp/mh/asoro-base.obj"
+    apply_targets(
+        os.path.join(SRC, "base.obj"),
+        shaped,
+        [
+            os.path.join(SRC, "african-male-young.target"),
+            os.path.join(SRC, "universal-male-young-maxmuscle-averageweight.target"),
+        ],
+    )
     clear_scene()
-    skin = material("Skin", (0.28, 0.16, 0.10), 0.0, 0.48)
-    add_noise_bump(skin, 28.0, 0.08)
-    hair = material("Hair", (0.02, 0.015, 0.012), 0.0, 0.55)
-    metal = material("ArmorMetal", (0.08, 0.07, 0.065), 0.92, 0.32)
-    add_noise_bump(metal, 40.0, 0.18)
-    trim = material("ArmorTrim", (0.42, 0.32, 0.18), 0.85, 0.28)
-    gold = material("MaskGold", (0.72, 0.50, 0.14), 1.0, 0.22)
-    add_noise_bump(gold, 55.0, 0.12)
-    dark = material("MaskDark", (0.05, 0.03, 0.02), 0.2, 0.4)
+    body = import_body(shaped)
 
-    head, hair_obj = make_head(skin, hair)
-    body = make_body(skin)
-    armor = make_armor(metal, trim)
-    for obj in (head, hair_obj, body, armor):
-        uv_unwrap(obj)
+    skin = make_material("Skin", (0.11, 0.055, 0.03), 0.0, 0.48)
+    hair_mat = make_material("Hair", (0.015, 0.01, 0.008), 0.0, 0.6)
+    metal = make_material("Armor", (0.07, 0.065, 0.06), 0.95, 0.34)
+    add_engraving(metal, 18.0)
+    trim = make_material("Trim", (0.45, 0.34, 0.18), 0.88, 0.3)
+    gold = make_material("Gold", (0.74, 0.52, 0.16), 1.0, 0.24)
+    add_engraving(gold, 28.0)
 
-    setup_preview()
+    assign(body, skin)
+    hair = build_hair(body, hair_mat)
+    armor = build_armor(body, metal, trim)
+
+    setup_camera()
     render(os.path.join(PREVIEW, "warrior-kings-asoro-preview.png"))
 
-    export_obj(body, "AsoroBody.obj")
-    export_obj(head, "AsoroHead.obj")
-    export_obj(hair_obj, "AsoroHair.obj")
-    export_obj(armor, "AsoroArmor.obj")
+    export_mesh(body, "AsoroBody")
+    export_mesh(hair, "AsoroHair")
+    export_mesh(armor, "AsoroArmor")
 
-    # Mask preview on its own.
-    for obj in (head, hair_obj, body, armor):
+    for obj in (body, hair, armor):
         obj.hide_render = True
-        obj.hide_viewport = True
-    mask = make_mask(gold, dark)
-    uv_unwrap(mask)
+    mask = build_mask(body, gold)
+    mask.hide_render = False
+    mask.hide_viewport = False
+    # Centre the mask for the preview.
+    bpy.context.view_layer.objects.active = mask
+    bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
+    mask.location = (0.0, 0.0, 0.0)
     cam = bpy.context.scene.camera
     cam.location = (0.0, -0.55, 0.02)
     cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
     render(os.path.join(PREVIEW, "warrior-kings-idia-mask-preview.png"))
-    export_obj(mask, "IdiaMask.obj")
-    print("Wrote models to", OUT)
+    export_mesh(mask, "IdiaMask")
+    print("Rebuilt models from the MakeHuman base mesh")
 
 
 if __name__ == "__main__":
