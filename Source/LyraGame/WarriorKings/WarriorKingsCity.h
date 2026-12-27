@@ -25,11 +25,15 @@ public:
 	FVector GetWaveOneSpawn(int32 Index) const;
 	FVector GetWaveTwoSpawn(int32 Index) const;
 	FVector GetCannonSpawn() const;
+	void UpdateMaskMood(const FVector& Around, bool bShow, bool bIdia);
 
 private:
 	AActor* SpawnMesh(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color, bool bCollision);
+	void SpawnStroke(const FVector& Location, const FRotator& Rotation, float Length, float Width, float Height, const FLinearColor& Color);
 	void SpawnLabel(const FString& Text, const FVector& Location, const FColor& Color);
 	void SpawnLighting();
+	void BuildPaintedSurroundings();
+	void BuildMaskMood();
 	UMaterialInterface* GetBaseMaterial() const;
 
 	UPROPERTY()
@@ -38,5 +42,13 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<AActor>> SpawnedActors;
 
+	UPROPERTY()
+	TArray<TObjectPtr<AActor>> MaskMoodActors;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> StrokeMesh;
+
 	FVector Origin = FVector::ZeroVector;
+	bool bMaskMoodVisible = false;
+	bool bMaskMoodIdia = false;
 };

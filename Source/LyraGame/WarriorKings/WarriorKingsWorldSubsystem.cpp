@@ -500,6 +500,12 @@ void UWarriorKingsWorldSubsystem::TickSlice()
 	{
 		RefreshHud();
 	}
+
+	if (City != nullptr && Asoro != nullptr)
+	{
+		const bool bShowMood = Asoro->IsVanished() || IsEnemyFirePaused();
+		City->UpdateMaskMood(Asoro->GetActorLocation(), bShowMood, Asoro->HasIdiaMask() && IsEnemyFirePaused());
+	}
 }
 
 void UWarriorKingsWorldSubsystem::RefreshHud()

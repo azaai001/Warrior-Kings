@@ -13,7 +13,7 @@ The packaged game opens on a Warrior-Kings title and briefing, then a short trea
 3. A much stronger second wave follows, with more soldiers and a cannon.
 4. Two masks can be picked up. The Warrior Kings mask and the Idia mask both raise blade damage and let Asoro vanish, so gun and cannon fire miss. Only the Idia mask can stop enemy firing, and only for 5 seconds.
 
-The city, characters, masks, and soldiers in this slice are placeholders built from simple shapes and colours. They are meant to read as Benin City and its defenders, not as finished art.
+The city, characters, masks, and soldiers in this slice are placeholders built from simple shapes and colours. The sky, ground, and land around the walls use procedural painted strokes. They are meant to read as Benin City and its defenders, not as finished art.
 
 ## What comes later
 
@@ -89,6 +89,18 @@ Until custom art exists, Asoro and the invaders are simple figures. The intended
 - **British soldiers.** Dark coats, pale helmets, and rifles. The second wave adds a field cannon. They should read as invaders at the gate, not as the heroes of the scene.
 
 Colours for the slice: red earth, coral red, bronze, ivory, deep green for the moat, and a warm sky.
+
+## Art direction
+
+The invasion slice should feel painted, with thick visible strokes, strong contrast, and saturated colour. The sky uses deep blues and purples above bands of red, orange, and gold. The ground and the land outside the walls use vivid greens, golds, and earth reds. Distant hills sit in blue, purple, and deep green. Benin City stays readable: walls, gate, straight streets, moat, and palace.
+
+This look is built in code when the slice starts. The game places many short stroke shapes, colours them from a fixed palette, and lights the scene with a warm sun, tinted fog, and stronger contrast. There are no imported painting files, no image textures, and no looping video. Stroke positions are jittered so the ground and sky do not read as a repeating tile.
+
+When a mask power is active, a still ring of coloured strokes appears around Asoro. The Warrior Kings vanish uses bronze, earth, and muted blue. The Idia pause uses stronger red, orange, blue, and purple. The ring follows Asoro and disappears when the power ends. It does not spin as a looping animation.
+
+The paintings that inspired this direction are not part of the game and are not stored in the repository. The slice matches the general painted style only. It does not copy those compositions.
+
+The city, figures, and strokes are still placeholders. Finished Benin art can replace them later. The painted surroundings are meant to make the current blockout feel like a place, not to stand in for final environment art.
 
 ## Masks and combat
 
