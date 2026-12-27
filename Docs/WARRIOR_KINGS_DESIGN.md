@@ -123,17 +123,17 @@ The city, invaders, masks, and strokes are still placeholders. Finished Benin ar
 
 Asoro and the allied Benin warriors use the owner-approved rigged model `warrior_rigged_v5`. The earlier static mesh remains only as a fallback. That static mesh is `warrior-trellis-community.glb`, generated with Microsoft TRELLIS from the owner's character image. TRELLIS is under the MIT license. The original static file is stored at `Content/WarriorKings/Source/warrior-trellis-community.glb`.
 
-The rigged model was generated from the owner's character and then given an upright stance, a 25-bone skeleton, and animation clips. It is not the Unreal Engine 5 mannequin skeleton. The fighting version of that rig is `warrior_rigged_ada`, which keeps the same body, skeleton, and clips and replaces the plain sword with the ada.
+The rigged model was generated from the owner's character and then given an upright stance, a 25-bone skeleton, and animation clips. It is not the Unreal Engine 5 mannequin skeleton. The fighting version of that rig is `warrior_rigged_weapons`. It keeps the same body and ada, and adds a rifle, a bow, and a nocked arrow. The source file is stored at `Content/WarriorKings/Source/warrior_rigged_weapons.glb`.
 
-The animation clips come from the Quaternius Universal Animation Library, which is licensed under CC0 1.0. The clips used here are Sword_Idle, Walk, Run, and Sword_Attack. The license text supplied with the animations is stored at `Content/WarriorKings/Source/LICENSE-UAL.txt`.
+The animation clips come from the Quaternius Universal Animation Library, which is licensed under CC0 1.0. The clips used here are Sword_Idle, Walk, Run, Sword_Attack, Rifle_Idle, Rifle_Walk, Rifle_Fire, Bow_Idle, Bow_Walk, and Bow_Shoot. The license text supplied with the animations is stored at `Content/WarriorKings/Source/LICENSE-UAL.txt`.
 
-The game does not import the FBX in the Unreal Editor. A prepared runtime file, `Content/WarriorKings/Runtime/Warrior.anim`, stores the bind mesh, skin weights, and baked bone poses. The body texture is brightened and stored as `WarriorBody.png`. The ada uses `WarriorAda.png`. The held eben is baked into the same animation file and uses `Eben.png`. Packaging stages those files with the Windows build. When the slice starts, the game loads them, skins the mesh on the CPU, and plays the clips. If that load fails, the earlier static warrior is used. If that also fails, the blockout remains.
+The game does not import the FBX in the Unreal Editor. A prepared runtime file, `Content/WarriorKings/Runtime/Warrior.anim`, stores the bind mesh, skin weights, and baked bone poses. The body texture is brightened and stored as `WarriorBody.png`. The ada uses `WarriorAda.png`. The rifle, bow, and nocked arrow use `WarriorRifle.png`, `WarriorBow.png`, and `WarriorArrow.png`. The held eben is baked into the same animation file and uses `Eben.png`. The flying arrow uses `Arrow.obj` and `Arrow.png`. Packaging stages those files with the Windows build. When the slice starts, the game loads them, skins the mesh on the CPU, and plays the clips. If that load fails, the earlier static warrior is used. If that also fails, the blockout remains.
 
-Asoro and the allies stand in Sword_Idle, walk or run when they move, and play Sword_Attack when they strike. The Idia mask follows Asoro's head bone. The figures have no Unreal animation blueprint. The motion comes from the baked clips.
+Asoro starts with the ada. He can switch to the rifle or the bow during the defence. Only the equipped weapon is shown. The ada uses the sword clips. The rifle and bow use their own idle, walk, and attack clips. When Asoro runs with a ranged weapon, the ranged walk clip plays faster so the weapon stays in hand. The rifle shot leaves at 0.67 seconds, and the bow releases the arrow at 1.29 seconds. The nocked arrow stays hidden except while the bow is drawn. Two allied warriors carry rifles and one carries a bow. The Idia mask follows Asoro's head bone. The figures have no Unreal animation blueprint. The motion comes from the baked clips.
 
 ## Masks and combat
 
-Combat in the slice is blade combat. Asoro strikes at close range. British soldiers and the cannon attack from farther away.
+Combat in the slice uses the ada, an old rifle, and a bow. The ada strikes at close range. The rifle fires toward the camera aim after a short aim, then needs a slow reload. The bow launches a visible arrow. The mask damage bonus applies only to the ada. British soldiers and the cannon attack from farther away.
 
 **Warrior Kings mask**
 
@@ -152,7 +152,8 @@ Vanish lasts 3 seconds and then needs a short rest. The Idia pause also needs a 
 
 ## Controls in the slice
 
-- **W A S D** move. **Mouse** looks. **Left mouse** strikes with the blade.
+- **W A S D** move. **Mouse** looks. **Left mouse** uses the equipped weapon.
+- **1** selects the ada. **2** selects the rifle. **3** selects the bow. The **mouse wheel** cycles those weapons. The current weapon is shown on screen.
 - **E** picks up a mask when standing close to it.
 - **Q** vanishes, if a mask is held.
 - **F** pauses enemy firing for 5 seconds, if the Idia mask is held.

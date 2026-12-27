@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "WarriorKingsTypes.h"
 #include "WarriorKingsAlly.generated.h"
 
 class AWarriorKingsInvader;
@@ -20,6 +21,7 @@ public:
 	AWarriorKingsAlly();
 
 	void BuildArmor();
+	void SetWeapon(EWarriorKingsWeapon Weapon);
 	void Rally();
 	bool IsDefeated() const { return false; }
 
@@ -28,6 +30,8 @@ public:
 private:
 	void BuildPiece(UStaticMesh* Mesh, const FVector& Location, const FVector& Scale, const FLinearColor& Color);
 	AWarriorKingsInvader* FindTarget() const;
+	void FireRifle(AWarriorKingsInvader* Target);
+	void ReleaseArrow(AWarriorKingsInvader* Target);
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
@@ -42,4 +46,7 @@ private:
 
 	float AttackCooldown = 0.0f;
 	bool bRallied = false;
+	bool bShotPending = false;
+	EWarriorKingsWeapon Weapon = EWarriorKingsWeapon::Ada;
+	TWeakObjectPtr<AWarriorKingsInvader> PendingTarget;
 };

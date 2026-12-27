@@ -42,6 +42,10 @@ public:
 	void TryVanish();
 	void TryIdiaPause();
 	void TryBladeStrike();
+	void TryUseWeapon();
+	void SelectWeapon(EWarriorKingsWeapon Weapon);
+	void CycleWeapon(int32 Direction);
+	EWarriorKingsWeapon GetEquippedWeapon() const { return EquippedWeapon; }
 	void SetCeremonialBladeVisible(bool bVisible);
 
 private:
@@ -50,6 +54,11 @@ private:
 	void ApplyMaskVisual();
 	void SetPlaceholderVisible(bool bVisible);
 	void PollControls(float DeltaSeconds);
+	void ResolveWeaponEvents();
+	void FireRifle();
+	void ReleaseArrow();
+	void ShowMuzzleFlash(const FVector& WorldLocation);
+	FVector GetAimDirection() const;
 	UWarriorKingsWorldSubsystem* GetSlice() const;
 
 	UPROPERTY(VisibleAnywhere)
@@ -104,4 +113,10 @@ private:
 	EWarriorKingsMask HeldMask = EWarriorKingsMask::None;
 	bool bCombatEnabled = false;
 	bool bCeremonialBladeVisible = true;
+	EWarriorKingsWeapon EquippedWeapon = EWarriorKingsWeapon::Ada;
+	float WeaponCooldown = 0.0f;
+	float MuzzleFlashRemaining = 0.0f;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> MuzzleFlash;
 };

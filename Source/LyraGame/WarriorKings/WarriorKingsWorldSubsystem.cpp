@@ -163,6 +163,14 @@ void UWarriorKingsWorldSubsystem::SpawnAlliesIfNeeded()
 		if (AWarriorKingsAlly* Ally = GetWorld()->SpawnActor<AWarriorKingsAlly>(Location, FRotator(0.0f, -90.0f, 0.0f), Params))
 		{
 			Ally->BuildArmor();
+			if (Index == 1 || Index == 3)
+			{
+				Ally->SetWeapon(EWarriorKingsWeapon::Rifle);
+			}
+			else if (Index == 2)
+			{
+				Ally->SetWeapon(EWarriorKingsWeapon::Bow);
+			}
 			Allies.Add(Ally);
 		}
 	}

@@ -5,12 +5,14 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "WarriorKings/WarriorKingsBlades.h"
 #include "WarriorKings/WarriorKingsInvader.h"
 #include "WarriorKings/WarriorKingsAnimComponent.h"
+#include "WarriorKings/WarriorKingsArrow.h"
 #include "WarriorKings/WarriorKingsWarriorMesh.h"
 #include "ProceduralMeshComponent.h"
 
@@ -92,6 +94,15 @@ void AWarriorKingsAlly::BuildArmor()
 	WarriorKingsBlades::BuildAda(this, BladeRoot, Pieces);
 }
 
+void AWarriorKingsAlly::SetWeapon(EWarriorKingsWeapon InWeapon)
+{
+	Weapon = InWeapon;
+	if (WarriorAnim != nullptr)
+	{
+		WarriorAnim->SetEquippedWeapon(InWeapon);
+	}
+}
+
 void AWarriorKingsAlly::Rally()
 {
 	bRallied = true;
@@ -106,6 +117,18 @@ void AWarriorKingsAlly::Tick(float DeltaSeconds)
 		WarriorAnim->SetLocomotion(bRallied ? Speed : 0.0f);
 		LastLocation = GetActorLocation();
 	}
+	if (WarriorAnim != nullptr && WarriorAnim->IsLoaded())
+	{
+		if (WarriorAnim->ConsumeRifleShot() && PendingTarget.IsValid())
+		{
+			FireRifle(PendingTarget.Get());
+		}
+		if (WarriorAnim->ConsumeBowRelease() && PendingTarget.IsValid())
+		{
+			ReleaseArrow(PendingTarget.Get());
+		}
+	}
+
 	if (!bRallied)
 	{
 		return;
@@ -121,7 +144,8 @@ void AWarriorKingsAlly::Tick(float DeltaSeconds)
 	FVector ToTarget = Target->GetActorLocation() - GetActorLocation();
 	ToTarget.Z = 0.0f;
 	const float Distance = ToTarget.Size();
-	if (Distance > 160.0f)
+	const float StopDistance = Weapon == EWarriorKingsWeapon::Ada ? 160.0f : 1100.0f;
+	if (Distance > StopDistance)
 	{
 		const FVector Step = ToTarget.GetSafeNormal() * 340.0f * DeltaSeconds;
 		FVector Next = GetActorLocation() + Step;
@@ -131,14 +155,61 @@ void AWarriorKingsAlly::Tick(float DeltaSeconds)
 		return;
 	}
 
+	SetActorRotation(ToTarget.Rotation());
 	if (AttackCooldown <= 0.0f)
 	{
-		Target->ReceiveBladeHit(18.0f);
-		AttackCooldown = 0.85f;
+		PendingTarget = Target;
+		if (Weapon == EWarriorKingsWeapon::Ada)
+		{
+			Target->ReceiveBladeHit(18.0f);
+			AttackCooldown = 0.85f;
+		}
+		else
+		{
+			AttackCooldown = Weapon == EWarriorKingsWeapon::Rifle ? 3.4f : 2.3f;
+			bShotPending = true;
+		}
 		if (WarriorAnim != nullptr && WarriorAnim->IsLoaded())
 		{
 			WarriorAnim->PlayAttack();
 		}
+		else if (Weapon == EWarriorKingsWeapon::Rifle)
+		{
+			FireRifle(Target);
+		}
+		else if (Weapon == EWarriorKingsWeapon::Bow)
+		{
+			ReleaseArrow(Target);
+		}
+	}
+}
+
+void AWarriorKingsAlly::FireRifle(AWarriorKingsInvader* Target)
+{
+	if (Target == nullptr || Target->IsDefeated())
+	{
+		return;
+	}
+	Target->ReceiveBladeHit(16.0f);
+}
+
+void AWarriorKingsAlly::ReleaseArrow(AWarriorKingsInvader* Target)
+{
+	if (Target == nullptr || Target->IsDefeated() || GetWorld() == nullptr)
+	{
+		return;
+	}
+	FVector Start = GetActorLocation() + FVector(0.0f, 0.0f, 120.0f);
+	if (WarriorAnim != nullptr && WarriorAnim->IsLoaded())
+	{
+		Start = WarriorAnim->GetArrowWorldLocation();
+	}
+	const FVector Direction = (Target->GetActorLocation() + FVector(0.0f, 0.0f, 60.0f) - Start).GetSafeNormal();
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AWarriorKingsArrow* Arrow = GetWorld()->SpawnActor<AWarriorKingsArrow>(Start, Direction.Rotation(), Params))
+	{
+		Arrow->Launch(Start, Direction, 18.0f);
 	}
 }
 

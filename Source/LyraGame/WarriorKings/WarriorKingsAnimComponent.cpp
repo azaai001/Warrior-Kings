@@ -40,6 +40,8 @@ namespace WarriorAnim
 		// FrameCount * BoneCount matrices, then one head position per frame.
 		TArray<float> Matrices;
 		TArray<FVector> Heads;
+		TArray<FVector> Muzzles;
+		TArray<FVector> Arrows;
 	};
 
 	struct FAsset
@@ -55,6 +57,9 @@ namespace WarriorAnim
 	static TWeakObjectPtr<UTexture2D> GBodyTexture;
 	static TWeakObjectPtr<UTexture2D> GAdaTexture;
 	static TWeakObjectPtr<UTexture2D> GEbenTexture;
+	static TWeakObjectPtr<UTexture2D> GRifleTexture;
+	static TWeakObjectPtr<UTexture2D> GBowTexture;
+	static TWeakObjectPtr<UTexture2D> GArrowTexture;
 
 	static FString FindRuntimeFile(const TCHAR* FileName)
 	{
@@ -145,7 +150,7 @@ namespace WarriorAnim
 		}
 
 		uint32 MeshCount = 0;
-		if (!ReadBytes(Data, Offset, &MeshCount, sizeof(MeshCount)) || MeshCount == 0 || MeshCount > 4)
+		if (!ReadBytes(Data, Offset, &MeshCount, sizeof(MeshCount)) || MeshCount == 0 || MeshCount > 8)
 		{
 			return false;
 		}
@@ -203,6 +208,8 @@ namespace WarriorAnim
 			const int32 MatrixFloats = Clip.FrameCount * GAsset.BoneCount * 16;
 			Clip.Matrices.SetNum(MatrixFloats);
 			Clip.Heads.SetNum(Clip.FrameCount);
+			Clip.Muzzles.SetNum(Clip.FrameCount);
+			Clip.Arrows.SetNum(Clip.FrameCount);
 			for (int32 Frame = 0; Frame < Clip.FrameCount; ++Frame)
 			{
 				float* Dest = Clip.Matrices.GetData() + Frame * GAsset.BoneCount * 16;
@@ -211,11 +218,17 @@ namespace WarriorAnim
 					return false;
 				}
 				float Head[3];
-				if (!ReadBytes(Data, Offset, Head, sizeof(Head)))
+				float Muzzle[3];
+				float Arrow[3];
+				if (!ReadBytes(Data, Offset, Head, sizeof(Head))
+					|| !ReadBytes(Data, Offset, Muzzle, sizeof(Muzzle))
+					|| !ReadBytes(Data, Offset, Arrow, sizeof(Arrow)))
 				{
 					return false;
 				}
 				Clip.Heads[Frame] = FVector(Head[0], Head[1], Head[2]);
+				Clip.Muzzles[Frame] = FVector(Muzzle[0], Muzzle[1], Muzzle[2]);
+				Clip.Arrows[Frame] = FVector(Arrow[0], Arrow[1], Arrow[2]);
 			}
 			GAsset.Clips.Add(MoveTemp(Clip));
 		}
@@ -310,22 +323,23 @@ bool UWarriorKingsAnimComponent::LoadWarrior(USceneComponent* Parent, const FVec
 		return false;
 	}
 
-	BodyMesh = NewObject<UProceduralMeshComponent>(GetOwner());
-	SwordMesh = NewObject<UProceduralMeshComponent>(GetOwner());
-	if (WarriorAnim::GAsset.Meshes.Num() >= 3)
+	MeshParent = Parent;
+	MeshRelativeLocation = RelativeLocation;
+	BodyMesh = CreatePart(Parent, RelativeLocation);
+	SwordMesh = CreatePart(Parent, RelativeLocation);
+	if (WarriorAnim::GAsset.Meshes.Num() >= 5)
 	{
-		EbenMesh = NewObject<UProceduralMeshComponent>(GetOwner());
+		RifleMesh = CreatePart(Parent, RelativeLocation);
+		BowMesh = CreatePart(Parent, RelativeLocation);
+		ArrowMesh = CreatePart(Parent, RelativeLocation);
 	}
-	for (UProceduralMeshComponent* Mesh : { BodyMesh.Get(), SwordMesh.Get(), EbenMesh.Get() })
+	if (WarriorAnim::GAsset.Meshes.Num() >= 6)
 	{
-		if (Mesh == nullptr)
-		{
-			continue;
-		}
-		Mesh->SetupAttachment(Parent);
-		Mesh->SetRelativeLocation(RelativeLocation);
-		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Mesh->RegisterComponent();
+		EbenMesh = CreatePart(Parent, RelativeLocation);
+	}
+	else if (WarriorAnim::GAsset.Meshes.Num() >= 3)
+	{
+		EbenMesh = CreatePart(Parent, RelativeLocation);
 	}
 
 	bLoaded = true;
@@ -335,9 +349,15 @@ bool UWarriorKingsAnimComponent::LoadWarrior(USceneComponent* Parent, const FVec
 		bLoaded = false;
 		BodyMesh->DestroyComponent();
 		SwordMesh->DestroyComponent();
+		if (RifleMesh) { RifleMesh->DestroyComponent(); }
+		if (BowMesh) { BowMesh->DestroyComponent(); }
+		if (ArrowMesh) { ArrowMesh->DestroyComponent(); }
 		if (EbenMesh) { EbenMesh->DestroyComponent(); }
 		BodyMesh = nullptr;
 		SwordMesh = nullptr;
+		RifleMesh = nullptr;
+		BowMesh = nullptr;
+		ArrowMesh = nullptr;
 		EbenMesh = nullptr;
 		return false;
 	}
@@ -348,6 +368,18 @@ bool UWarriorKingsAnimComponent::LoadWarrior(USceneComponent* Parent, const FVec
 	}
 	WarriorAnim::ApplyMaterial(BodyMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("WarriorBody.png"), WarriorAnim::GBodyTexture));
 	WarriorAnim::ApplyMaterial(SwordMesh, GetOwner(), AdaTexture);
+	if (RifleMesh != nullptr)
+	{
+		WarriorAnim::ApplyMaterial(RifleMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("WarriorRifle.png"), WarriorAnim::GRifleTexture));
+	}
+	if (BowMesh != nullptr)
+	{
+		WarriorAnim::ApplyMaterial(BowMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("WarriorBow.png"), WarriorAnim::GBowTexture));
+	}
+	if (ArrowMesh != nullptr)
+	{
+		WarriorAnim::ApplyMaterial(ArrowMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("WarriorArrow.png"), WarriorAnim::GArrowTexture));
+	}
 	if (EbenMesh != nullptr)
 	{
 		WarriorAnim::ApplyMaterial(EbenMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("Eben.png"), WarriorAnim::GEbenTexture));
@@ -362,11 +394,77 @@ void UWarriorKingsAnimComponent::SetLocomotion(float InSpeed)
 	Speed = InSpeed;
 }
 
+void UWarriorKingsAnimComponent::SetEquippedWeapon(EWarriorKingsWeapon Weapon)
+{
+	EquippedWeapon = Weapon;
+	if (!bAttacking)
+	{
+		ChooseClip();
+	}
+	RefreshBladeVisibility();
+}
+
 void UWarriorKingsAnimComponent::PlayAttack()
 {
 	bAttacking = true;
-	CurrentClip = TEXT("Sword_Attack");
 	ClipTime = 0.0f;
+	PlayRate = 1.0f;
+	bRifleShotArmed = EquippedWeapon == EWarriorKingsWeapon::Rifle;
+	bBowReleaseArmed = EquippedWeapon == EWarriorKingsWeapon::Bow;
+	if (EquippedWeapon == EWarriorKingsWeapon::Rifle)
+	{
+		CurrentClip = TEXT("Rifle_Fire");
+	}
+	else if (EquippedWeapon == EWarriorKingsWeapon::Bow)
+	{
+		CurrentClip = TEXT("Bow_Shoot");
+	}
+	else
+	{
+		CurrentClip = TEXT("Sword_Attack");
+	}
+}
+
+bool UWarriorKingsAnimComponent::ConsumeRifleShot()
+{
+	const bool bShot = bRifleShotPending;
+	bRifleShotPending = false;
+	return bShot;
+}
+
+bool UWarriorKingsAnimComponent::ConsumeBowRelease()
+{
+	const bool bRelease = bBowReleasePending;
+	bBowReleasePending = false;
+	return bRelease;
+}
+
+FVector UWarriorKingsAnimComponent::GetMuzzleWorldLocation() const
+{
+	if (MeshParent != nullptr)
+	{
+		return MeshParent->GetComponentTransform().TransformPosition(MeshRelativeLocation + MuzzleRelativeLocation);
+	}
+	return MuzzleRelativeLocation;
+}
+
+FVector UWarriorKingsAnimComponent::GetArrowWorldLocation() const
+{
+	if (MeshParent != nullptr)
+	{
+		return MeshParent->GetComponentTransform().TransformPosition(MeshRelativeLocation + ArrowRelativeLocation);
+	}
+	return ArrowRelativeLocation;
+}
+
+UProceduralMeshComponent* UWarriorKingsAnimComponent::CreatePart(USceneComponent* Parent, const FVector& RelativeLocation)
+{
+	UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(GetOwner());
+	Mesh->SetupAttachment(Parent);
+	Mesh->SetRelativeLocation(RelativeLocation);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->RegisterComponent();
+	return Mesh;
 }
 
 void UWarriorKingsAnimComponent::SetWarriorHidden(bool bHidden)
@@ -384,9 +482,14 @@ void UWarriorKingsAnimComponent::SetCeremonialHeld(bool bHeld)
 
 void UWarriorKingsAnimComponent::RefreshBladeVisibility()
 {
-	const bool bShowAda = !bWarriorHidden && !bCeremonialHeld;
+	const bool bShowAda = !bWarriorHidden && !bCeremonialHeld && EquippedWeapon == EWarriorKingsWeapon::Ada;
+	const bool bShowRifle = !bWarriorHidden && !bCeremonialHeld && EquippedWeapon == EWarriorKingsWeapon::Rifle;
+	const bool bShowBow = !bWarriorHidden && !bCeremonialHeld && EquippedWeapon == EWarriorKingsWeapon::Bow;
 	const bool bShowEben = !bWarriorHidden && bCeremonialHeld && EbenMesh != nullptr;
 	if (SwordMesh) { SwordMesh->SetHiddenInGame(!bShowAda); }
+	if (RifleMesh) { RifleMesh->SetHiddenInGame(!bShowRifle); }
+	if (BowMesh) { BowMesh->SetHiddenInGame(!bShowBow); }
+	if (ArrowMesh) { ArrowMesh->SetHiddenInGame(!bShowBow); }
 	if (EbenMesh) { EbenMesh->SetHiddenInGame(!bShowEben); }
 }
 
@@ -396,7 +499,18 @@ void UWarriorKingsAnimComponent::ChooseClip()
 	{
 		return;
 	}
-	if (Speed > 450.0f)
+	PlayRate = 1.0f;
+	if (EquippedWeapon == EWarriorKingsWeapon::Rifle)
+	{
+		CurrentClip = Speed > 20.0f ? TEXT("Rifle_Walk") : TEXT("Rifle_Idle");
+		PlayRate = Speed > 450.0f ? 1.45f : 1.0f;
+	}
+	else if (EquippedWeapon == EWarriorKingsWeapon::Bow)
+	{
+		CurrentClip = Speed > 20.0f ? TEXT("Bow_Walk") : TEXT("Bow_Idle");
+		PlayRate = Speed > 450.0f ? 1.45f : 1.0f;
+	}
+	else if (Speed > 450.0f)
 	{
 		CurrentClip = TEXT("Run");
 	}
@@ -424,7 +538,18 @@ void UWarriorKingsAnimComponent::TickComponent(float DeltaTime, ELevelTick TickT
 	{
 		ClipTime = 0.0f;
 	}
-	ClipTime += DeltaTime;
+	const float PreviousTime = ClipTime;
+	ClipTime += DeltaTime * PlayRate;
+	if (bAttacking && bRifleShotArmed && PreviousTime < 0.67f && ClipTime >= 0.67f)
+	{
+		bRifleShotPending = true;
+		bRifleShotArmed = false;
+	}
+	if (bAttacking && bBowReleaseArmed && PreviousTime < 1.29f && ClipTime >= 1.29f)
+	{
+		bBowReleasePending = true;
+		bBowReleaseArmed = false;
+	}
 	ApplyPose();
 }
 
@@ -461,15 +586,32 @@ void UWarriorKingsAnimComponent::ApplyPose()
 	const float Alpha = FMath::Clamp(FrameFloat - static_cast<float>(FrameA), 0.0f, 1.0f);
 
 	HeadRelativeLocation = FMath::Lerp(Clip->Heads[FrameA], Clip->Heads[FrameB], Alpha);
+	if (Clip->Muzzles.IsValidIndex(FrameA) && Clip->Muzzles.IsValidIndex(FrameB))
+	{
+		MuzzleRelativeLocation = FMath::Lerp(Clip->Muzzles[FrameA], Clip->Muzzles[FrameB], Alpha);
+	}
+	if (Clip->Arrows.IsValidIndex(FrameA) && Clip->Arrows.IsValidIndex(FrameB))
+	{
+		ArrowRelativeLocation = FMath::Lerp(Clip->Arrows[FrameA], Clip->Arrows[FrameB], Alpha);
+	}
 
-	UProceduralMeshComponent* Targets[3] = { BodyMesh.Get(), SwordMesh.Get(), EbenMesh.Get() };
-	TArray<FVector>* PositionSets[3] = { &BodyPositions, &SwordPositions, &EbenPositions };
-	TArray<FVector>* NormalSets[3] = { &BodyNormals, &SwordNormals, &EbenNormals };
-	TArray<FVector2D>* UvSets[3] = { &BodyUVs, &SwordUVs, &EbenUVs };
-	TArray<FLinearColor>* ColorSets[3] = { &BodyColors, &SwordColors, &EbenColors };
+	const bool bLegacyEben = WarriorAnim::GAsset.Meshes.Num() == 3;
+	UProceduralMeshComponent* Targets[6] = { BodyMesh.Get(), SwordMesh.Get(), RifleMesh.Get(), BowMesh.Get(), ArrowMesh.Get(), EbenMesh.Get() };
+	TArray<FVector>* PositionSets[6] = { &BodyPositions, &SwordPositions, &RiflePositions, &BowPositions, &ArrowPositions, &EbenPositions };
+	TArray<FVector>* NormalSets[6] = { &BodyNormals, &SwordNormals, &RifleNormals, &BowNormals, &ArrowNormals, &EbenNormals };
+	TArray<FVector2D>* UvSets[6] = { &BodyUVs, &SwordUVs, &RifleUVs, &BowUVs, &ArrowUVs, &EbenUVs };
+	TArray<FLinearColor>* ColorSets[6] = { &BodyColors, &SwordColors, &RifleColors, &BowColors, &ArrowColors, &EbenColors };
+	if (bLegacyEben)
+	{
+		Targets[2] = EbenMesh.Get();
+		PositionSets[2] = &EbenPositions;
+		NormalSets[2] = &EbenNormals;
+		UvSets[2] = &EbenUVs;
+		ColorSets[2] = &EbenColors;
+	}
 	TArray<FProcMeshTangent> Tangents;
 
-	for (int32 MeshIndex = 0; MeshIndex < WarriorAnim::GAsset.Meshes.Num() && MeshIndex < 3; ++MeshIndex)
+	for (int32 MeshIndex = 0; MeshIndex < WarriorAnim::GAsset.Meshes.Num() && MeshIndex < 6; ++MeshIndex)
 	{
 		if (Targets[MeshIndex] == nullptr)
 		{

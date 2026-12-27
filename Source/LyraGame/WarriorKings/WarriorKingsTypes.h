@@ -14,6 +14,14 @@ enum class EWarriorKingsMask : uint8
 };
 
 UENUM()
+enum class EWarriorKingsWeapon : uint8
+{
+	Ada,
+	Rifle,
+	Bow
+};
+
+UENUM()
 enum class EWarriorKingsPhase : uint8
 {
 	Title,

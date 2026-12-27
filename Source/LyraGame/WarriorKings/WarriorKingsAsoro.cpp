@@ -19,6 +19,7 @@
 #include "WarriorKings/WarriorKingsInvader.h"
 #include "WarriorKings/WarriorKingsMaskPickup.h"
 #include "WarriorKings/WarriorKingsAnimComponent.h"
+#include "WarriorKings/WarriorKingsArrow.h"
 #include "WarriorKings/WarriorKingsWarriorMesh.h"
 #include "WarriorKings/WarriorKingsWorldSubsystem.h"
 #include "ProceduralMeshComponent.h"
@@ -73,6 +74,13 @@ void AWarriorKingsAsoro::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	BladeCooldown = FMath::Max(0.0f, BladeCooldown - DeltaSeconds);
+	WeaponCooldown = FMath::Max(0.0f, WeaponCooldown - DeltaSeconds);
+	MuzzleFlashRemaining = FMath::Max(0.0f, MuzzleFlashRemaining - DeltaSeconds);
+	if (MuzzleFlash != nullptr)
+	{
+		MuzzleFlash->SetHiddenInGame(MuzzleFlashRemaining <= 0.0f);
+	}
+	ResolveWeaponEvents();
 	VanishCooldown = FMath::Max(0.0f, VanishCooldown - DeltaSeconds);
 	PauseCooldown = FMath::Max(0.0f, PauseCooldown - DeltaSeconds);
 	StrikeFlash = FMath::Max(0.0f, StrikeFlash - DeltaSeconds);
@@ -161,7 +169,21 @@ FString AWarriorKingsAsoro::GetStatusLine() const
 		MaskName = TEXT("Idia mask");
 	}
 
-	FString Line = FString::Printf(TEXT("Asoro   Health %.0f / %.0f   %s"), Health, MaxHealth, *MaskName);
+	FString WeaponName = TEXT("Ada");
+	if (bCeremonialBladeVisible)
+	{
+		WeaponName = TEXT("Eben");
+	}
+	else if (EquippedWeapon == EWarriorKingsWeapon::Rifle)
+	{
+		WeaponName = TEXT("Rifle");
+	}
+	else if (EquippedWeapon == EWarriorKingsWeapon::Bow)
+	{
+		WeaponName = TEXT("Bow");
+	}
+
+	FString Line = FString::Printf(TEXT("Asoro   Health %.0f / %.0f   %s   Weapon: %s"), Health, MaxHealth, *MaskName, *WeaponName);
 	if (IsVanished())
 	{
 		Line += TEXT("   Vanished");
@@ -229,6 +251,157 @@ void AWarriorKingsAsoro::TryIdiaPause()
 	{
 		Slice->PauseEnemyFire(5.0f);
 		PauseCooldown = 16.0f;
+	}
+}
+
+void AWarriorKingsAsoro::SelectWeapon(EWarriorKingsWeapon Weapon)
+{
+	if (!bCombatEnabled || bCeremonialBladeVisible || IsDefeated())
+	{
+		return;
+	}
+	if (Weapon != EWarriorKingsWeapon::Ada && (WarriorAnim == nullptr || !WarriorAnim->HasRangedWeapons()))
+	{
+		return;
+	}
+	EquippedWeapon = Weapon;
+	if (WarriorAnim != nullptr)
+	{
+		WarriorAnim->SetEquippedWeapon(Weapon);
+	}
+	if (UWarriorKingsWorldSubsystem* Slice = GetSlice())
+	{
+		Slice->RefreshHud();
+	}
+}
+
+void AWarriorKingsAsoro::CycleWeapon(int32 Direction)
+{
+	const int32 Current = static_cast<int32>(EquippedWeapon);
+	const int32 Next = (Current + Direction + 3) % 3;
+	SelectWeapon(static_cast<EWarriorKingsWeapon>(Next));
+}
+
+void AWarriorKingsAsoro::TryUseWeapon()
+{
+	if (EquippedWeapon == EWarriorKingsWeapon::Ada || bCeremonialBladeVisible)
+	{
+		TryBladeStrike();
+		return;
+	}
+	if (WeaponCooldown > 0.0f || IsDefeated() || !bCombatEnabled)
+	{
+		return;
+	}
+
+	WeaponCooldown = EquippedWeapon == EWarriorKingsWeapon::Rifle ? 3.4f : 2.2f;
+	if (WarriorAnim != nullptr && WarriorAnim->IsLoaded())
+	{
+		WarriorAnim->PlayAttack();
+	}
+	else if (EquippedWeapon == EWarriorKingsWeapon::Rifle)
+	{
+		FireRifle();
+	}
+	else
+	{
+		ReleaseArrow();
+	}
+}
+
+void AWarriorKingsAsoro::ResolveWeaponEvents()
+{
+	if (WarriorAnim == nullptr || !WarriorAnim->IsLoaded())
+	{
+		return;
+	}
+	if (WarriorAnim->ConsumeRifleShot())
+	{
+		FireRifle();
+	}
+	if (WarriorAnim->ConsumeBowRelease())
+	{
+		ReleaseArrow();
+	}
+}
+
+FVector AWarriorKingsAsoro::GetAimDirection() const
+{
+	if (FollowCamera != nullptr)
+	{
+		return FollowCamera->GetForwardVector();
+	}
+	return GetActorForwardVector();
+}
+
+void AWarriorKingsAsoro::ShowMuzzleFlash(const FVector& WorldLocation)
+{
+	if (MuzzleFlash == nullptr)
+	{
+		return;
+	}
+	MuzzleFlash->SetWorldLocation(WorldLocation);
+	MuzzleFlash->SetHiddenInGame(false);
+	MuzzleFlashRemaining = 0.12f;
+}
+
+void AWarriorKingsAsoro::FireRifle()
+{
+	const FVector Aim = GetAimDirection();
+	FVector Start = GetActorLocation() + FVector(0.0f, 0.0f, 60.0f);
+	if (FollowCamera != nullptr)
+	{
+		Start = FollowCamera->GetComponentLocation();
+	}
+	const FVector Muzzle = (WarriorAnim != nullptr && WarriorAnim->IsLoaded()) ? WarriorAnim->GetMuzzleWorldLocation() : Start;
+	ShowMuzzleFlash(Muzzle);
+
+	AWarriorKingsInvader* Best = nullptr;
+	float BestAlong = 4500.0f;
+	TArray<AActor*> Found;
+	UGameplayStatics::GetAllActorsOfClass(GetWorld(), AWarriorKingsInvader::StaticClass(), Found);
+	for (AActor* Actor : Found)
+	{
+		AWarriorKingsInvader* Invader = Cast<AWarriorKingsInvader>(Actor);
+		if (Invader == nullptr || Invader->IsDefeated())
+		{
+			continue;
+		}
+		const FVector ToTarget = Invader->GetActorLocation() - Start;
+		const float Along = FVector::DotProduct(ToTarget, Aim);
+		if (Along < 40.0f || Along > BestAlong)
+		{
+			continue;
+		}
+		const FVector Closest = Start + Aim * Along;
+		if (FVector::Dist(Closest, Invader->GetActorLocation()) <= 90.0f)
+		{
+			Best = Invader;
+			BestAlong = Along;
+		}
+	}
+	if (Best != nullptr)
+	{
+		Best->ReceiveBladeHit(32.0f);
+	}
+}
+
+void AWarriorKingsAsoro::ReleaseArrow()
+{
+	const FVector Aim = GetAimDirection();
+	FVector Start = GetActorLocation() + FVector(0.0f, 0.0f, 70.0f);
+	if (WarriorAnim != nullptr && WarriorAnim->IsLoaded())
+	{
+		Start = WarriorAnim->GetArrowWorldLocation();
+	}
+	if (UWorld* World = GetWorld())
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AWarriorKingsArrow* Arrow = World->SpawnActor<AWarriorKingsArrow>(Start, Aim.Rotation(), Params))
+		{
+			Arrow->Launch(Start, Aim, 26.0f);
+		}
 	}
 }
 
@@ -401,6 +574,25 @@ void AWarriorKingsAsoro::BuildArmor()
 			Piece->SetRelativeLocation(Piece->GetRelativeLocation() + FVector(-28.0f, -34.0f, 10.0f));
 		}
 	}
+	if (UStaticMesh* SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")))
+	{
+		MuzzleFlash = NewObject<UStaticMeshComponent>(this);
+		MuzzleFlash->SetupAttachment(GetRootComponent());
+		MuzzleFlash->SetStaticMesh(SphereMesh);
+		MuzzleFlash->SetRelativeScale3D(FVector(0.18f));
+		MuzzleFlash->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		MuzzleFlash->SetHiddenInGame(true);
+		MuzzleFlash->RegisterComponent();
+		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		{
+			if (UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, this))
+			{
+				Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.72f, 0.22f));
+				MuzzleFlash->SetMaterial(0, Mid);
+			}
+		}
+	}
+
 	SetCeremonialBladeVisible(true);
 
 	if (MaskMesh != nullptr)
@@ -564,9 +756,29 @@ void AWarriorKingsAsoro::PollControls(float DeltaSeconds)
 	AddControllerYawInput(MouseX);
 	AddControllerPitchInput(-MouseY);
 
+	if (PC->WasInputKeyJustPressed(EKeys::One))
+	{
+		SelectWeapon(EWarriorKingsWeapon::Ada);
+	}
+	if (PC->WasInputKeyJustPressed(EKeys::Two))
+	{
+		SelectWeapon(EWarriorKingsWeapon::Rifle);
+	}
+	if (PC->WasInputKeyJustPressed(EKeys::Three))
+	{
+		SelectWeapon(EWarriorKingsWeapon::Bow);
+	}
+	if (PC->WasInputKeyJustPressed(EKeys::MouseScrollUp))
+	{
+		CycleWeapon(1);
+	}
+	if (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown))
+	{
+		CycleWeapon(-1);
+	}
 	if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
 	{
-		TryBladeStrike();
+		TryUseWeapon();
 	}
 	if (PC->WasInputKeyJustPressed(EKeys::E))
 	{
