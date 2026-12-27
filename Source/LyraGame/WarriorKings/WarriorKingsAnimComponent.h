@@ -7,6 +7,7 @@
 #include "WarriorKingsAnimComponent.generated.h"
 
 class UProceduralMeshComponent;
+class USceneComponent;
 
 UCLASS()
 class LYRAGAME_API UWarriorKingsAnimComponent : public UActorComponent
@@ -40,5 +41,15 @@ private:
 	float Speed = 0.0f;
 	bool bAttacking = false;
 	bool bLoaded = false;
+	bool bMaterialsApplied = false;
 	FVector HeadRelativeLocation = FVector(0.0f, 0.0f, 170.0f);
+
+	TArray<FVector> BodyPositions;
+	TArray<FVector> BodyNormals;
+	TArray<FVector2D> BodyUVs;
+	TArray<FLinearColor> BodyColors;
+	TArray<FVector> SwordPositions;
+	TArray<FVector> SwordNormals;
+	TArray<FVector2D> SwordUVs;
+	TArray<FLinearColor> SwordColors;
 };

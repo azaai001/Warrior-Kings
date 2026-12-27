@@ -2,13 +2,17 @@
 
 #include "WarriorKings/WarriorKingsAnimComponent.h"
 
+#include "Components/SceneComponent.h"
 #include "Engine/Texture2D.h"
+#include "GameFramework/Actor.h"
 #include "ImageUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
+
+#include UE_INLINE_GENERATED_CPP_BY_NAME(WarriorKingsAnimComponent)
 
 namespace WarriorAnim
 {
@@ -315,10 +319,20 @@ bool UWarriorKingsAnimComponent::LoadWarrior(USceneComponent* Parent, const FVec
 		Mesh->RegisterComponent();
 	}
 
-	WarriorAnim::ApplyMaterial(BodyMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("WarriorBody.png"), WarriorAnim::GBodyTexture));
-	WarriorAnim::ApplyMaterial(SwordMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("WarriorSword.png"), WarriorAnim::GSwordTexture));
 	bLoaded = true;
 	ApplyPose();
+	if (BodyMesh == nullptr || BodyMesh->GetNumSections() == 0 || SwordMesh == nullptr || SwordMesh->GetNumSections() == 0)
+	{
+		bLoaded = false;
+		BodyMesh->DestroyComponent();
+		SwordMesh->DestroyComponent();
+		BodyMesh = nullptr;
+		SwordMesh = nullptr;
+		return false;
+	}
+	WarriorAnim::ApplyMaterial(BodyMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("WarriorBody.png"), WarriorAnim::GBodyTexture));
+	WarriorAnim::ApplyMaterial(SwordMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("WarriorSword.png"), WarriorAnim::GSwordTexture));
+	bMaterialsApplied = true;
 	return true;
 }
 
@@ -413,18 +427,30 @@ void UWarriorKingsAnimComponent::ApplyPose()
 	HeadRelativeLocation = FMath::Lerp(Clip->Heads[FrameA], Clip->Heads[FrameB], Alpha);
 
 	UProceduralMeshComponent* Targets[2] = { BodyMesh.Get(), SwordMesh.Get() };
+	TArray<FVector>* PositionSets[2] = { &BodyPositions, &SwordPositions };
+	TArray<FVector>* NormalSets[2] = { &BodyNormals, &SwordNormals };
+	TArray<FVector2D>* UvSets[2] = { &BodyUVs, &SwordUVs };
+	TArray<FLinearColor>* ColorSets[2] = { &BodyColors, &SwordColors };
+	TArray<FProcMeshTangent> Tangents;
+
 	for (int32 MeshIndex = 0; MeshIndex < WarriorAnim::GAsset.Meshes.Num() && MeshIndex < 2; ++MeshIndex)
 	{
 		const WarriorAnim::FMesh& Source = WarriorAnim::GAsset.Meshes[MeshIndex];
-		TArray<FVector> Positions;
-		TArray<FVector> Normals;
-		TArray<FVector2D> UVs;
-		TArray<FLinearColor> Colors;
-		TArray<FProcMeshTangent> Tangents;
-		Positions.SetNum(Source.Vertices.Num());
-		Normals.SetNum(Source.Vertices.Num());
-		UVs.SetNum(Source.Vertices.Num());
-		Colors.Init(FLinearColor::White, Source.Vertices.Num());
+		TArray<FVector>& Positions = *PositionSets[MeshIndex];
+		TArray<FVector>& Normals = *NormalSets[MeshIndex];
+		TArray<FVector2D>& UVs = *UvSets[MeshIndex];
+		TArray<FLinearColor>& Colors = *ColorSets[MeshIndex];
+		if (Positions.Num() != Source.Vertices.Num())
+		{
+			Positions.SetNum(Source.Vertices.Num());
+			Normals.SetNum(Source.Vertices.Num());
+			UVs.SetNum(Source.Vertices.Num());
+			Colors.Init(FLinearColor::White, Source.Vertices.Num());
+			for (int32 VertexIndex = 0; VertexIndex < Source.Vertices.Num(); ++VertexIndex)
+			{
+				UVs[VertexIndex] = Source.Vertices[VertexIndex].UV;
+			}
+		}
 
 		for (int32 VertexIndex = 0; VertexIndex < Source.Vertices.Num(); ++VertexIndex)
 		{
@@ -439,6 +465,10 @@ void UWarriorKingsAnimComponent::ApplyPose()
 					continue;
 				}
 				const int32 Bone = Vertex.Bones[Influence];
+				if (!Clip->Matrices.IsValidIndex((FrameA * WarriorAnim::GAsset.BoneCount + Bone) * 16 + 15))
+				{
+					continue;
+				}
 				const float* MatrixA = Clip->Matrices.GetData() + (FrameA * WarriorAnim::GAsset.BoneCount + Bone) * 16;
 				const float* MatrixB = Clip->Matrices.GetData() + (FrameB * WarriorAnim::GAsset.BoneCount + Bone) * 16;
 				const FVector PosA = WarriorAnim::TransformPoint(MatrixA, Vertex.Position);
@@ -450,7 +480,6 @@ void UWarriorKingsAnimComponent::ApplyPose()
 			}
 			Positions[VertexIndex] = Position;
 			Normals[VertexIndex] = Normal.GetSafeNormal();
-			UVs[VertexIndex] = Vertex.UV;
 		}
 
 		if (Targets[MeshIndex]->GetNumSections() == 0)

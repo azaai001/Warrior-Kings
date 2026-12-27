@@ -435,7 +435,7 @@ void AWarriorKingsAsoro::BuildArmor()
 	{
 		bUsingWarriorModel = true;
 		LastMaskHead = WarriorAnim->GetHeadRelativeLocation() + FVector(0.0f, 0.0f, -96.0f);
-		const FVector MaskAtHead = LastMaskHead + FVector(16.0f, 0.0f, 6.0f);
+		const FVector MaskAtHead = LastMaskHead + FVector(14.0f, 0.0f, -2.0f);
 		for (UStaticMeshComponent* Piece : IdiaMaskPieces)
 		{
 			if (Piece != nullptr)
@@ -465,17 +465,21 @@ void AWarriorKingsAsoro::BuildArmor()
 				Piece->SetHiddenInGame(true);
 			}
 		}
-		for (UStaticMeshComponent* Piece : IdiaMaskPieces)
+		if (WarriorAnim == nullptr)
 		{
-			if (Piece != nullptr)
+			for (UStaticMeshComponent* Piece : IdiaMaskPieces)
 			{
-				Piece->SetRelativeLocation(Piece->GetRelativeLocation() + FVector(6.0f, 0.0f, -8.0f));
+				if (Piece != nullptr)
+				{
+					Piece->SetRelativeLocation(Piece->GetRelativeLocation() + FVector(6.0f, 0.0f, -8.0f));
+				}
+			}
+			if (MaskMesh != nullptr)
+			{
+				MaskMesh->SetRelativeLocation(FVector(24.0f, 0.0f, 70.0f));
 			}
 		}
-		if (MaskMesh != nullptr)
-		{
-			MaskMesh->SetRelativeLocation(FVector(24.0f, 0.0f, 70.0f));
-		}
+		SetPlaceholderVisible(!IsVanished());
 	}
 }
 
