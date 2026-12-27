@@ -8,6 +8,7 @@
 *.o
 *.obj
 !Content/WarriorKings/Runtime/*.obj
+!ThirdParty/MakeHuman/*.obj
 
 # Precompiled Headers
 *.gch
