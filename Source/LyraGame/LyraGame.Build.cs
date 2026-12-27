@@ -73,6 +73,8 @@ public class LyraGame : ModuleRules
 				"AudioModulation",
 				"EngineSettings",
 				"DTLSHandlerComponent",
+				"ProceduralMeshComponent",
+				"ImageWrapper",
 			}
 		);
 

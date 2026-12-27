@@ -72,7 +72,7 @@ Package\PixelStreaming\Windows\LyraGame.exe
 Package\PixelStreaming\Windows\Lyra\Binaries\Win64\LyraGame-Win64-Development.exe
 ```
 
-The first package can take 30 minutes or more.
+The first package can take 30 minutes or more. Packaging stages the animated warrior, ada, and eben files from `Content/WarriorKings/Runtime`. The owner does not need to import those models in the Unreal Editor.
 
 ### 3. Start streaming
 
@@ -104,7 +104,9 @@ On the same PC, open:
 
 Click the page to connect, then click the **Play** button.
 
-`HoveringMouse=true` keeps the mouse cursor free. Lyra's menus need that. If you open `http://127.0.0.1` without that option, the default player locks the mouse for camera look, and clicking menu buttons is awkward. You can also change **Control Scheme** to **Hovering Mouse** in the player settings panel.
+The packaged game opens on the Warrior-Kings title. Click the game view, then use **Read the briefing** or press Enter. After the treaty scene, mouse look needs the cursor captured by the game view. The Warrior-Kings title and briefing need a free cursor, which is why `HoveringMouse=true` is still the address to use.
+
+`HoveringMouse=true` keeps the mouse cursor free. The Warrior-Kings menus need that. If you open `http://127.0.0.1` without that option, the default player locks the mouse for camera look, and clicking menu buttons is awkward. You can also change **Control Scheme** to **Hovering Mouse** in the player settings panel.
 
 The web page is served on port **80**, so the address does not include a port number. The game connects to the server on port **8888**. You do not open port 8888 in the browser.
 
