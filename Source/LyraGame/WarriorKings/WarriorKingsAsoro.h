@@ -9,7 +9,6 @@
 
 class UCameraComponent;
 class USpringArmComponent;
-class UProceduralMeshComponent;
 class UStaticMeshComponent;
 class UWarriorKingsWorldSubsystem;
 
@@ -45,7 +44,6 @@ public:
 
 private:
 	void BuildArmor();
-	bool TryShowDetailedModel();
 	UStaticMeshComponent* AddArmorPiece(UStaticMesh* Mesh, const FVector& Location, const FRotator& Rotation, const FVector& Scale, const FLinearColor& Color);
 	void ApplyMaskVisual();
 	void SetPlaceholderVisible(bool bVisible);
@@ -84,9 +82,6 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> IdiaMaskPieces;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UProceduralMeshComponent>> DetailedMeshes;
 
 	float Health = 100.0f;
 	float MaxHealth = 100.0f;

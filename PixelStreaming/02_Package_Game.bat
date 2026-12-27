@@ -82,19 +82,6 @@ echo Packaging can take a long time the first time, often 30 minutes or more.
 echo Close the Unreal Editor before you continue.
 echo.
 
-set "EDITOR_CMD=%UE_DIR%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-set "IMPORT_SCRIPT=%PROJECT_ROOT%\Tools\WarriorKings\import_models.py"
-if exist "%EDITOR_CMD%" if exist "%IMPORT_SCRIPT%" (
-    echo Trying to import the Warrior-Kings models into Unreal.
-    echo If this step fails, packaging continues and the game loads the staged model files instead.
-    "%EDITOR_CMD%" "%PROJECT%" -unattended -nop4 -nosplash -ExecutePythonScript="%IMPORT_SCRIPT%"
-    if errorlevel 1 (
-        echo Model import did not finish. The packaged game will use the staged OBJ models, or the blockout if those files are missing.
-    )
-) else (
-    echo Unreal Editor command or import script was not found. The game will use the staged OBJ models.
-)
-
 call "%RUNUAT%" BuildCookRun -project="%PROJECT%" -noP4 -platform=Win64 -clientconfig=%CONFIG% -target=%TARGET% -build -cook -stage -pak -archive -archivedirectory="%ARCHIVE%" -utf8output %INSTALLED_FLAG%
 if errorlevel 1 (
     echo.

@@ -113,13 +113,7 @@ The paintings that inspired this direction are not part of the game and are not 
 
 Bats fly over Benin City as part of the surroundings. Each bat has its own path, height, and wing rhythm, so the flock does not share one repeated loop. They are simple dark shapes and are cheap to draw.
 
-The earlier primitive Asoro and Idia models have been removed. They are not used in the game. If the staged model files are missing, the slice falls back to the earlier blockout shapes.
-
-A MakeHuman CC0 base mesh is stored in `ThirdParty/MakeHuman`. It was shaped with the CC0 African male and muscular male targets. Preview renders show a real human body and a real face taken from that mesh. The fitted plate armor and the finished Idia mask, with forehead marks, cap, crown, and collar, were not completed to an acceptable standard, so those unfinished meshes are not shipped. The reference images are not stored in the repository.
-
-Asoro does not use the Lyra mannequin skeleton. The MakeHuman mesh has no Unreal skeleton, and this environment cannot retarget Lyra animations onto it. The slice still moves Asoro as a custom character.
-
-The city, invaders, blades, and strokes are still placeholders. Finished Benin art can replace them later. The painted surroundings are meant to make the current blockout feel like a place, not to stand in for final environment art.
+The city, figures, and strokes are still placeholders. Finished Benin art can replace them later. The painted surroundings are meant to make the current blockout feel like a place, not to stand in for final environment art.
 
 ## Masks and combat
 
