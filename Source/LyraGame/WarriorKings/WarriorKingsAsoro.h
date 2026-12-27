@@ -8,6 +8,7 @@
 #include "WarriorKingsAsoro.generated.h"
 
 class UCameraComponent;
+class UProceduralMeshComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
 class UWarriorKingsWorldSubsystem;
@@ -82,6 +83,11 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> IdiaMaskPieces;
+
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> WarriorMesh;
+
+	bool bUsingWarriorModel = false;
 
 	float Health = 100.0f;
 	float MaxHealth = 100.0f;

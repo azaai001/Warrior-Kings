@@ -72,7 +72,7 @@ Package\PixelStreaming\Windows\LyraGame.exe
 Package\PixelStreaming\Windows\Lyra\Binaries\Win64\LyraGame-Win64-Development.exe
 ```
 
-The first package can take 30 minutes or more.
+The first package can take 30 minutes or more. Packaging stages the warrior mesh and texture from `Content/WarriorKings/Runtime`. The owner does not need to import that model in the Unreal Editor.
 
 ### 3. Start streaming
 

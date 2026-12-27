@@ -18,7 +18,9 @@
 #include "WarriorKings/WarriorKingsIdiaMask.h"
 #include "WarriorKings/WarriorKingsInvader.h"
 #include "WarriorKings/WarriorKingsMaskPickup.h"
+#include "WarriorKings/WarriorKingsWarriorMesh.h"
 #include "WarriorKings/WarriorKingsWorldSubsystem.h"
+#include "ProceduralMeshComponent.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WarriorKingsAsoro)
 
@@ -399,6 +401,31 @@ void AWarriorKingsAsoro::BuildArmor()
 		}
 	}
 	WarriorKingsIdiaMask::SetVisible(IdiaMaskPieces, false);
+
+	WarriorMesh = WarriorKingsWarriorMesh::Attach(this, GetRootComponent(), FVector(0.0f, 0.0f, -96.0f));
+	bUsingWarriorModel = WarriorMesh != nullptr;
+	if (bUsingWarriorModel)
+	{
+		if (HeadMesh) { HeadMesh->SetHiddenInGame(true); }
+		for (UStaticMeshComponent* Piece : ArmorPieces)
+		{
+			if (Piece != nullptr)
+			{
+				Piece->SetHiddenInGame(true);
+			}
+		}
+		for (UStaticMeshComponent* Piece : IdiaMaskPieces)
+		{
+			if (Piece != nullptr)
+			{
+				Piece->SetRelativeLocation(Piece->GetRelativeLocation() + FVector(6.0f, 0.0f, -8.0f));
+			}
+		}
+		if (MaskMesh != nullptr)
+		{
+			MaskMesh->SetRelativeLocation(FVector(24.0f, 0.0f, 70.0f));
+		}
+	}
 }
 
 void AWarriorKingsAsoro::SetCeremonialBladeVisible(bool bVisible)
@@ -425,7 +452,8 @@ void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
 	const bool bHide = !bVisible;
 	if (BodyMesh) { BodyMesh->SetHiddenInGame(true); }
 	if (CollarMesh) { CollarMesh->SetHiddenInGame(true); }
-	if (HeadMesh) { HeadMesh->SetHiddenInGame(bHide); }
+	if (WarriorMesh) { WarriorMesh->SetHiddenInGame(bHide || !bUsingWarriorModel); }
+	if (HeadMesh) { HeadMesh->SetHiddenInGame(bHide || bUsingWarriorModel); }
 	if (BladeMesh) { BladeMesh->SetHiddenInGame(true); }
 	if (MaskMesh) { MaskMesh->SetHiddenInGame(bHide || HeldMask != EWarriorKingsMask::WarriorKings); }
 	WarriorKingsIdiaMask::SetVisible(IdiaMaskPieces, !bHide && HeldMask == EWarriorKingsMask::Idia);
@@ -433,7 +461,7 @@ void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
 	{
 		if (Piece != nullptr)
 		{
-			Piece->SetHiddenInGame(bHide || bCeremonialBladeVisible);
+			Piece->SetHiddenInGame(bHide || bUsingWarriorModel || bCeremonialBladeVisible);
 		}
 	}
 	for (UStaticMeshComponent* Piece : EbenPieces)
@@ -447,7 +475,7 @@ void AWarriorKingsAsoro::SetPlaceholderVisible(bool bVisible)
 	{
 		if (Piece != nullptr)
 		{
-			Piece->SetHiddenInGame(bHide);
+			Piece->SetHiddenInGame(bHide || bUsingWarriorModel);
 		}
 	}
 }

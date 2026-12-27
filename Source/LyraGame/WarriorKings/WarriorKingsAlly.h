@@ -7,6 +7,7 @@
 #include "WarriorKingsAlly.generated.h"
 
 class AWarriorKingsInvader;
+class UProceduralMeshComponent;
 class UStaticMeshComponent;
 
 UCLASS()
@@ -29,6 +30,9 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
+
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> WarriorMesh;
 
 	float AttackCooldown = 0.0f;
 	bool bRallied = false;

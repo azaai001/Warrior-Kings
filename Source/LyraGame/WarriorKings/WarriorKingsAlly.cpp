@@ -10,6 +10,8 @@
 #include "Materials/MaterialInterface.h"
 #include "WarriorKings/WarriorKingsBlades.h"
 #include "WarriorKings/WarriorKingsInvader.h"
+#include "WarriorKings/WarriorKingsWarriorMesh.h"
+#include "ProceduralMeshComponent.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WarriorKingsAlly)
 
@@ -43,6 +45,12 @@ void AWarriorKingsAlly::BuildPiece(UStaticMesh* Mesh, const FVector& Location, c
 
 void AWarriorKingsAlly::BuildArmor()
 {
+	WarriorMesh = WarriorKingsWarriorMesh::Attach(this, GetRootComponent(), FVector::ZeroVector);
+	if (WarriorMesh != nullptr)
+	{
+		return;
+	}
+
 	UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));

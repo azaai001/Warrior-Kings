@@ -82,9 +82,9 @@ Street lamps, oil palms, and bronze plaques can dress the city later. They are n
 
 ## Look of the characters
 
-Until custom art exists, Asoro and the invaders are simple figures. The intended look, drawn from Benin court art and dress, is:
+Asoro and the allied Benin warriors use an approved warrior model. The British invaders stay simple figures. The intended look, drawn from Benin court art and dress, is:
 
-- **Asoro and Benin warriors.** Heavy dark metal plate, with lighter metal trim. The armor has large layered shoulder guards, a fitted chest plate, forearm bracers, an armored skirt of hanging panels, and knee and shin guards. Raised lighter bands stand in for engraved scroll patterns until finished art exists. The fighting blade is the ada: a curved blade with a broad flared tip, a long dark shaft, and a round guard. Asoro and the allied Benin warriors carry this blade in the slice. There is no blood on the armor or the weapon. Asoro wears this armor in the current slice, and the third-person camera shows it. Later Benin warriors, including Ologbosere and the warrior kings in battle dress, should use the same armor family, with rank shown by trim and coral rather than by a different army's kit. The Warrior Kings mask is a bronze-coloured war mask.
+- **Asoro and Benin warriors.** Heavy dark metal plate, with lighter metal trim. The armor has large layered shoulder guards, a fitted chest plate, forearm bracers, an armored skirt of hanging panels, and knee and shin guards. Raised lighter bands stand in for engraved scroll patterns until finished art exists. The fighting blade is the ada: a curved blade with a broad flared tip, a long dark shaft, and a round guard. Asoro and the allied Benin warriors carry this blade in the slice. There is no blood on the armor or the weapon. In the current slice, Asoro and the allied Benin warriors use the approved warrior model, and the third-person camera shows it. The model already holds a sword, so the separate fighting blade is hidden while that model is loaded. The strike itself is unchanged. If the model files cannot be loaded, the earlier blockout armor and blade are used instead. Later Benin warriors, including Ologbosere and the warrior kings in battle dress, should use the same armor family, with rank shown by trim and coral rather than by a different army's kit. The Warrior Kings mask is a bronze-coloured war mask.
 - **Armor for later characters.** Oba figures in ceremony can still wear coral dress. When an Oba or war leader fights, the battle dress follows this plate style. Idia's fighting dress can use the same dark plate and lighter trim, fitted for her, while the supreme mask stays the gold Idia mask.
 - **The Oba.** A high coral collar, a coral cap, layered coral strands, rich cloth, and bronze or coral ornaments. Bare feet in ceremonial dress. This look is for Ovonramwen and the earlier Obas when they appear.
 - **Idia and the Idia mask.** The supreme mask is gold. It has a calm oval face, almond eyes, a broad nose, full lips, two vertical marks on the forehead, a textured cap, a crown of small heads around the top, ears at the sides, and a patterned collar curving under the chin. The palace pickup uses this look, and Asoro wears the same gold mask after he picks it up. The Warrior Kings mask stays a simpler bronze war mask, so the two masks are easy to tell apart. The in-game mask is built from simple shapes. It suggests the Idia mask and does not copy a museum object or the reference image.
@@ -113,7 +113,15 @@ The paintings that inspired this direction are not part of the game and are not 
 
 Bats fly over Benin City as part of the surroundings. Each bat has its own path, height, and wing rhythm, so the flock does not share one repeated loop. They are simple dark shapes and are cheap to draw.
 
-The city, figures, and strokes are still placeholders. Finished Benin art can replace them later. The painted surroundings are meant to make the current blockout feel like a place, not to stand in for final environment art.
+The city, invaders, masks, and strokes are still placeholders. Finished Benin art can replace them later. The painted surroundings are meant to make the current blockout feel like a place, not to stand in for final environment art.
+
+## Warrior model
+
+Asoro and the allied Benin warriors use `warrior-trellis-community.glb`. The owner supplied that model and approved its use. It was generated with Microsoft TRELLIS from the owner's own character image. TRELLIS is under the MIT license. The original file is stored at `Content/WarriorKings/Source/warrior-trellis-community.glb`.
+
+The source mesh is a static textured mesh of about 11,700 triangles, with one base-color texture and UVs. It has no skeleton and no animation. The game uses a prepared copy: normals were computed, the figure was turned to face forward, scaled to about 185 cm, and stood with the feet on the ground. The texture was brightened so the armor reads in play. Those prepared files are `Content/WarriorKings/Runtime/Warrior.obj` and `Warrior.png`.
+
+The packaging script stages those runtime files with the Windows build. When the slice starts, the game loads the mesh and texture directly. No Unreal Editor import step is required. The model does not walk or swing. It stays a still figure while Asoro moves and strikes.
 
 ## Masks and combat
 
