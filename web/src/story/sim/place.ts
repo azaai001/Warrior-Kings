@@ -47,6 +47,47 @@ export interface Map2D { boxes: Box[]; circles: Circle[]; bounds: { x0: number; 
 export const CITY: Map2D = { boxes: BOXES, circles: CIRCLES, bounds: BOUNDS };
 export const ROOM: Map2D = { boxes: HALL_BOXES.slice(1), circles: [], bounds: { x0: 500 - 4.2, z0: -6.2, x1: 500 + 4.2, z1: 6.2 } };
 
+/**
+ * The outer wall of the whole city, clockwise from the south gate's right. The story is played on the great street and in
+ * the palace; the rest is seen from there. The shape follows drawings of old Benin: a straight south front, a wide body.
+ */
+export const WALL: Vec[] = [[54, 42.5], [80, 34], [101, 12], [108, -22], [103, -60], [88, -96], [58, -121], [16, -131], [-30, -128], [-66, -112], [-92, -82], [-104, -44], [-100, -6], [-82, 28], [-54, 42.5]];
+/** Nine gates: the great one, and eight more where roads leave. */
+export const GATES: Vec[] = [[0, 42.5], ...[1, 3, 4, 6, 8, 9, 11, 12].map((i): Vec => [(WALL[i][0] + WALL[i + 1][0]) / 2, (WALL[i][1] + WALL[i + 1][1]) / 2])];
+/** Metres outside the wall; negative inside. */
+export function beyond(x: number, z: number) {
+  let d = Infinity, inside = false;
+  WALL.forEach(([ax, az], i) => {
+    const [bx, bz] = WALL[(i + 1) % WALL.length], ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t));
+    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
+  });
+  return inside ? -d : d;
+}
+
+/** Blocks of the wider city in straight rows, with broad avenues between them. Seen, not walked. */
+const COL = 9.8, ROW = 8.4, FIRST = 53, isRow = (j: number) => j % 7 !== 0;
+export const inBlock = (x: number, z: number) => Math.round((Math.abs(x) - FIRST) / COL) !== 2 && isRow(Math.round((z - 8) / ROW));
+export const LOTS: Vec[] = [];
+for (const s of [-1, 1]) for (let i = -1; i <= 5; i++) for (let j = -16; j <= 3; j++) { const x = s * (FIRST + i * COL), z = 8 + j * ROW; if (i !== 2 && isRow(j) && beyond(x, z) < -7 && (i >= 0 || z < -124)) LOTS.push([x, z]); }
+
+/** Gelegele, a waterside on the Benin River. Forest to the north, water to the south, one long jetty. */
+export const SHORE = 12, JETTY = { x: 2.4, z: 31 };
+export const HUTS: House[] = ([[-15, -8], [-27, -13], [-30, -1], [14, -20], [27, -11], [-13, -25], [27, -27], [-27, -30], [13, -34]] as Vec[]).map(([x, z], i) => ({ x, z, w: 6.4 + (i % 3) * 0.6, d: 5.2 + (i % 2) * 0.7, h: 2.5, turn: i % 2 === 0 }));
+/** Open sheds where oil and cloth change hands, and stacks of casks. */
+export const SHEDS: Vec[] = [[13, -4], [23, 0.5], [-11, 2.5]], CASKS: Vec[] = [[8, 6.5], [-7.4, 7], [18.5, 7.5]];
+export const RIVER_PALMS: [number, number, number][] = ([[-20, 8], [28, 8], [7, -11], [-6.5, -15], [33, -4], [-34, 7], [20, -15], [-21, -20], [6.4, -27]] as Vec[]).map(([x, z], i) => [x, z, 7 + ((i * 37) % 10) * 0.35]);
+export const RIVER_TREES: [number, number, number, number][] = [];
+for (let tries = 0; RIVER_TREES.length < 60 && tries < 900; tries++) {
+  const x = -42 + rnd() * 84, z = -66 + rnd() * 66;
+  if (Math.abs(x) < 5 || (z > -40 && Math.abs(x) < 35) || RIVER_TREES.some((t) => Math.hypot(t[0] - x, t[1] - z) < 4)) continue;
+  RIVER_TREES.push([x, z, 9 + rnd() * 8, rnd()]);
+}
+export const RIVER: Map2D = {
+  boxes: [[-70, SHORE + 0.6, -JETTY.x, 140, 0.6], [JETTY.x, SHORE + 0.6, 70, 140, 0.6], [-JETTY.x, JETTY.z, JETTY.x, 140, 0.6], ...HUTS.map((h): Box => [h.x - h.w / 2, h.z - h.d / 2, h.x + h.w / 2, h.z + h.d / 2, h.h]), ...SHEDS.map(([x, z]): Box => [x - 1.3, z - 0.6, x + 1.3, z + 0.6, 0.95]), ...CASKS.map(([x, z]): Box => [x - 1.1, z - 0.7, x + 1.1, z + 0.7, 1.5])],
+  circles: [...RIVER_PALMS.map(([x, z]): Circle => [x, z, 0.34, 7]), ...RIVER_TREES.map(([x, z]): Circle => [x, z, 0.55, 9])],
+  bounds: { x0: -38, z0: -60, x1: 38, z1: JETTY.z },
+};
+
 export function slide(m: Map2D, p: { x: number; z: number }, r: number) {
   for (let pass = 0; pass < 2; pass++) {
     let moved = false;

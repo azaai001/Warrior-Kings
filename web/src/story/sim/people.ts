@@ -14,7 +14,7 @@ export const PEOPLE: Record<string, Person> = {
   gallwey: { name: 'Henry Gallwey', when: '1892', about: 'The British officer behind the treaty of 1892.' },
   uwaifiokun: { name: 'Uwaifiokun', when: '15th century', about: 'Brother of Prince Ogun, who held the throne while Ogun was in exile.' },
 };
-export const VOICES: Record<string, string> = { ogun: 'Prince Ogun', ...Object.fromEntries(Object.entries(PEOPLE).map(([k, p]) => [k, p.name])), ezomo: 'The Ezomo', delegate: 'A delegate', chair: 'The chairman', officer: 'British officer', warrior: 'Benin warrior', caster: 'Bronze caster', gallwey: 'Gallwey', aveiro: 'Aveiro', ovonramwen: 'Oba Ovonramwen', trader: 'A market trader', shopper: 'A shopper', carrier: 'A carrier', elder: 'An elder', drummer: 'A drummer', guard: 'A guard' };
+export const VOICES: Record<string, string> = { ogun: 'Prince Ogun', ...Object.fromEntries(Object.entries(PEOPLE).map(([k, p]) => [k, p.name])), ezomo: 'The Ezomo', delegate: 'A delegate', chair: 'The chairman', officer: 'British officer', warrior: 'Benin warrior', caster: 'Bronze caster', gallwey: 'Gallwey', aveiro: 'Aveiro', ovonramwen: 'Oba Ovonramwen', trader: 'A market trader', shopper: 'A shopper', carrier: 'A carrier', elder: 'An elder', drummer: 'A drummer', guard: 'A guard', toll: 'The toll keeper', headman: 'The river headman' };
 
 export const TIMELINE: [string, string][] = [
   ['c. 900', 'Igodomigodo begins to grow into what becomes the kingdom.'], ['c. 1180', 'Eweka becomes the first Oba.'], ['c. 1280', 'Ewedo moves the court to Benin City. Oguola builds the first moats.'],

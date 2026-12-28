@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { ALTAR, CAMPS, COLUMNS, HALL, HOUSES, LAMPS, PALACE, PALMS, STALLS, TREES, GATE } from '../sim/place';
+import { ALTAR, CAMPS, COLUMNS, HALL, HOUSES, LAMPS, PALACE, PALMS, STALLS, TREES, GATE, GATES, LOTS, WALL, beyond, inBlock } from '../sim/place';
 import { litAll, type Flame } from './bake';
 import { Batch, at, clock, flames, lathe, paint, smoke } from './paint';
 import { bronzeHead, plaqueTextures, tusk } from './sculpt';
 
 const EARTH = '#a8431f', EARTH_DARK = '#7a2c18', EARTH_LIGHT = '#c4602c', THATCH = '#b07a2c', THATCH_DARK = '#6e4520', WOOD = '#4c2616', IVORY = '#e8d8b0';
-const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+export const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 const CLOTH = ['#c8321e', '#e8d8b0', '#1f3f96', '#e0962a'];
 
 /** Rounded-rectangle rings stacked up Y: fluted earth walls, hipped roofs, plinths. */
-function stack(rings: { y: number; w: number; d: number; r?: number; j?: number }[], seg = 40) {
+export function stack(rings: { y: number; w: number; d: number; r?: number; j?: number }[], seg = 40) {
   const pos: number[] = [], idx: number[] = [];
   rings.forEach(({ y, w, d, r = 0.35, j = 0 }, k) => { for (let i = 0; i <= seg; i++) {
     const a = ((i % seg) / seg) * Math.PI * 2 + 0.0001, c = Math.cos(a), s = Math.sin(a), hw = Math.max(0.001, w / 2), hd = Math.max(0.001, d / 2), e = 2 / (2 + 7 * (1 - Math.min(1, r))), n = j ? (hash((i % seg) * 3.7 + k) - 0.5) * j : 0;
@@ -18,20 +18,20 @@ function stack(rings: { y: number; w: number; d: number; r?: number; j?: number 
   } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-const fluted = (w: number, d: number, h: number, n = 7) => stack(Array.from({ length: n * 4 + 1 }, (_, i) => { const t = i / (n * 4), f = Math.abs(Math.sin(t * n * Math.PI)); return { y: t * h, w: w + 0.16 * f - t * 0.22, d: d + 0.16 * f - t * 0.22, r: 0.2 }; }), 44);
-const thatch = (w: number, d: number, h: number, over = 0.9) => { const rows = 6, out: { y: number; w: number; d: number; r: number; j: number }[] = []; for (let i = 0; i < rows; i++) { const a = i / rows, b = (i + 1) / rows, k = (t: number) => ({ w: (w + over * 2) * (1 - t) + 1.6 * t, d: (d + over * 2) * (1 - t) + 0.25 * t }); out.push({ y: a * h - 0.12, ...k(a), r: 0.3, j: 0.16 }, { y: a * h + 0.06, ...k(a * 0.98), r: 0.3, j: 0.1 }, { y: b * h + 0.02, w: k(b).w - 0.1, d: k(b).d - 0.1, r: 0.3, j: 0.06 }); } return stack([{ y: -0.05, w: w * 0.9, d: d * 0.9, r: 0.3 }, ...out.map((r) => ({ ...r }))], 44); };
+export const fluted = (w: number, d: number, h: number, n = 7) => stack(Array.from({ length: n * 4 + 1 }, (_, i) => { const t = i / (n * 4), f = Math.abs(Math.sin(t * n * Math.PI)); return { y: t * h, w: w + 0.16 * f - t * 0.22, d: d + 0.16 * f - t * 0.22, r: 0.2 }; }), 44);
+export const thatch = (w: number, d: number, h: number, over = 0.9) => { const rows = 6, out: { y: number; w: number; d: number; r: number; j: number }[] = []; for (let i = 0; i < rows; i++) { const a = i / rows, b = (i + 1) / rows, k = (t: number) => ({ w: (w + over * 2) * (1 - t) + 1.6 * t, d: (d + over * 2) * (1 - t) + 0.25 * t }); out.push({ y: a * h - 0.12, ...k(a), r: 0.3, j: 0.16 }, { y: a * h + 0.06, ...k(a * 0.98), r: 0.3, j: 0.1 }, { y: b * h + 0.02, w: k(b).w - 0.1, d: k(b).d - 0.1, r: 0.3, j: 0.06 }); } return stack([{ y: -0.05, w: w * 0.9, d: d * 0.9, r: 0.3 }, ...out.map((r) => ({ ...r }))], 44); };
 
 function ground() {
-  const x0 = -110, x1 = 110, z0 = -120, z1 = 170, nx = 176, nz = 232, pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color(), t = new THREE.Color();
+  const x0 = -150, x1 = 150, z0 = -170, z1 = 170, nx = 230, nz = 260, pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color(), t = new THREE.Color();
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = x0 + ((x1 - x0) * i) / nx, z = z0 + ((z1 - z0) * j) / nz, n = hash(i * 13.7 + j * 91.3), wob = Math.sin(x * 0.21) * 0.6 + Math.sin(z * 0.17 + x * 0.05) * 0.8;
-    const south = z - 53, side = Math.abs(x) - 61, ditch = Math.max(z > 40 || Math.abs(x) < 56 ? 1 - Math.abs(south) / 6.2 : 0, z < 58 ? 1 - Math.abs(side) / 6 : 0), cause = THREE.MathUtils.smoothstep(Math.abs(x), GATE + 0.2, GATE + 1.6);
-    const y = ditch > 0 ? -3.6 * THREE.MathUtils.smoothstep(ditch, 0, 0.75) * (Math.abs(z - 53) < 7 ? cause : 1) : Math.abs(x) > 72 || z > 132 ? (hash(i * 3 + j) - 0.4) * 1.2 : 0;
+    const out = beyond(x, z), ditch = 1 - Math.abs(out - 10.5) / 6.2, cause = THREE.MathUtils.smoothstep(Math.abs(x), GATE + 0.2, GATE + 1.6);
+    const y = ditch > 0 ? -3.6 * THREE.MathUtils.smoothstep(ditch, 0, 0.75) * (Math.abs(z - 53) < 7 ? cause : 1) : out > 22 && (Math.abs(x) > 72 || z < 40 || z > 132) ? (hash(i * 3 + j) - 0.4) * 1.2 : 0;
     pos.push(x, y, z);
-    const inside = Math.abs(x) < 47 && z < 41, road = Math.abs(x + (z > 60 ? Math.sin(z * 0.09) * 1.2 : 0)) < 3.6 + n * 0.8, street = inside && (Math.abs(x) < 5.4 || (z > 2.6 && z < 13.4) || (z < -31 && z > -54));
+    const inside = out < 0, core = Math.abs(x) < 47 && z > -82, road = Math.abs(x + (z > 60 ? Math.sin(z * 0.09) * 1.2 : 0)) < 3.6 + n * 0.8, street = !core ? inside && !inBlock(x, z) : (Math.abs(x) < 5.4 || (z > 2.6 && z < 13.4) || (z < -31 && z > -54));
     if (inside) c.set(street ? '#d0743a' : '#a23c1e').lerp(t.set(street ? '#e29a4e' : '#c2562a'), n * 0.7); else if (road) c.set('#b84a22').lerp(t.set('#dc8a40'), n * 0.6);
     else { c.set('#3a8a2c').lerp(t.set(n > 0.72 ? '#d8b030' : n > 0.45 ? '#1f6838' : '#7aa62c'), 0.65); const edge = THREE.MathUtils.smoothstep(Math.abs(x), 3, 9 + wob); c.lerp(t.set('#b8602a'), (1 - edge) * 0.7); }
-    if (inside) { let near = 9; for (const h of HOUSES) near = Math.min(near, Math.hypot(Math.max(0, Math.abs(x - h.x) - h.w / 2), Math.max(0, Math.abs(z - h.z) - h.d / 2))); c.multiplyScalar(0.62 + 0.38 * THREE.MathUtils.smoothstep(near, 0, 2.4)); }
+    if (inside && core) { let near = 9; for (const h of HOUSES) near = Math.min(near, Math.hypot(Math.max(0, Math.abs(x - h.x) - h.w / 2), Math.max(0, Math.abs(z - h.z) - h.d / 2))); c.multiplyScalar(0.62 + 0.38 * THREE.MathUtils.smoothstep(near, 0, 2.4)); }
     if (ditch > 0.05) c.lerp(t.set('#7e2e18'), Math.min(1, ditch * 3) * (cause * 0.9 + 0.1));
     for (const [cx, cz] of CAMPS) { const k = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - cx, z - cz), 5, 9); if (k > 0) c.lerp(t.set('#a8552a'), k * 0.8); }
     col.push(c.r, c.g, c.b);
@@ -54,7 +54,7 @@ function frond(b: Batch, m: THREE.Matrix4, len: number, k: number) {
   for (let i = 0; i < n; i++) { const t = i / n, [x, y] = P(t), [x2, y2] = P(t + 0.05), l = (0.95 - Math.abs(t - 0.42) * 0.95) * (0.85 + hash(i + k * 50) * 0.3); for (const s of [-1, 1]) pos.push(x, y, 0, ...(s > 0 ? [x + 0.42 * l, y - 0.42 * l, s * l, x2, y2, 0] : [x2, y2, 0, x + 0.42 * l, y - 0.42 * l, s * l])); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); b.add(g, k > 0.75 ? '#b8a02c' : k > 0.35 ? '#2f8a34' : '#1c6a3a', m);
 }
-function palmGeometry(seed: number) {
+export function palmGeometry(seed: number) {
   const b = new Batch();
   const trunk = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, -0.3, 0), new THREE.Vector3(0.3, 4, 0), new THREE.Vector3(0, 8, 0.2)), 26, 0.26, 9), p = trunk.attributes.position;
   for (let i = 0; i < p.count; i++) { const k = 1 + 0.16 * ((Math.floor(i / 10) % 2) - 0.5); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } trunk.computeVertexNormals();
@@ -63,7 +63,7 @@ function palmGeometry(seed: number) {
   for (let i = 0; i < 9; i++) b.add(new THREE.IcosahedronGeometry(0.16, 1), '#b8301a', at(Math.cos(i * 0.7) * 0.32, 7.7 - (i % 3) * 0.16, 0.2 + Math.sin(i * 0.7) * 0.32));
   return b.geometry();
 }
-function treeGeometry(seed: number, far = false) {
+export function treeGeometry(seed: number, far = false) {
   const b = new Batch(); b.add(new THREE.CylinderGeometry(0.028, 0.06, 0.66, far ? 5 : 9, far ? 1 : 4), '#5a3020', at(0, 0.3, 0));
   for (let i = 0; i < 3; i++) b.add(new THREE.CylinderGeometry(0.009, 0.02, 0.3, 6), '#5a3020', at(Math.cos(i * 2.1 + seed) * 0.08, 0.56, Math.sin(i * 2.1 + seed) * 0.08, Math.sin(i * 2.1 + seed) * 0.7, 0, -Math.cos(i * 2.1 + seed) * 0.7));
   for (let i = 0; i < (far ? 6 : 8); i++) {
@@ -74,18 +74,30 @@ function treeGeometry(seed: number, far = false) {
   return b.geometry();
 }
 
-function instanced(g: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[], tint?: (i: number) => THREE.Color, cast = true) {
+export function instanced(g: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[], tint?: (i: number) => THREE.Color, cast = true) {
   const m = new THREE.InstancedMesh(g, mat, list.length); list.forEach((q, i) => { m.setMatrixAt(i, q); if (tint) m.setColorAt(i, tint(i)); }); m.castShadow = cast; m.receiveShadow = true; m.computeBoundingSphere(); return m;
 }
 
 export function jar(b: Batch, x: number, z: number, s = 1, color = EARTH_DARK) { b.add(lathe([[0.001, 0], [0.13, 0], [0.24, 0.16], [0.27, 0.32], [0.2, 0.5], [0.11, 0.58], [0.12, 0.64], [0.15, 0.68], [0.1, 0.67], [0.001, 0.6]], 16), color, at(x, 0, z, 0, 0, 0, s)); }
+
+/** The roof of a Benin courtyard house: a long ridge on all four sides, sloping out to the street and in to an open court. */
+function courtRoof(w: number, d: number, rise: number, rows = 5, seg = 36) {
+  const o: { y: number; w: number; d: number; r: number; j: number }[] = [], over = 0.75, k = (t: number) => ({ w: (w + over * 2) * (1 - t) + w * 0.6 * t, d: (d + over * 2) * (1 - t) + d * 0.52 * t });
+  for (let i = 0; i < rows; i++) { const a = i / rows, b = (i + 1) / rows; o.push({ y: a * rise - 0.1, ...k(a), r: 0.06, j: 0.07 }, { y: b * rise, w: k(b).w + 0.12, d: k(b).d + 0.12, r: 0.06, j: 0.05 }); }
+  o.push({ y: rise + 0.16, w: w * 0.57, d: d * 0.49, r: 0.06, j: 0.05 }, { y: rise * 0.25, w: w * 0.28, d: d * 0.22, r: 0.06, j: 0 }, { y: -0.6, w: w * 0.27, d: d * 0.21, r: 0.06, j: 0 }); return stack(o, seg);
+}
+/** One far-off compound, light enough to repeat by the hundred. */
+function farHouse() {
+  const b = new Batch(); b.add(stack([{ y: 0, w: 8.6, d: 7, r: 0.1 }, { y: 2.9, w: 8.4, d: 6.8, r: 0.1 }], 12), EARTH, undefined, (_x, y) => 0.7 + y * 0.1); b.add(courtRoof(8.4, 6.8, 1.9, 1, 12), '#8a4a22', at(0, 2.85, 0), (_x, y) => 0.5 + (y - 2.6) * 0.3);
+  b.box(1.1, 1.9, 0.1, '#1c0c08', 0.8, 0.95, 3.5); return b.geometry();
+}
 
 function houses(b: Batch, roofs: Batch) {
   HOUSES.forEach((h, i) => {
     const m = (x: number, y: number, z: number, ry = 0) => at(h.x + x, y, h.z + z, 0, ry);
     b.add(fluted(h.w, h.d, h.h, 7), i % 3 ? EARTH : EARTH_LIGHT, m(0, 0, 0), (_x, y) => 0.62 + Math.min(1, y / 1.4) * 0.42);
     b.add(stack([{ y: 0, w: h.w + 0.7, d: h.d + 0.7, r: 0.2 }, { y: 0.22, w: h.w + 0.66, d: h.d + 0.66, r: 0.2 }, { y: 0.26, w: h.w * 0.9, d: h.d * 0.9, r: 0.2 }]), EARTH_DARK, m(0, 0, 0));
-    roofs.add(thatch(h.w, h.d, 2.6 + hash(i) * 0.8), i % 4 === 1 ? '#8e5c26' : THATCH, m(0, h.h - 0.05, 0), (_x, y) => 0.55 + (y - h.h) * 0.2);
+    roofs.add(courtRoof(h.w, h.d, 1.9 + hash(i) * 0.5), i % 4 === 1 ? '#7e4a22' : '#94582a', m(0, h.h - 0.05, 0), (_x, y) => 0.52 + Math.max(0, y - h.h) * 0.3);
     // Doors open on the street side, with carved posts and a dark interior.
     const s = Math.sign(h.x), dx = -s * (h.w / 2 + 0.04);
     b.box(0.12, 2, 1.15, '#160a08', h.x + dx, 1.1, h.z); for (const q of [-0.66, 0.66]) { b.box(0.22, 2.2, 0.16, WOOD, h.x + dx - s * 0.05, 1.1, h.z + q); for (let k = 0; k < 5; k++) b.box(0.27, 0.07, 0.2, '#7a4424', h.x + dx - s * 0.05, 0.4 + k * 0.4, h.z + q); } b.box(0.26, 0.2, 1.6, WOOD, h.x + dx - s * 0.05, 2.25, h.z);
@@ -129,11 +141,14 @@ function palace(b: Batch, roofs: Batch, bronze: Batch) {
   const { x, z0, z1, h } = PALACE, d = z1 - z0, zc = (z0 + z1) / 2;
   b.add(fluted(x * 2, d, h, 12), EARTH_LIGHT, at(0, 0, zc), (_x, y) => 0.68 + y * 0.055);
   b.add(stack([{ y: 0, w: x * 2 + 5.5, d: d + 6.6, r: 0.08 }, { y: 0.3, w: x * 2 + 5.4, d: d + 6.5, r: 0.08 }, { y: 0.32, w: x * 2, d, r: 0.08 }]), EARTH_DARK, at(0, -0.24, zc));
-  roofs.add(thatch(x * 2 + 1, d + 5, 6.4, 1.4), THATCH_DARK, at(0, h - 0.3, zc + 1), (_x, y) => 0.75 + (y - h) * 0.12);
+  roofs.add(thatch(x * 2 + 1, d + 5, 4.6, 1.4), THATCH_DARK, at(0, h - 0.3, zc + 1), (_x, y) => 0.75 + (y - h) * 0.14);
+  // Court after court behind the gallery, each with its own ridge roof, as the old drawings show.
+  for (let i = -2; i <= 2; i++) for (let j = 0; j < 4; j++) { const cx = i * 14, cz = -76.5 - j * 12; b.add(stack([{ y: 0, w: 14, d: 12, r: 0.05 }, { y: h - 0.8, w: 13.7, d: 11.7, r: 0.05 }], 16), EARTH, at(cx, 0, cz), (_x, y) => 0.68 + y * 0.055); roofs.add(courtRoof(12.8, 10.8, 3.1, 3, 20), '#7c4420', at(cx, h - 0.9, cz), (_x, y) => 0.55 + Math.max(0, y - h) * 0.17); }
   b.box(3.4, 4, 0.3, '#140806', 0, 2, z1 + 0.12); for (const s of [-1, 1]) { b.box(0.5, 4.6, 0.5, WOOD, s * 1.95, 2.3, z1 + 0.25); for (let k = 0; k < 9; k++) bronze.box(0.56, 0.1, 0.56, '#c88a3c', s * 1.95, 0.4 + k * 0.5, z1 + 0.25); } b.box(4.8, 0.5, 0.6, WOOD, 0, 4.6, z1 + 0.25);
   for (const [cx, cz] of COLUMNS) { b.add(stack([{ y: 0, w: 1.15, d: 1.15, r: 0.25 }, { y: 0.4, w: 1.1, d: 1.1, r: 0.25 }, { y: 0.44, w: 0.92, d: 0.92, r: 0.25 }, { y: 5.4, w: 0.86, d: 0.86, r: 0.25 }, { y: 5.5, w: 1.2, d: 1.2, r: 0.25 }, { y: 6, w: 1.24, d: 1.24, r: 0.25 }]), '#8a3418', at(cx, 0, cz)); }
-  // Three spired turrets; a bronze bird on each, and a python running down the roof.
-  for (const [tx, s] of [[-15, 1], [0, 1.35], [15, 1]] as const) {
+  // Tall pyramid towers; a bronze bird on each, and a python running down the roof.
+  for (const [tx, s, back] of [[-15, 1, 0], [0, 1.35, 0], [15, 1, 0], [-21, 0.95, -21.5], [7, 1.05, -21.5], [21, 0.95, -33.5], [-7, 1.05, -45.5]] as const) {
+    const zc = (z0 + z1) / 2 + back;
     b.add(fluted(4.6 * s, 4.6 * s, 4 * s, 5), EARTH, at(tx, h + 2, zc + 2)); const H = 10 * s, by = h + 2 + 4 * s;
     roofs.add(stack(Array.from({ length: 16 }, (_, i) => { const t = i / 15; return { y: t * H + (i % 2 ? -0.16 : 0.08), w: 6 * s * (1 - t) ** 1.12 + 0.24, d: 6 * s * (1 - t) ** 1.12 + 0.24, r: 0.15, j: 0.1 * (1 - t) }; }), 36), '#7a4a20', at(tx, by, zc + 2), (_x, y) => 0.6 + ((y - by) / H) * 0.6);
     const top = by + H; const B = (g: THREE.BufferGeometry, px: number, py: number, pz: number, rx = 0, ry = 0, rz = 0, q: [number, number, number] = [1, 1, 1]) => bronze.add(g, '#d09040', at(tx + px, top + py, zc + 2 + pz, rx, ry, rz, q));
@@ -142,16 +157,16 @@ function palace(b: Batch, roofs: Batch, bronze: Batch) {
     if (s > 1) { const pts = Array.from({ length: 40 }, (_, i) => { const t = i / 39, w = 3 * s * (1 - t) ** 1.12 + 0.16; return new THREE.Vector3(tx + Math.sin(t * 24) * 0.5 * (1 - t * 0.7), by + t * H * 0.94, zc + 2 + w); }).reverse(); const c = new THREE.CatmullRomCurve3(pts), g = new THREE.TubeGeometry(c, 150, 0.2, 9); bronze.add(g, '#c07c30'); const e = pts[pts.length - 1]; bronze.add(new THREE.SphereGeometry(0.4, 12, 8), '#d09040', at(e.x, e.y - 0.25, e.z + 0.15, 0.5, 0, 0, [0.85, 0.55, 1.3])); }
   }
   // Compound wall and inner gate
-  for (const s of [-1, 1]) { const w = PALACE.wallX - 3.8; b.add(fluted(w, 1.9, 4.6, 9), EARTH, at(s * (3.8 + w / 2), 0, -29.7), (_x, y) => 0.68 + y * 0.07); roofs.add(thatch(w, 1.9, 0.9, 0.35), THATCH_DARK, at(s * (3.8 + w / 2), 4.6, -29.7)); b.add(fluted(1.9, 47, 4.6, 9), EARTH, at(s * 36, 0, -52), (_x, y) => 0.68 + y * 0.07); b.box(0.9, 6, 2.6, WOOD, s * 3.7, 3, -29.7); for (let k = 0; k < 8; k++) bronze.box(1, 0.12, 2.7, '#c88a3c', s * 3.7, 0.6 + k * 0.7, -29.7); }
+  for (const s of [-1, 1]) { const w = PALACE.wallX - 3.8; b.add(fluted(w, 1.9, 4.6, 9), EARTH, at(s * (3.8 + w / 2), 0, -29.7), (_x, y) => 0.68 + y * 0.07); roofs.add(thatch(w, 1.9, 0.9, 0.35), THATCH_DARK, at(s * (3.8 + w / 2), 4.6, -29.7)); b.add(fluted(1.9, 92, 4.6, 9), EARTH, at(s * 36, 0, -74.5), (_x, y) => 0.68 + y * 0.07); b.box(0.9, 6, 2.6, WOOD, s * 3.7, 3, -29.7); for (let k = 0; k < 8; k++) bronze.box(1, 0.12, 2.7, '#c88a3c', s * 3.7, 0.6 + k * 0.7, -29.7); }
   b.box(9, 0.6, 2.6, WOOD, 0, 6.2, -29.7); roofs.add(thatch(8.6, 2.6, 2, 0.6), THATCH, at(0, 6.5, -29.7));
   // Altar: a stepped earth platform against the gallery
   b.add(stack([{ y: 0, w: 6.2, d: 2.4, r: 0.35 }, { y: 0.4, w: 6.1, d: 2.3, r: 0.35 }, { y: 0.42, w: 5.5, d: 1.8, r: 0.35 }, { y: 0.84, w: 5.4, d: 1.75, r: 0.35 }, { y: 0.86, w: 0.1, d: 0.1, r: 0.35 }]), '#8e3a1c', at(ALTAR[0], 0, ALTAR[1] - 1.3));
 }
 
-function lamp(b: Batch, bronze: Batch, x: number, z: number) { b.add(lathe([[0.001, 0], [0.34, 0], [0.34, 0.12], [0.2, 0.2], [0.07, 0.34], [0.06, 1.2], [0.1, 1.28], [0.06, 1.36], [0.055, 2.2], [0.1, 2.3], [0.001, 2.3]], 14), '#5a3a22', at(x, 0, z)); bronze.add(lathe([[0.001, 0], [0.12, 0.02], [0.3, 0.16], [0.36, 0.3], [0.33, 0.3], [0.2, 0.14], [0.001, 0.1]], 18), '#c8883a', at(x, 2.28, z)); for (let k = 0; k < 3; k++) { const a = k * 2.094; bronze.add(new THREE.TorusGeometry(0.09, 0.018, 6, 14), '#c8883a', at(x + Math.cos(a) * 0.38, 2.5, z + Math.sin(a) * 0.38, 0, -a)); } }
+export function lamp(b: Batch, bronze: Batch, x: number, z: number) { b.add(lathe([[0.001, 0], [0.34, 0], [0.34, 0.12], [0.2, 0.2], [0.07, 0.34], [0.06, 1.2], [0.1, 1.28], [0.06, 1.36], [0.055, 2.2], [0.1, 2.3], [0.001, 2.3]], 14), '#5a3a22', at(x, 0, z)); bronze.add(lathe([[0.001, 0], [0.12, 0.02], [0.3, 0.16], [0.36, 0.3], [0.33, 0.3], [0.2, 0.14], [0.001, 0.1]], 18), '#c8883a', at(x, 2.28, z)); for (let k = 0; k < 3; k++) { const a = k * 2.094; bronze.add(new THREE.TorusGeometry(0.09, 0.018, 6, 14), '#c8883a', at(x + Math.cos(a) * 0.38, 2.5, z + Math.sin(a) * 0.38, 0, -a)); } }
 
 /** Distant forest and hills in blue, violet and deep green. */
-function horizon() {
+export function horizon() {
   const g = new THREE.Group();
   for (const [r, h, col, seed, base] of [[170, 26, '#2a5a48', 1, -4], [235, 44, '#3a4a86', 5, -6], [300, 66, '#5a3a86', 9, -8]] as const) {
     const pos: number[] = [], c: number[] = [], idx: number[] = [], n = 140, k = new THREE.Color(col), t = new THREE.Color();
@@ -203,17 +218,23 @@ export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
   if (room) { root.add(hall()); litAll(root); return { root, casters: new Set(), bake: 'room', fires: [], update() {}, dispose: () => drop(root) }; }
   const solid = paint({ size: 0.5, hue: 0.42, tone: 0.5 }), straw = paint({ size: 0.42, hue: 0.4, tone: 0.75, bump: 1.6 }), metal = paint({ size: 0.16, hue: 0.22, tone: 0.4, metal: 0.8, rough: 0.42, bump: 0.6 }), leaf = paint({ size: 0.42, hue: 0.5, tone: 0.8, bump: 1.5, sway: true, side: THREE.DoubleSide });
   const b = new Batch(), roofs = new Batch(), bronze = new Batch(), walls = new Batch(), town = new Batch(), townRoofs = new Batch();
-  const span = 52 - 7.8; rampart(walls, span, -(7.8 + span / 2), 42.5, Math.PI); rampart(walls, span, 7.8 + span / 2, 42.5, Math.PI); rampart(walls, 124, -49, -17, -Math.PI / 2 + Math.PI); rampart(walls, 124, 49, -17, -Math.PI / 2); rampart(walls, 100, 0, -77, 0);
-  const wall = walls.mesh(solid), lampFlames: number[][] = LAMPS.map(([x, z]) => [x, 2.52, z, 0.5]);
+  const span = 52 - 7.8; rampart(walls, span, -(7.8 + span / 2), 42.5, Math.PI); rampart(walls, span, 7.8 + span / 2, 42.5, Math.PI);
+  for (let i = 0; i < WALL.length - 1; i++) { const [ax, az] = WALL[i], [bx, bz] = WALL[i + 1], l = Math.hypot(bx - ax, bz - az); rampart(walls, l + 1.6, (ax + bx) / 2, (az + bz) / 2, Math.atan2(-(az - bz) / l, -(bx - ax) / l)); }
+  // The great street's quarter has its own wall and side gates; the city goes on behind it.
+  for (const s of [-1, 1]) { for (const [z, l] of [[-12.6, 31], [26.6, 27]] as const) { b.add(fluted(1.1, l, 3.1, 5), EARTH, at(s * 46.2, 0, z), (_x, y) => 0.68 + y * 0.09); roofs.add(thatch(1.1, l, 0.7, 0.3), THATCH_DARK, at(s * 46.2, 3.1, z)); } for (const z of [3.6, 12.6]) b.box(0.6, 4.6, 0.6, WOOD, s * 46, 2.3, z); b.box(0.7, 0.5, 9.8, WOOD, s * 46, 4.6, 8.1); b.box(0.2, 3.9, 8.6, '#6a3820', s * 46.1, 1.95, 8.1); for (let k = 0; k < 4; k++) b.box(0.3, 0.14, 8.6, '#b07030', s * 46.05, 0.5 + k * 1.05, 8.1); }
+  // Eight lesser gates where roads leave the city.
+  for (const [x, z] of GATES.slice(1)) { const r = Math.atan2(x, z + 45); for (const s of [-1, 1]) b.add(stack([{ y: 0, w: 4, d: 6.6, r: 0.3 }, { y: 8.6, w: 3.4, d: 5.8, r: 0.3 }], 14), EARTH, at(x + Math.cos(r) * s * 4, 0, z - Math.sin(r) * s * 4, 0, r), (_x, y) => 0.66 + y * 0.045); roofs.add(thatch(11, 5, 2.2, 0.6), THATCH, at(x, 8.4, z, 0, r)); }
+  const wall = walls.mesh(solid), farG = farHouse(), lampFlames: number[][] = LAMPS.map(([x, z]) => [x, 2.52, z, 0.5]);
   gatehouse(b, roofs); palace(b, roofs, bronze); houses(town, townRoofs); market(town); foundry(town, bronze); LAMPS.forEach(([x, z]) => lamp(b, bronze, x, z));
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(240, 300).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#0f4a3a', roughness: 0.14, metalness: 0.2 })); water.position.set(0, -2.1, 0);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(300, 340).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#0f4a3a', roughness: 0.14, metalness: 0.2 })); water.position.set(0, -2.1, 0);
   root.add(ground(), water, wall, b.mesh(solid), roofs.mesh(straw), bronze.mesh(metal), town.mesh(solid), townRoofs.mesh(straw), horizon(), bats(), flames(lampFlames));
   const tint = (i: number) => new THREE.Color().setHSL(0.2 + hash(i) * 0.16, 0.45, 0.62 + hash(i + 3) * 0.3), extra: THREE.Matrix4[] = [];
-  for (let i = 0; i < 230; i++) { const a = i * 2.39996, r = 82 + hash(i) * 62, x = Math.cos(a) * r, z = Math.sin(a) * r + 20, h = 13 + hash(i + 9) * 13; if (Math.abs(x) < 72 && z > -92 && z < 132) continue; extra.push(at(x, -0.8, z, 0, i, 0, [h * (0.85 + hash(i + 21) * 0.5), h, h * (0.85 + hash(i + 33) * 0.5)])); }
+  for (let i = 0; i < 420; i++) { const a = i * 2.39996, r = 82 + hash(i) * 92, x = Math.cos(a) * r, z = Math.sin(a) * r + 20, h = 13 + hash(i + 9) * 13; if (beyond(x, z) < 21 || (Math.abs(x) < 72 && z > 0 && z < 132)) continue; extra.push(at(x, -0.8, z, 0, i, 0, [h * (0.85 + hash(i + 21) * 0.5), h, h * (0.85 + hash(i + 33) * 0.5)])); }
   const near = TREES.map(([x, z, h, k], i) => at(x, 0, z, (hash(i + 40) - 0.5) * 0.07, k * 6.3, (hash(i + 50) - 0.5) * 0.07, [h * (0.88 + hash(i + 60) * 0.34), h * (0.9 + hash(i + 70) * 0.25), h * (0.88 + hash(i + 80) * 0.34)])); const t0 = treeGeometry(1), t1 = treeGeometry(4.2), shapes = [t0, t1, treeGeometry(7.7), treeGeometry(11.3)], tf2 = treeGeometry(9.1, true);
   // Grouped by area, so trees behind the camera or outside the shadow are skipped.
   const areas = <T,>(list: T[], pos: (q: T) => [number, number]) => { const m = new Map<string, T[]>(); for (const q of list) { const [x, z] = pos(q), k = `${x < 0 ? 0 : 1}${Math.floor(z / 45)}`; m.set(k, [...(m.get(k) ?? []), q]); } return [...m.values()]; }, spot = (m: THREE.Matrix4): [number, number] => [m.elements[12], m.elements[14]], tf = treeGeometry(2.6, true);
   for (const g of areas(near, spot)) shapes.forEach((shape, k) => { const l = g.filter((m) => Math.floor(hash(m.elements[12] * 1.7 + m.elements[14]) * 4) === k); if (l.length) root.add(instanced(shape, leaf, l, tint)); }); for (const g of areas(extra, spot)) [tf, tf2].forEach((shape, k) => { const l = g.filter((_, i) => i % 2 === k); if (l.length) root.add(instanced(shape, leaf, l, tint, false)); });
+  for (const g of areas(LOTS, (q) => q)) root.add(instanced(farG, solid, g.map(([x, z]) => at(x + (hash(x + z) - 0.5) * 1.4, 0, z + (hash(x * 3 + z) - 0.5), 0, hash(x - z) > 0.5 ? Math.PI : 0, 0, [0.92 + hash(x * 7 + z) * 0.16, 0.9 + hash(x + z * 5) * 0.25, 0.92 + hash(x * 2 + z * 3) * 0.14])), (i) => new THREE.Color().setScalar(0.86 + hash(i * 3.3) * 0.24), false));
   root.add(instanced(palmGeometry(0.4), leaf, PALMS.map(([x, z, h], i) => at(x, 0, z, 0, i * 1.7, 0, [h / 8, h / 8, h / 8])), tint));
   const blade: number[] = []; for (let k = 0; k < 7; k++) { const a = k * 0.9, l = 0.35 + hash(k) * 0.4; blade.push(Math.cos(a) * 0.05 - 0.035, 0, Math.sin(a) * 0.05, Math.cos(a) * 0.05 + 0.035, 0, Math.sin(a) * 0.05, Math.cos(a) * 0.25, l, Math.sin(a) * 0.25); }
   const tuftG = new THREE.BufferGeometry(); tuftG.setAttribute('position', new THREE.Float32BufferAttribute(blade, 3)); tuftG.setAttribute('normal', new THREE.Float32BufferAttribute(blade.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); tuftG.setAttribute('color', new THREE.Float32BufferAttribute(blade.map(() => 1), 3));
@@ -248,4 +269,4 @@ export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
   };
   return place;
 }
-function drop(root: THREE.Object3D) { root.removeFromParent(); root.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry && !m.userData.shared) m.geometry.dispose(); }); }
+export function drop(root: THREE.Object3D) { root.removeFromParent(); root.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry && !m.userData.shared) m.geometry.dispose(); }); }

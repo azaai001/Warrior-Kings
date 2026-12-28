@@ -98,6 +98,8 @@ const HIDE = new THREE.Matrix4().makeScale(0, 0, 0), UP = new THREE.Vector3(0, 0
 /** Drops in the air and stains on the ground. Two draw calls however bloody the fight. */
 export class Blood {
   readonly root = new THREE.Group(); private drops; private stains; private fly: { p: THREE.Vector3; v: THREE.Vector3; r: number; on: boolean }[]; private lie: { x: number; z: number; r: number; turn: number; age: number; grow: number; life: number }[]; private i = 0; private j = 0; private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private s = new THREE.Vector3(); private e = new THREE.Vector3();
+  /** Where a drop would fall into water instead of on the ground. */
+  wet: (x: number, z: number) => boolean = () => false;
   constructor(private few: () => boolean) {
     const D = 180, S = 90;
     this.drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), lit(new THREE.MeshStandardMaterial({ color: '#8e0a0a', roughness: 0.22 })), D);
@@ -109,7 +111,7 @@ export class Blood {
     if (this.few()) n = Math.ceil(n / 2);
     for (let k = 0; k < n; k++) { const f = this.fly[this.i++ % this.fly.length], v = speed * (0.35 + Math.random() * 0.75), r = () => (Math.random() - 0.5) * 2 * spread; f.on = true; f.p.copy(at); f.v.set(dir.x + r(), dir.y + r() * 0.8 + 0.25, dir.z + r()).multiplyScalar(v); f.r = 0.011 + Math.random() ** 2 * 0.027; }
   }
-  stain(x: number, z: number, r: number, grow = 0.08, life = 22) { if (z > 46.6 && z < 59.6 && Math.abs(x) > 3.4) return; /* the moat */ Object.assign(this.lie[this.j++ % this.lie.length], { x, z, r, turn: Math.random() * 6.3, age: 0, grow, life }); }
+  stain(x: number, z: number, r: number, grow = 0.08, life = 22) { if (this.wet(x, z)) return; Object.assign(this.lie[this.j++ % this.lie.length], { x, z, r, turn: Math.random() * 6.3, age: 0, grow, life }); }
   clear() { for (const f of this.fly) f.on = false; for (const l of this.lie) l.life = 0; }
   update(dt: number) {
     this.fly.forEach((f, i) => {

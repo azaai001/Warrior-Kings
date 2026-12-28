@@ -4,8 +4,9 @@ import type { Chapter, Item, Shot } from './world';
 const S = Math.PI, N = 0;
 const shots = {
   gate: { from: [9, 4.4, 76], to: [0, 5, 42], drift: [-5, 0.5, -3] }, street: { from: [-3, 7, 34], to: [0, 3, -20], drift: [0, 1, -9] }, palace: { from: [13, 4, -36], to: [-2, 6, -58], drift: [-7, 0.6, 0] },
-  altar: { from: [3.2, 2, -45.2], to: [0, 1.3, -50.6], drift: [-2.4, 0, -0.4] }, above: { from: [44, 34, 66], to: [0, 0, -4], drift: [-16, -2, -6] }, road: { from: [4, 2.2, 104], to: [0, 3, 44], drift: [-3, 0.6, -10] },
+  altar: { from: [3.2, 2, -45.2], to: [0, 1.3, -50.6], drift: [-2.4, 0, -0.4] }, above: { from: [58, 50, 72], to: [-4, 0, -34], drift: [-18, -3, -8] }, road: { from: [4, 2.2, 104], to: [0, 3, 44], drift: [-3, 0.6, -10] },
   hall: { from: [503.4, 2.3, 5.6], to: [499, 1.2, -2], drift: [-1.6, 0, -0.6] }, chair: { from: [501.6, 1.6, 3.2], to: [500, 1, 5.4], drift: [-0.9, 0, 0] }, forest: { from: [-9, 3, 90], to: [-19, 1, 81], drift: [4, 0.4, 3] }, market: { from: [8, 2.4, 1], to: [18, 1.2, 9], drift: [2, 0.2, 2] },
+  river: { from: [5, 6.5, 37], to: [-3, 1.5, 4], drift: [-4, -1.5, -6] }, launch: { from: [6, 2.6, 26], to: [-11, 1.2, 47], drift: [-1.5, 0.4, 1.5] },
 } satisfies Record<string, Shot>;
 
 const raise: Item['done'] = (w) => { w.flags.works++; };
@@ -126,6 +127,28 @@ export const CHAPTERS: Chapter[] = [
       { type: 'tell', shot: shots.palace, sky: 'dusk', text: ['The refusal is Benin’s answer.', 'On the coast, others are already deciding what to do about it.'] },
     ],
     notes: ['In this story the Oba refuses the treaty outright. Historical accounts of 1892 are more complicated: Britain claimed that a treaty had been agreed, and what the Oba understood or accepted is disputed.', 'Benin did restrict and then halt palm produce in 1896.'],
+  },
+  {
+    id: 'waterside', title: 'The Waterside', years: 'Late 1896', summary: 'At Gelegele, on the Benin River, Asoro guards the Oba’s order against raiders in canoes.',
+    hero: { name: 'Asoro', look: 'asoro' }, sky: 'gold', start: [0, -52, S], river: true, arms: ['ada', 'rifle', 'assault'], flags: {},
+    cast: [
+      { tag: 'toll', look: 'marketer', name: 'The toll keeper', at: [2.8, -30], yaw: N }, { tag: 'headman', look: 'elderfolk', name: 'The river headman', at: [-3.4, 5.4], yaw: -0.8 },
+      { tag: 'w1', look: 'porter', name: 'A porter', at: [6.2, 3.4], yaw: 2 }, { tag: 'w2', look: 'buyer', name: 'A cloth seller', at: [23, -1.4], yaw: S }, { tag: 'w3', look: 'folk', name: 'A fisherman', at: [-20.4, 7], yaw: 1 }, { tag: 'w4', look: 'smithy', name: 'A boat builder', at: [-12.2, 8.6], yaw: S }, { tag: 'w5', look: 'buyer', name: 'A trader', at: [13.4, -5.9], yaw: S }, { tag: 'w6', look: 'drummer', name: 'A drummer', at: [8.4, -9], yaw: 0.6 },
+    ],
+    beats: [
+      { type: 'tell', shot: shots.river, text: ['Late 1896. The Oba has stopped the palm oil trade.', 'South-west of the city, the forest opens on the Benin River. This is the waterside at Gelegele.', 'Asoro has come to see that the order is kept.'] },
+      { type: 'talk', who: 'toll', task: 'Speak with the toll keeper on the forest road', lines: [['toll', 'You are from the palace. Good. I have collected no toll for nine days, and I have never been so busy.'], ['asoro', 'Busy with what?'], ['toll', 'Turning people round. The buyers on the coast have doubled their price. They send strangers in canoes to fetch what our own people will not sell.'], ['asoro', 'Who speaks for the waterside?'], ['toll', 'The headman. Follow the road until your feet are wet.']] },
+      { type: 'talk', who: 'headman', task: 'Find the headman beside the jetty', lines: [['headman', 'My father carried coral and brass up from this jetty, and pepper down to it. Every boat waited its turn.'], ['asoro', 'And now?'], ['headman', 'Now they come at dusk and wait for nobody. Three canoes, perhaps four. They want the oil that is still in the sheds.'], ['asoro', 'Then we will seal it before they come.']] },
+      { type: 'find', task: 'Seal the oil at the waterside', items: [
+        { id: 'r1', at: [8, 4.6], look: 'jars', label: 'Seal the casks', say: [['asoro', 'No oil leaves the river. That is the word of the Oba.']] }, { id: 'r2', at: [18.4, 5.4], look: 'jars', label: 'Seal the casks' }, { id: 'r3', at: [-9.4, 5], look: 'jars', label: 'Seal the oil jars', say: [['headman', 'Asoro! Paddles! Out past the stilt houses!']] }] },
+      { type: 'fight', task: 'Drive the raiders off the beach', waves: [[{ kind: 'rival', at: [-15, 8.4], n: 4 }], [{ kind: 'rival', at: [13, 9.6], n: 4 }], [{ kind: 'rival', at: [-10, 9.6], n: 2 }, { kind: 'rival', at: [22, 9.6], n: 3 }]], before: (w) => { for (const t of ['w1', 'w2', 'w3', 'w4', 'w5', 'w6']) w.remove(t); w.place('headman', -16.4, -12.2, S); } },
+      { type: 'say', lines: [['asoro', 'Their captain is still on the jetty. He thinks the water will protect him.']] },
+      { type: 'fight', task: 'Defeat the raiders’ captain on the jetty', waves: [[{ kind: 'rival', at: [0, 20], n: 2 }, { kind: 'champion', at: [0, 27], name: 'The raiders’ captain' }]] },
+      { type: 'find', task: 'Cut the raiders’ canoes loose', items: [{ id: 'c1', at: [1.8, 18], look: 'spark', label: 'Cut the rope' }, { id: 'c2', at: [-1.8, 23], look: 'spark', label: 'Cut the rope' }, { id: 'c3', at: [1.8, 27.5], look: 'spark', label: 'Cut the rope', say: [['asoro', 'Let the river take them home empty.']] }] },
+      { type: 'tell', shot: shots.launch, sky: 'dusk', text: ['A steam launch from the coast is standing in midstream. It has watched the whole fight.', 'Nobody aboard waves.', 'By the time the lamps are lit it has gone, back towards the sea.'], before: (w) => { w.flags.launch = 1; w.place('headman', -1.2, 8.4, S); w.move(1.2, 12, S); } },
+      { type: 'talk', who: 'headman', task: 'Speak with the headman', lines: [['headman', 'Those were not raiders on that boat.'], ['asoro', 'No. They were counting us.'], ['headman', 'What shall I tell the waterside?'], ['asoro', 'Mend the nets. Keep the canoes high on the bank. And if that launch comes back with others behind it, send your fastest runner to the city.']] },
+    ],
+    notes: ['Gelegele is a real riverside community south-west of Benin City. Ughoton, near it, was the kingdom’s old port for trade with Europeans.', 'The raiders, the headman and this fight are invented. Benin did halt palm produce in 1896.', 'The way the waterside looks here is imagined.'],
   },
   {
     id: 'invasion', title: 'The Invasion', years: 'February 1897', summary: 'Asoro holds the road to Benin City against two waves of British soldiers.',

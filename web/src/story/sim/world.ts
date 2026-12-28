@@ -1,4 +1,4 @@
-import { CITY, Paths, ROOM, clear, slide, type Map2D, type Vec } from './place';
+import { CITY, Paths, RIVER, ROOM, clear, slide, type Map2D, type Vec } from './place';
 import { Town, isFolk } from './town';
 
 export type Weapon = 'ada' | 'rifle' | 'assault' | 'eben' | 'none';
@@ -37,7 +37,7 @@ export type Beat =
 export interface Cast { tag: string; look: string; name: string; at: Vec; yaw: number; weapon?: Weapon }
 export interface Chapter {
   id: string; title: string; years: string; summary: string; hero: { name: string; look: string };
-  sky: SkyName; start: [number, number, number]; arms: Weapon[]; room?: boolean; ghost?: boolean;
+  sky: SkyName; start: [number, number, number]; arms: Weapon[]; room?: boolean; /** Played at Gelegele instead of in the city. */ river?: boolean; ghost?: boolean;
   gear?: Partial<Gear>; flags?: Record<string, number>; cast: Cast[]; beats: Beat[]; notes: string[];
 }
 export interface Gear { horn: boolean; mask: 'none' | 'warrior' | 'idia' }
@@ -85,11 +85,11 @@ export class World {
   private rnd = () => ((this.seed = (this.seed * 16807) % 2147483647) / 2147483647);
 
   constructor(readonly chapter: Chapter) {
-    this.map = chapter.room ? ROOM : CITY; this.paths = new Paths(this.map);
+    this.map = chapter.room ? ROOM : chapter.river ? RIVER : CITY; this.paths = new Paths(this.map);
     this.gear = { horn: false, mask: 'none', ...chapter.gear }; this.flags = { ...chapter.flags }; this.sky = chapter.sky; this.arms = [...chapter.arms];
     this.hero = this.add('hero', chapter.hero.look, chapter.start[0], chapter.start[1], this.arms[0]); this.hero.yaw = this.yaw = chapter.start[2]; this.hero.name = chapter.hero.name;
     for (const c of chapter.cast) { const a = this.add('npc', c.look, c.at[0], c.at[1], c.weapon ?? 'none'); a.tag = c.tag; a.name = c.name; a.yaw = c.yaw; }
-    if (!chapter.room && !chapter.ghost) this.town = new Town(this);
+    if (!chapter.room && !chapter.river && !chapter.ghost) this.town = new Town(this);
     this.next();
   }
 

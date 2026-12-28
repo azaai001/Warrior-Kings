@@ -2,7 +2,7 @@
 
 Two browser games built with Next.js and React Three Fiber:
 
-- **The story** (`/`): a third-person adventure in seven chapters about the Benin Kingdom, from Prince Ogun's return
+- **The story** (`/`): a third-person adventure in eight chapters about the Benin Kingdom, from Prince Ogun's return
   (about 1440) to the invasion of 1897 and the return of the Bronzes. It follows `../Knowledge_base/README.md`.
 - **Castle arena** (`/arena`): a medieval first-person shooter with bots, online matches (Colyseus) and accounts (Supabase).
 
@@ -67,7 +67,10 @@ supabase/          database schema and row security
 - `src/story/sim/world.ts` runs the rules with no graphics, so `tests/story.test.ts` can play every chapter to the end.
 - `src/story/sim/town.ts` runs daily life in the city: who lives there, their routines, and what they say in each chapter.
 - `src/story/sim/people.ts` holds the people and timeline shown under "People and dates".
-- `src/story/render/` draws it: `paint.ts` is the thick-paint look, `city.ts` the city, `cast.ts` the costumes.
+- `src/story/sim/place.ts` holds the shape of the city (outer wall, nine gates, houses) and of Gelegele. Collision, scenery and the Map page
+  (`src/story/ui/Map.tsx`) all read it.
+- `src/story/render/` draws it: `paint.ts` is the thick-paint look, `city.ts` the city, `river.ts` Gelegele and the Benin River, `cast.ts` the
+  costumes, `gore.ts` wounds and blood.
 - Add `?debug` to the address for `window.story`; `story.skip(5)` jumps to step 5 of a chapter.
 - `npm run assets:story` repacks the characters. It needs `.asset-cache/benin/warrior.glb`, a copy of
   `Content/WarriorKings/Source/warrior_rigged_weapons.glb` from the `cursor/warrior-ranged-weapons-114d` branch.

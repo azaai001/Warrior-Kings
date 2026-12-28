@@ -10,6 +10,7 @@ import { CHAPTERS } from '../sim/chapters';
 import { PEOPLE, TIMELINE, VOICES } from '../sim/people';
 import { useStory, type Hud } from '../store';
 import { Install } from './Install';
+import { MapPage } from './Map';
 import { Touch, useCoarse } from './Touch';
 
 const StoryCanvas = dynamic(() => import('../render/Scene'), { ssr: false });
@@ -45,7 +46,7 @@ const Codex = () => <div className="grid gap-10 pb-10 text-lg">
 </div>;
 
 function Title() {
-  const { ready, loaded, done, error } = useStory(), [page, setPage] = useState<'chapters' | 'codex' | 'settings' | 'controls' | null>(null);
+  const { ready, loaded, done, error } = useStory(), [page, setPage] = useState<'chapters' | 'map' | 'codex' | 'settings' | 'controls' | null>(null);
   const next = CHAPTERS.findIndex((c) => !done.includes(c.id)), at = next < 0 ? 0 : next, back = () => setPage(null);
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.code === 'Escape') setPage(null); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   return <>
@@ -53,10 +54,10 @@ function Title() {
       <h1 className="font-display text-6xl leading-none sm:text-8xl short:text-5xl">Warrior Kings</h1>
       <p className="mt-4 mb-8 max-w-md text-xl text-frost/90 short:max-w-[20rem] short:mt-2 short:mb-4 short:text-lg">The Benin Kingdom, from the return of a prince to the fire of 1897.</p>
       {error ? <p role="alert" className="mb-4 max-w-md text-lg font-bold">{error}</p> : <div className="mb-3"><Primary disabled={!ready} onClick={() => begin(at)}>{!ready ? `Loading ${Math.round(loaded * 100)}%` : done.length === 0 ? 'Begin the story' : next < 0 ? 'Play again from the start' : `Continue: ${CHAPTERS[at].title}`}</Primary></div>}
-      <nav className="flex flex-wrap gap-x-7"><Plain onClick={() => setPage('chapters')}>Chapters</Plain><Plain onClick={() => setPage('codex')}>People and dates</Plain><Plain onClick={() => setPage('controls')}>Controls</Plain><Plain onClick={() => setPage('settings')}>Settings</Plain><Link href="/arena/" className="inline-flex min-h-11 items-center text-lg underline-offset-4 hover:text-ember hover:underline">Castle arena</Link></nav>
+      <nav className="flex flex-wrap gap-x-7"><Plain onClick={() => setPage('chapters')}>Chapters</Plain><Plain onClick={() => setPage('map')}>Map</Plain><Plain onClick={() => setPage('codex')}>People and dates</Plain><Plain onClick={() => setPage('controls')}>Controls</Plain><Plain onClick={() => setPage('settings')}>Settings</Plain><Link href="/arena/" className="inline-flex min-h-11 items-center text-lg underline-offset-4 hover:text-ember hover:underline">Castle arena</Link></nav>
     </div>
     {!page && <Install />}
-    {page === 'chapters' && <Sheet title="Chapters" back={back}><ChapterList /></Sheet>}{page === 'codex' && <Sheet title="People and dates" back={back}><Codex /></Sheet>}{page === 'controls' && <Sheet title="Controls" back={back}><Controls /></Sheet>}{page === 'settings' && <Sheet title="Settings" back={back}><Settings /></Sheet>}
+    {page === 'chapters' && <Sheet title="Chapters" back={back}><ChapterList /></Sheet>}{page === 'map' && <Sheet title="Benin City and the river" back={back}><MapPage open={(i) => ready && open(i, done)} begin={begin} /></Sheet>}{page === 'codex' && <Sheet title="People and dates" back={back}><Codex /></Sheet>}{page === 'controls' && <Sheet title="Controls" back={back}><Controls /></Sheet>}{page === 'settings' && <Sheet title="Settings" back={back}><Settings /></Sheet>}
   </>;
 }
 

@@ -17,6 +17,8 @@ import { Body, Wardrobe, loadStory, type StoryAssets } from './cast';
 import { Blood, goreClock } from './gore';
 import { bakeLight, bakeNothing, flicker, litAll } from './bake';
 import { buildPlace, jar, type Place } from './city';
+import { buildRiver } from './river';
+import { JETTY, SHORE } from '../sim/place';
 import { Batch, SKIES, at, calm, clock, drift, lathe, paint, skyDome } from './paint';
 import { bronzeHead, tusk } from './sculpt';
 
@@ -92,13 +94,14 @@ function Stage({ assets }: { assets: StoryAssets }) {
   const { gl, scene, camera, setFrameloop, advance } = useThree(), quality = useGame((s) => s.settings.quality), screen = useStory((s) => s.screen), run = useStory((s) => s.run), chapter = useStory((s) => s.chapter);
   const wardrobe = useMemo(() => new Wardrobe(assets), [assets]), dome = useMemo(() => skyDome(), []), fx = useMemo(() => new Effects(wardrobe), [wardrobe]);
   const sun = useMemo(() => { const l = new THREE.DirectionalLight(); l.castShadow = true; /* people only: the city's shadows are baked */ const n = quality === 'low' ? 512 : 1024; l.shadow.mapSize.set(n, n); const c = l.shadow.camera; c.left = c.bottom = -REACH; c.right = c.top = REACH; c.near = 5; c.far = 130; l.shadow.bias = -0.0005; l.shadow.normalBias = 0.05; return l; }, [quality]), fill = useMemo(() => new THREE.HemisphereLight('#ffffff', '#6a3018', 0.5), []);
-  const st = useRef({ world: null as World | null, bodies: new Map<number, Body>(), place: null as Place | null, room: null as boolean | null, sky: '' as SkyName | '', people: new THREE.Group(), last: '', acc: 0, t: 0, scene: 0, key: '', shake: 0, step: 0, beat: 0, eye: new THREE.Vector3(), look: new THREE.Vector3(), fade: 1, baked: '' });
+  const st = useRef({ world: null as World | null, bodies: new Map<number, Body>(), place: null as Place | null, at: '', sky: '' as SkyName | '', people: new THREE.Group(), last: '', acc: 0, t: 0, scene: 0, key: '', shake: 0, step: 0, beat: 0, eye: new THREE.Vector3(), look: new THREE.Vector3(), fade: 1, baked: '' });
 
   useEffect(() => { const s = st.current; scene.environment = assets.env; scene.fog = new THREE.FogExp2('#000', 0.006); scene.add(dome.mesh, sun, sun.target, fill, s.people, fx.root); camera.rotation.order = 'YXZ'; return () => { for (const o of [dome.mesh, sun, sun.target, fill, s.people, fx.root]) o.removeFromParent(); }; }, [assets, scene, camera, dome, sun, fill, fx]);
   useEffect(() => {
     const s = st.current, c = screen === 'playing' ? CHAPTERS[chapter] : TITLE; if (screen === 'end') return;
     const w = (s.world = new World(c)); for (const b of s.bodies.values()) b.dispose(); s.bodies.clear(); fx.blood.clear(); s.sky = ''; s.last = ''; s.fade = 1; s.t = 0;
-    if (s.room !== !!c.room) { s.place?.dispose(); s.place = buildPlace(!!c.room, assets.eben.clone()); s.baked = ''; s.room = !!c.room; scene.add(s.place.root); }
+    const where = c.room ? 'hall' : c.river ? 'river' : 'city'; fx.blood.wet = c.river ? (x, z) => z > SHORE && (Math.abs(x) > JETTY.x || z > JETTY.z) : (x, z) => z > 46.6 && z < 59.6 && Math.abs(x) > 3.4;
+    if (s.at !== where) { s.place?.dispose(); s.place = c.river ? buildRiver() : buildPlace(!!c.room, assets.eben.clone()); s.baked = ''; s.at = where; scene.add(s.place.root); }
     if (ctl.input) { ctl.input.yaw = c.start[2]; ctl.input.pitch = -0.08; ctl.input.clear(); } w.turn = null;
     let on = true; const ready = () => { if (on) useStory.getState().set({ ready: true }); }; const id = setTimeout(() => { gl.compileAsync(scene, camera).then(ready, ready); }, 60);
     if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { story: { w, st: s, useStory, ctl, camera, gl, scene, setFrameloop, advance, skip(beat: number, extra = 0) { let n = 0, k = 0; for (; n < 60000 && !w.finished && (w.beat < beat || k < extra); n++) { if (w.beat >= beat) k++; w.step(1 / 60, pilot(w, n)); if (w.fallen) w.retry(); } w.sfx = []; s.t = 0; if (ctl.input) ctl.input.yaw = w.hero.yaw; w.turn = null; return `beat ${w.beat} ${w.current?.type}`; } } });
@@ -116,7 +119,7 @@ function Stage({ assets }: { assets: StoryAssets }) {
       const h = hud(w), k = JSON.stringify(h, (q, v) => (q === 'choice' ? !!v : v)); if (k !== s.last) { s.last = k; g.set({ hud: h }); }
     } else if (!playing) { s.acc = Math.min(0.1, s.acc + dt); while (s.acc >= 1 / 60) { s.acc -= 1 / 60; w.step(1 / 60, still(w.hero.yaw)); } }
     if (paused) return;
-    goreClock(dt); sound.around(w.chapter.room ? 'room' : w.hero.z > 46 ? 'open' : 'street'); noises(w, fx, s); score(w, s, dt, playing);
+    goreClock(dt); sound.around(w.chapter.room ? 'room' : w.chapter.river || w.hero.z > 46 ? 'open' : 'street'); noises(w, fx, s); score(w, s, dt, playing);
 
     // Sky, light and place
     if (s.sky !== w.sky) { s.sky = w.sky; const k = SKIES[w.sky]; dome.set(k); sun.color.set(k.sun); sun.intensity = k.sunPower; fill.color.set(k.fill); fill.intensity = k.ambient * 0.95; scene.environmentIntensity = k.ambient * 0.5; (scene.fog as THREE.FogExp2).color.set(k.fog); (scene.fog as THREE.FogExp2).density = k.fogDensity; gl.toneMappingExposure = k.exposure; }
