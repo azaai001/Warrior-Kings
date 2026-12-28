@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { Choice, Line, Weapon } from './sim/world';
 
 export interface Hud {
-  hp: number; weapon: Weapon; arms: Weapon[]; draw: number; reload: number; task: string; left: number; prompt: string | null; boss: { name: string; hp: number } | null; hold: number;
+  hp: number; weapon: Weapon; arms: Weapon[]; mag: number; reserve: number; reload: number; task: string; left: number; prompt: string | null; boss: { name: string; hp: number } | null; hold: number;
   mask: 'none' | 'warrior' | 'idia'; horn: boolean; hornRest: number; vanishRest: number; pauseRest: number; vanish: number; pause: number; aiming: boolean; ghost: boolean; fallen: boolean;
   line: Line | null; lineKey: string; choice: Choice[] | null; tell: string | null; marks: number;
 }

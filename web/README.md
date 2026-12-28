@@ -108,6 +108,6 @@ do not allow it from a web page, only from the home screen. The title screen off
 - Textures, sky, props and the scanned bolt-action rifle (used for the Longrifle and, re-cut, the Repeater): [Poly Haven](https://polyhaven.com), CC0.
 - Faces: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT, via [rocketbox-threejs](https://github.com/ch-bas/rocketbox-threejs). Keep `public/assets/models/LICENSE-ROCKETBOX.txt` and `public/assets/story/LICENSE-ROCKETBOX.txt` with the game.
 - Story animations: Universal Animation Library by Quaternius, CC0 (`public/assets/story/LICENSE-UAL.txt`).
-- Castle, armour, cloth, musket, bow, Ada and sound are made by the scripts in this folder.
+- Castle, armour, cloth, musket, Ada and sound are made by the scripts in this folder. The story's assault rifle is built in `src/story/render/arms.ts`.
 
 To rebuild the models, download `rocketbox-threejs-mid.zip` from the rocketbox-threejs v0.3.0 release and unzip `Delivery_Male_01`, `Male_Adult_12` and `Police_Male_07` into `.asset-cache/rocketbox/`.

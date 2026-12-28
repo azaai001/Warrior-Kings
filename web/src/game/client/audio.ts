@@ -60,6 +60,14 @@ class Sound {
     this.tone(p.node, 170, 42, 0.75 * k * big, 0.14 * big);
     if (!quiet) this.burst(p.node, { f: 900, f1: 110, gain: 0.2 * big, time: 0.6 * big, delay: 0.04 }); // echo off the walls
   }
+  /** Short, hard crack of the story's old assault rifle. */
+  carbine(at?: [number, number, number]) {
+    const p = this.place(at); if (!p) return;
+    const dull = 1 - p.far * 0.75;
+    this.burst(p.node, { f: 6200 * dull, f1: 380, gain: 0.52, time: 0.07 });
+    this.tone(p.node, 240, 70, 0.42, 0.08);
+    this.burst(p.node, { f: 1400, f1: 180, gain: 0.12, time: 0.22, delay: 0.03 });
+  }
   clang(at?: [number, number, number], v = 0.2) { const p = this.place(at); if (!p) return; for (const [f, t] of [[2350, 0.18], [3820, 0.11], [5410, 0.07]]) this.tone(p.node, f * (0.95 + Math.random() * 0.1), f * 0.98, v / 2, t, 'triangle'); this.burst(p.node, { f: 5000, type: 'highpass', f1: 6000, gain: v * 0.6, time: 0.03 }); }
   thud(at?: [number, number, number], v = 0.4) { const p = this.place(at); if (!p) return; this.tone(p.node, 130, 50, v, 0.12); this.burst(p.node, { f: 700, gain: v * 0.6, time: 0.08 }); }
   dirt(at: [number, number, number]) { const p = this.place(at); if (p) this.burst(p.node, { f: 1800, f1: 400, gain: 0.12, time: 0.07, type: 'bandpass' }); }
