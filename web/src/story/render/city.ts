@@ -105,6 +105,15 @@ function market(b: Batch) {
   });
 }
 
+/** A small casters’ yard in the west alley: hearth, bench and unfinished bronze. Visual only, so the path stays open. */
+function foundry(b: Batch, bronze: Batch) {
+  const x = -20.3, z = -13.3;
+  b.add(lathe([[0.001, 0], [0.42, 0], [0.46, 0.16], [0.38, 0.34], [0.22, 0.42], [0.001, 0.42]], 14), '#6a2e18', at(x - 0.7, 0, z + 0.2));
+  b.box(1.15, 0.12, 0.55, '#5a3018', x + 0.55, 0.62, z - 0.15); for (const s of [-1, 1]) b.box(0.08, 0.62, 0.08, '#4c2616', x + 0.55 + s * 0.46, 0.31, z - 0.15);
+  bronze.add(lathe([[0.001, 0], [0.07, 0], [0.08, 0.05], [0.06, 0.16], [0.05, 0.2]], 10), '#a86a32', at(x + 0.4, 0.68, z - 0.15));
+  jar(b, x + 0.9, z + 0.45, 0.7, '#5c2414'); jar(b, x - 0.15, z - 0.7, 0.55, '#7a3a1c');
+}
+
 function gatehouse(b: Batch, roofs: Batch) {
   for (const s of [-1, 1]) {
     b.add(stack(Array.from({ length: 41 }, (_, i) => { const t = i / 40, f = Math.abs(Math.sin(t * 11 * Math.PI)); return { y: t * 10, w: 5.4 - t * 0.8 + 0.18 * f, d: 8.4 - t * 0.8 + 0.18 * f, r: 0.3 }; }), 44), EARTH, at(s * 6, 0, 42.5), (_x, y) => 0.66 + y * 0.045);
@@ -196,7 +205,7 @@ export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
   const b = new Batch(), roofs = new Batch(), bronze = new Batch(), walls = new Batch(), town = new Batch(), townRoofs = new Batch();
   const span = 52 - 7.8; rampart(walls, span, -(7.8 + span / 2), 42.5, Math.PI); rampart(walls, span, 7.8 + span / 2, 42.5, Math.PI); rampart(walls, 124, -49, -17, -Math.PI / 2 + Math.PI); rampart(walls, 124, 49, -17, -Math.PI / 2); rampart(walls, 100, 0, -77, 0);
   const wall = walls.mesh(solid), lampFlames: number[][] = LAMPS.map(([x, z]) => [x, 2.52, z, 0.5]);
-  gatehouse(b, roofs); palace(b, roofs, bronze); houses(town, townRoofs); market(town); LAMPS.forEach(([x, z]) => lamp(b, bronze, x, z));
+  gatehouse(b, roofs); palace(b, roofs, bronze); houses(town, townRoofs); market(town); foundry(town, bronze); LAMPS.forEach(([x, z]) => lamp(b, bronze, x, z));
   const water = new THREE.Mesh(new THREE.PlaneGeometry(240, 300).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#0f4a3a', roughness: 0.14, metalness: 0.2 })); water.position.set(0, -2.1, 0);
   root.add(ground(), water, wall, b.mesh(solid), roofs.mesh(straw), bronze.mesh(metal), town.mesh(solid), townRoofs.mesh(straw), horizon(), bats(), flames(lampFlames));
   const tint = (i: number) => new THREE.Color().setHSL(0.2 + hash(i) * 0.16, 0.45, 0.62 + hash(i + 3) * 0.3), extra: THREE.Matrix4[] = [];

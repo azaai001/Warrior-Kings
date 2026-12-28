@@ -112,7 +112,7 @@ function Stage({ assets }: { assets: StoryAssets }) {
       if (w.turn !== null) { ctl.input.yaw = w.turn; w.turn = null; }
       if (w.finished) { g.finish(w.chapter.id); if (document.pointerLockElement) document.exitPointerLock(); return; }
       const h = hud(w), k = JSON.stringify(h, (q, v) => (q === 'choice' ? !!v : v)); if (k !== s.last) { s.last = k; g.set({ hud: h }); }
-    } else if (!playing) w.hero.t += dt;
+    } else if (!playing) { w.step(1 / 60, { strafe: 0, forward: 0, yaw: w.hero.yaw, pitch: 0, sprint: false, attack: false, aim: false, press: [] }); }
     if (paused) return;
     noises(w, fx, s); score(w, s, dt, playing);
 
@@ -122,7 +122,9 @@ function Stage({ assets }: { assets: StoryAssets }) {
 
     // People
     for (const [id, b] of s.bodies) if (!w.actors.some((a) => a.id === id && a.look === b.a.look)) { b.dispose(); s.bodies.delete(id); }
-    for (const a of w.actors) { if (a.kind === 'cannon' || (a === h && w.chapter.ghost)) continue; let b = s.bodies.get(a.id); if (!b) { b = new Body(wardrobe, a); s.bodies.set(a.id, b); s.people.add(b.root); } if (a === h) { b.wear(w.gear.mask); b.update(dt, w.vanish > 0 ? 1 : 0, w.reload > 0 ? -1 : w.draw); } else b.update(dt); }
+    const folk = w.actors.filter((a) => a.tag?.startsWith('folk-')).map((a) => ({ a, d: Math.hypot(a.x - h.x, a.z - h.z) })).sort((p, q) => p.d - q.d);
+    const shown = new Set(folk.filter((p, i) => i < (quality === 'low' ? 7 : 12) && p.d < 34).map((p) => p.a.id));
+    for (const a of w.actors) { if (a.kind === 'cannon' || (a === h && w.chapter.ghost)) continue; let b = s.bodies.get(a.id); if (!b) { b = new Body(wardrobe, a); s.bodies.set(a.id, b); s.people.add(b.root); } const folkBody = !!a.tag?.startsWith('folk-'); if (folkBody && !shown.has(a.id)) { b.root.visible = false; continue; } b.root.visible = true; if (a === h) { b.wear(w.gear.mask); b.update(dt, w.vanish > 0 ? 1 : 0, w.reload > 0 ? -1 : w.draw); } else b.update(dt); }
     fx.update(w, dt);
 
     // Camera: directed in scenes, over the shoulder in play

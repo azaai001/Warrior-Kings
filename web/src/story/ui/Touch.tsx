@@ -40,7 +40,7 @@ export function Touch({ h, names }: { h: Hud; names: Record<string, string> }) {
       {h.mask !== 'none' && <Tap press="vanish" label={rest('Vanish', h.vanish, h.vanishRest)} off={h.vanishRest > 0 && !h.vanish} cls="right-5 bottom-58 size-14 short:right-48 short:bottom-28" />}
       {h.mask === 'idia' && <Tap press="pause" label={rest('Stop fire', h.pause, h.pauseRest)} off={h.pauseRest > 0 && !h.pause} cls="right-24 bottom-64 size-14 short:right-48 short:bottom-46" />}
     </>}
-    {h.prompt && <button className="pointer-events-auto absolute top-[42%] left-1/2 min-h-12 max-w-[80cqw] -translate-x-1/2 touch-none bg-frost px-5 py-2 text-lg font-bold text-night" onPointerDown={() => ctl.input?.tap('use')}>{h.prompt}</button>}
+    {h.prompt && <button className="pointer-events-auto absolute top-[36%] left-[max(0.75rem,var(--safe-left))] min-h-12 max-w-[34cqw] touch-none bg-frost px-4 py-2 text-left text-lg leading-tight font-bold text-night" onPointerDown={() => ctl.input?.tap('use')}>{h.prompt}</button>}
     <button className="pointer-events-auto absolute top-4 right-4 min-h-11 border border-frost/50 bg-night/65 px-4 font-bold" onClick={() => ctl.input?.pause(true)}>Pause</button>
   </div>;
 }

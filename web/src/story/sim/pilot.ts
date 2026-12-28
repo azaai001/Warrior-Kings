@@ -15,6 +15,6 @@ export function pilot(w: World, n: number): Input {
     return i;
   }
   const m = w.marks.sort((a, b) => Math.hypot(a.at[0] - h.x, a.at[1] - h.z) - Math.hypot(b.at[0] - h.x, b.at[1] - h.z))[0];
-  if (m) { go(m.at[0], m.at[1], 1.2); if (w.prompt && n % 6 === 0) i.press.push('use'); }
+  if (m) { go(m.at[0], m.at[1], 1.2); if (w.prompt && !w.prompt.id.startsWith('folk') && n % 6 === 0) i.press.push('use'); }
   return i;
 }

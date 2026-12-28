@@ -128,6 +128,13 @@ const OUTFITS: Record<string, Outfit> = {
   sailor: { head: 'sailor', skin: '#a8745a', scale: [0.93, 0.97], make(t, skin) { torso(t, 'cloth', '#5a1c1a', 1.05); wrapper(t, '#5a1c1a', 1, 0.78, 1.02, bands([GOLD, GOLD], 1)); sleeve(t, 'cloth', '#5a1c1a', 1.35, 'elbow', { fold: (a) => 1 + 0.05 * Math.sin(a * 7), tint: (a) => (Math.sin(a * 7) > 0.55 ? GOLD : null) }); sleeve(t, 'cloth', '#d8c8a8', 1.02, 'wrist'); legs(t, 'cloth', '#2a2230', 1.02); feet(t, 'hide', '#3a2216', 1.05, 0.44); hands(t, skin); t.loft('cloth', [{ p: [0, 1.6, -0.045], rx: 0.105, rz: 0.108, w: { [B.neck]: 1 } }, { p: [0, 1.565, -0.05], rx: 0.115, rz: 0.118, w: { [B.neck]: 1 } }, { p: [0, 1.53, -0.055], rx: 0.085, rz: 0.088, w: { [B.neck]: 1 } }], '#ece4d4', { seg: 60, fold: (a) => 1 + 0.07 * Math.sin(a * 15) }); t.loft('hide', [{ p: [0, 1.07, Y], rx: 0.205, rz: 0.15, w: { [B.s1]: 1 } }, { p: [0, 1.03, Y], rx: 0.208, rz: 0.153, w: { [B.s1]: 1 } }], '#3a2216', { sub: 1 }); t.rigid('metal', new THREE.TorusGeometry(0.13, 0.007, 6, 40), GOLD, B.s3, at(0, 1.42, 0.04, -0.35)); t.loft('cloth', [{ p: [0, 1.88, -0.06], rx: 0.004, rz: 0.004, w: { [B.head]: 1 } }, { p: [0, 1.87, -0.06], rx: 0.1, rz: 0.11, w: { [B.head]: 1 } }, { p: [0, 1.81, -0.05], rx: 0.135, rz: 0.145, w: { [B.head]: 1 } }, { p: [0, 1.775, -0.04], rx: 0.106, rz: 0.125, w: { [B.head]: 1 } }, { p: [0, 1.755, -0.04], rx: 0.106, rz: 0.124, w: { [B.head]: 1 } }], '#1c1a2a', { seg: 26 }); } },
   envoy: { head: 'envoy', skin: '#bf8a6e', scale: [0.93, 0.98], make: uniform('#1a2440', '#d8c8a0', '#e8dcc0', true) }, officer: { head: 'grey', skin: '#b98f76', scale: [0.94, 0.98], make: uniform('#1a2440', '#1a2030', '#e8dcc0', true) },
   soldierA: { ...soldier('soldierA', '#c38e6a'), scale: [0.93, 0.97] }, soldierB: { ...soldier('soldierB', '#ce9e81'), scale: [0.93, 0.98] },
+  folk: { head: 'chief', skin: '#6a3e28', scale: [0.9, 0.96], make(t, skin) { torso(t, 'skin', skin, 1); sleeve(t, 'skin', skin, 1, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 1); feet(t, 'skin', skin); wrapper(t, '#1f3f8e', 1.18, 0.16, 1.08, bands(['#e0a83a', '#e8d8b0'], 2)); } },
+  marketer: { head: 'chief', skin: '#73462e', scale: [0.91, 0.97], make(t, skin) { torso(t, 'skin', skin, 1); sleeve(t, 'skin', skin, 1, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 1); feet(t, 'skin', skin); wrapper(t, '#8e2416', 1.1, 0.18, 1.08, bands(['#e8d8b0', '#1f3f8e'], 3)); collar(t, false); bangles(t, CORAL, 2, 'coral'); } },
+  buyer: { head: 'emotan', skin: '#5c3421', scale: [0.84, 0.93], make(t, skin) { torso(t, 'skin', skin, 0.98); sleeve(t, 'skin', skin, 0.93, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 0.95); feet(t, 'skin', skin, 0.94); wrapper(t, '#c8321e', 1.34, 0.16, 1.04, bands(['#e8d8b0', '#e0a83a'], 3)); strands(t, 2); bangles(t, GOLD, 2); t.loft('cloth', [{ p: [0, 1.9, -0.08], rx: 0.01, rz: 0.01, w: { [B.head]: 1 } }, { p: [0, 1.84, -0.07], rx: 0.12, rz: 0.12, w: { [B.head]: 1 } }, { p: [0, 1.76, -0.04], rx: 0.1, rz: 0.11, w: { [B.head]: 1 } }], '#1f3f8e', { seg: 22 }); } },
+  porter: { head: 'chief', skin: '#633820', scale: [0.92, 0.97], make(t, skin) { torso(t, 'skin', skin, 1.02); sleeve(t, 'skin', skin, 1, 'shoulder'); hands(t, skin); legs(t, 'skin', skin, 1); feet(t, 'skin', skin); wrapper(t, '#c4a46a', 1.02, 0.2, 1.05, bands(['#8e3a1c', '#e8d8b0'], 2)); } },
+  elderfolk: { head: 'chief', skin: '#5a3424', scale: [0.9, 0.95], make(t, skin) { torso(t, 'skin', skin, 0.98); sleeve(t, 'skin', skin, 0.98, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 0.98); feet(t, 'skin', skin); wrapper(t, '#e8dcc0', 1.12, 0.14, 1.1, bands(['#8e2416', '#c4a46a'], 2)); collar(t, false); strands(t, 2); } },
+  smithy: { head: 'chief', skin: '#6e4028', scale: [0.93, 0.97], make(t, skin) { torso(t, 'skin', skin, 1.04); sleeve(t, 'skin', skin, 1.02, 'elbow'); hands(t, skin); legs(t, 'skin', skin, 1); feet(t, 'skin', skin); wrapper(t, '#3a2418', 1.06, 0.22, 1.06, bands(['#8e5628', '#c4a46a'], 2)); } },
+  drummer: { head: 'chief', skin: '#6a3c26', scale: [0.91, 0.96], make(t, skin) { torso(t, 'skin', skin, 1); sleeve(t, 'skin', skin, 1, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 1); feet(t, 'skin', skin); wrapper(t, '#e8d8b0', 1.08, 0.18, 1.06, bands(['#c8321e', '#1f3f8e'], 2)); bangles(t, CORAL, 1, 'coral'); } },
   'delegate-elder': { head: 'elder', skin: '#ae755a', scale: [0.95, 0.96], make: frock }, 'delegate-envoy': { head: 'envoy', skin: '#bf8a6e', scale: [0.93, 0.98], make: frock }, 'delegate-grey': { head: 'grey', skin: '#b98f76', scale: [0.96, 0.95], make: frock }, 'delegate-soldierA': { head: 'soldierA', skin: '#c38e6a', scale: [0.92, 0.97], make: frock },
 };
 
@@ -170,6 +177,10 @@ export class Body {
       if (['oba-war', 'ologbosere', 'asoro', 'champion'].includes(a.look)) { const t = w.trim(), m = new THREE.SkinnedMesh(t.geometry, t.materials); main.parent!.add(m); m.bind(main.skeleton, main.bindMatrix); }
     }
     const e = new THREE.Group(), blade = w.a.eben.clone(); blade.traverse((q) => { q.userData.shared = true; }); blade.scale.setScalar(0.92); blade.position.set(-0.43, 0.84, 0.06); blade.rotation.set(Math.PI / 2 + 0.05, 0, 0); blade.position.z -= 0.24; e.add(blade); this.pin(e, B.hR, main.skeleton); this.gear.eben = e;
+    if (a.look === 'porter') { const pot = new THREE.Mesh(lathe([[0.02, 0], [0.12, 0.02], [0.16, 0.12], [0.13, 0.22], [0.07, 0.28], [0.08, 0.32], [0.02, 0.32]], 12), new THREE.MeshStandardMaterial({ color: '#8a3c1c', roughness: 0.72 })); pot.castShadow = true; pot.position.set(0, 1.68, 0.01); this.pin(pot, B.head, main.skeleton); }
+    if (a.look === 'drummer') { const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.28, 12), new THREE.MeshStandardMaterial({ color: '#6a3a1c', roughness: 0.7 })); drum.rotation.z = Math.PI / 2; drum.position.set(0.28, 0.95, 0.16); this.pin(drum, B.hips, main.skeleton); }
+    if (a.look === 'smithy') { const tool = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.34, 7), new THREE.MeshStandardMaterial({ color: '#8e5628', metalness: 0.7, roughness: 0.4 })); tool.position.set(-0.44, 0.78, 0.02); this.pin(tool, B.hR, main.skeleton); }
+    if (['folk', 'buyer', 'porter', 'elderfolk', 'smithy', 'drummer', 'marketer'].includes(a.look)) { const k = 0.94 + (a.id % 5) * 0.018; f.scale.x *= k; f.scale.z *= k; f.scale.y *= 0.98 + (a.id % 3) * 0.015; }
     this.head = main.skeleton.bones[w.bones.indexOf(B.head)];
     if (o) for (const [n, side] of [[B.uL, 1], [B.uR, -1]] as const) this.arms.push([main.skeleton.bones[w.bones.indexOf(n)], side]);
     this.mixer = new THREE.AnimationMixer(f); for (const c of w.a.warrior.animations) { const q = this.mixer.clipAction(c); this.acts.set(c.name, q); }
@@ -193,6 +204,13 @@ export class Body {
     if (this.head && still && this.a.kind !== 'hero') this.moved.push([this.head, this.head.position.clone(), this.head.quaternion.clone()]), this.head.quaternion.multiply(Q0.setFromEuler(E0.set((drift(this.age * 0.31 + n + 50) - 0.5) * 0.16, (drift(this.age * 0.27 + n) - 0.5) * 0.7, 0)));
   }
   private arms: [THREE.Object3D, number][] = []; private moved: [THREE.Object3D, THREE.Vector3, THREE.Quaternion][] = [];
+  /** A small lift of the right arm, timed by the simulation, so greetings and drumming are not a frozen pose. */
+  private gesture(g: number) {
+    const arm = this.arms[1] ?? this.arms[0]; if (!arm) return;
+    const [b, side] = arm; this.root.updateWorldMatrix(true, false); AX.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(Q0));
+    b.parent!.updateWorldMatrix(true, false); V.copy(AX).applyQuaternion(b.parent!.getWorldQuaternion(Q0).invert());
+    b.quaternion.premultiply(Q0.setFromAxisAngle(V, side * (0.35 + 0.45 * g)));
+  }
   /** The skeleton was made for heavy armour; people in cloth let their arms hang closer. */
   private relax(by: number) {
     this.root.updateWorldMatrix(true, false); AX.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(Q0));
@@ -210,7 +228,8 @@ export class Body {
     const k = this.tip * this.tip * (3 - 2 * this.tip), side = a.id % 2 ? 1 : -1;
     this.root.position.set(a.x, 0.12 * k, a.z); this.root.rotation.set(0, this.yaw + Math.PI, 0); this.figure.rotation.set(-side * k * 1.5, 0, a.act === 'hit' ? Math.sin(Math.min(1, a.t * 5) * Math.PI) * 0.13 * side : 0); if (a.act === 'dead' && a.t > 7 && a.kind !== 'hero') this.root.position.y = 0.12 - (a.t - 7) * 0.25;
     this.live(dt, a.act === 'idle' && v < 0.3);
-    if (a.act !== 'dead' && (a.weapon === 'none' || a.weapon === 'eben')) this.relax(a.look === 'emotan' || a.look === 'idia' ? 0.2 : 0.13);
+    if (a.act !== 'dead' && (a.weapon === 'none' || a.weapon === 'eben')) this.relax(a.look === 'emotan' || a.look === 'idia' || a.look === 'buyer' ? 0.2 : 0.13);
+    if (a.act !== 'dead' && (a.gesture ?? 0) > 0.08) this.gesture(a.gesture);
     this.shade(vanish);
   }
   private veil = -1;
