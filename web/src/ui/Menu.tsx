@@ -16,7 +16,7 @@ export function Menu() {
   const p = levelProgress(career.xp);
   return (
     <main className="fixed inset-0 overflow-y-auto bg-linear-to-r from-night/90 via-night/80 to-night/75 sm:via-night/60 sm:to-transparent">
-      <div className="flex min-h-full w-full max-w-2xl flex-col gap-4 px-[max(1.5rem,env(safe-area-inset-left))] py-5 sm:gap-7 short:gap-3 short:py-4 sm:px-12 sm:py-12">
+      <div className="flex min-h-full w-full max-w-2xl flex-col gap-4 px-[max(1.5rem,var(--safe-left))] py-5 sm:gap-7 short:gap-3 short:py-4 sm:px-12 sm:py-12">
         <header>
           <h1 className="font-display text-6xl leading-none sm:text-8xl short:text-5xl">Warrior Kings</h1>
           <div className="mt-4 flex max-w-sm items-center gap-3">

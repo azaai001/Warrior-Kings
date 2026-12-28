@@ -47,6 +47,7 @@ function Loader() {
 export default function GameCanvas() {
   return (
     <Canvas
+      resize={{ offsetSize: true }} // the stage may be turned on its side
       shadows={{ type: PCFShadowMap }}
       gl={{ antialias: false, stencil: false, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 1.05 }}
       camera={{ fov: 60, near: 0.05, far: 500 }}

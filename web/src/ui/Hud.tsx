@@ -1,4 +1,5 @@
 'use client';
+import { at } from '@/lib/mobile';
 import { useRef, useSyncExternalStore, type PointerEvent as PE } from 'react';
 import { quit, rt } from '@/game/client/runtime';
 import { useGame, type Hud as H } from '@/game/client/store';
@@ -38,7 +39,7 @@ export function Hud() {
 
 function Crosshair({ h }: { h: H }) {
   if (h.melee) return <div className="absolute top-1/2 left-1/2 size-1.5 -translate-1/2 rounded-full bg-frost" />;
-  const gap = 4 + h.spread * innerHeight * 0.75, bar = 'absolute bg-frost shadow-[0_0_2px_#000]';
+  const gap = 4 + h.spread * (document.getElementById('stage')?.clientHeight ?? innerHeight) * 0.75, bar = 'absolute bg-frost shadow-[0_0_2px_#000]';
   return (
     <div className="absolute top-1/2 left-1/2 transition-opacity duration-100" style={{ opacity: h.ads > 0.6 && !h.weapon.includes('Warbow') ? 0 : 0.9 }}>
       <i className={`${bar} h-0.5 w-2.5 -translate-y-1/2`} style={{ left: gap }} /><i className={`${bar} h-0.5 w-2.5 -translate-y-1/2`} style={{ right: gap }} />
@@ -52,7 +53,7 @@ function Top({ h, mode }: { h: H; mode: keyof typeof MODES }) {
   const best = [...roster].sort((a, b) => b.kills - a.kills), my = roster.find((r) => r.id === h.me);
   const left = m.teams ? h.scores[mine] : my?.kills ?? 0, right = m.teams ? h.scores[1 - mine] : best.find((r) => r.id !== h.me)?.kills ?? 0;
   return (
-    <div className="absolute top-3 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1 pt-[env(safe-area-inset-top)]">
+    <div className="absolute top-3 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1 pt-[var(--safe-top)]">
       <div className="flex items-center gap-5 tabular-nums"><span className="w-14 text-right text-4xl font-bold text-ours">{left}</span><span className={`text-2xl ${h.keg ? 'text-theirs' : ''}`}>{clock(h.timer)}</span><span className="w-14 text-4xl font-bold text-theirs">{right}</span></div>
       <p className="text-sm whitespace-nowrap">{mode === 'snd' ? (h.keg ? `Keg burning at ${h.keg}` : h.attackers === h.myTeam ? 'Plant the keg at A or B' : 'Defend A and B') : m.teams ? `${TEAM_NAMES[mine]}, first to ${m.limit}` : `First to ${m.limit}`}</p>
       {h.points.length > 0 && <div className="mt-1 flex gap-3">{h.points.map((p) => { const c = (t: number) => (t < 0 ? '#d9d4c8' : t === h.myTeam ? 'var(--color-ours)' : 'var(--color-theirs)'); return <div key={p.id} className="relative grid size-8 place-items-center border-2 bg-night/60 font-bold" style={{ borderColor: c(p.owner), color: c(p.owner) }}><div className="absolute inset-x-0 bottom-0 opacity-35" style={{ height: `${p.progress * 100}%`, background: c(p.by) }} /><span className="relative">{p.id}</span></div>; })}</div>}
@@ -63,12 +64,12 @@ function Top({ h, mode }: { h: H; mode: keyof typeof MODES }) {
 function Vitals({ h }: { h: H }) {
   return (
     <>
-      <div className="absolute bottom-6 left-6 w-52 pb-[env(safe-area-inset-bottom)] pointer-coarse:top-[max(0.75rem,env(safe-area-inset-top))] pointer-coarse:left-[max(1.5rem,env(safe-area-inset-left))] pointer-coarse:bottom-auto pointer-coarse:w-32">
+      <div className="absolute bottom-6 left-6 w-52 pb-[var(--safe-bottom)] pointer-coarse:top-[max(0.75rem,var(--safe-top))] pointer-coarse:left-[max(1.5rem,var(--safe-left))] pointer-coarse:bottom-auto pointer-coarse:w-32">
         <div className="text-4xl font-bold tabular-nums">{h.hp}</div>
         <div className="mt-1 h-2 bg-night/70"><div className={`h-full transition-[width] ${h.hp < 35 ? 'bg-theirs' : 'bg-frost'}`} style={{ width: `${h.hp}%` }} /></div>
         {h.shield && <p className="mt-1 text-sm text-ours">Spawn protection</p>}
       </div>
-      <div className="absolute right-6 bottom-6 text-right pb-[env(safe-area-inset-bottom)] pointer-coarse:top-[max(0.75rem,env(safe-area-inset-top))] pointer-coarse:right-[calc(4.25rem+env(safe-area-inset-right))] pointer-coarse:bottom-auto">
+      <div className="absolute right-6 bottom-6 text-right pb-[var(--safe-bottom)] pointer-coarse:top-[max(0.75rem,var(--safe-top))] pointer-coarse:right-[calc(4.25rem+var(--safe-right))] pointer-coarse:bottom-auto">
         {!h.melee && <div className="tabular-nums"><span className={`text-5xl font-bold ${h.mag === 0 ? 'text-theirs' : ''}`}>{h.mag}</span><span className="text-2xl text-frost/75"> / {h.reserve}</span></div>}
         <p className="text-lg">{h.weapon}</p><p className="text-sm text-frost/65 pointer-coarse:hidden">{h.other}</p>
         {(h.reloading > 0 || h.charge > 0) && <div className="mt-1 ml-auto h-1.5 w-40 bg-night/70"><div className="h-full bg-ember" style={{ width: `${(h.reloading || h.charge) * 100}%` }} /></div>}
@@ -111,8 +112,8 @@ function Board({ over, h }: { over: boolean; h: H }) {
 /** Left thumb walks, right thumb looks, also while it holds Fire. */
 function Touch() {
   const stick = useRef<{ id: number; x: number; y: number } | null>(null), look = useRef<{ id: number; x: number; y: number } | null>(null), knob = useRef<HTMLDivElement>(null);
-  const lookDown = (e: PE) => { if (look.current) return; look.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); };
-  const lookMove = (e: PE) => { const l = look.current; if (l?.id !== e.pointerId) return; rt.input?.look((e.clientX - l.x) * 2.4, (e.clientY - l.y) * 2.4); l.x = e.clientX; l.y = e.clientY; };
+  const lookDown = (e: PE) => { if (look.current) return; look.current = { id: e.pointerId, ...at(e) }; e.currentTarget.setPointerCapture(e.pointerId); };
+  const lookMove = (e: PE) => { const l = look.current; if (l?.id !== e.pointerId) return; const p = at(e); rt.input?.look((p.x - l.x) * 2.4, (p.y - l.y) * 2.4); l.x = p.x; l.y = p.y; };
   const lookUp = (e: PE) => { if (look.current?.id === e.pointerId) look.current = null; };
   const button = (label: string, bits: number, cls: string, mode: 'hold' | 'tap' | 'toggle' = 'hold') => (
     <button className={`pointer-events-auto absolute grid touch-none place-items-center rounded-full border border-frost/40 bg-night/45 text-sm active:bg-frost/30 ${cls}`}
@@ -122,7 +123,7 @@ function Touch() {
   );
   const move = (e: PE) => {
     const s = stick.current, i = rt.input; if (!s || s.id !== e.pointerId || !i) return;
-    const dx = Math.max(-1, Math.min(1, (e.clientX - s.x) / 55)), dy = Math.max(-1, Math.min(1, (e.clientY - s.y) / 55));
+    const p = at(e), dx = Math.max(-1, Math.min(1, (p.x - s.x) / 55)), dy = Math.max(-1, Math.min(1, (p.y - s.y) / 55));
     i.touch.mx = dx; i.touch.mz = -dy; if (dy < -0.92) i.touch.b |= Btn.sprint; else i.touch.b &= ~Btn.sprint;
     if (knob.current) knob.current.style.transform = `translate(${dx * 38}px, ${dy * 38}px)`;
   };
@@ -130,7 +131,7 @@ function Touch() {
   return (
     <div className="controls" onContextMenu={(e) => e.preventDefault()}>
       <div className="pointer-events-auto absolute inset-y-0 right-0 w-1/2 touch-none" onPointerDown={lookDown} onPointerMove={lookMove} onPointerUp={lookUp} onPointerCancel={lookUp} />
-      <div className="pointer-events-auto absolute bottom-0 left-0 h-3/5 w-2/5 touch-none" onPointerDown={(e) => { stick.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}>
+      <div className="pointer-events-auto absolute bottom-0 left-0 h-3/5 w-2/5 touch-none" onPointerDown={(e) => { stick.current = { id: e.pointerId, ...at(e) }; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}>
         <div className="absolute bottom-10 left-10 grid size-28 place-items-center rounded-full border border-frost/30 bg-night/30"><div ref={knob} className="size-12 rounded-full bg-frost/45" /></div>
       </div>
       {button('Fire', Btn.fire, 'right-6 bottom-20 size-20')}{button('Aim', Btn.aim, 'right-28 bottom-28 size-16', 'toggle')}{button('Jump', Btn.jump, 'right-6 bottom-44 size-14', 'tap')}{button('Crouch', Btn.crouch, 'right-28 bottom-10 size-14', 'toggle')}{button('Reload', Btn.reload, 'right-24 bottom-48 size-14', 'tap')}{button('Use', Btn.use, 'right-48 bottom-10 size-14')}

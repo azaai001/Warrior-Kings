@@ -4,7 +4,7 @@ import { sound } from './audio';
 import { persist, useGame } from './store';
 import type { ModeId } from '../sim/modes';
 import { cloud } from '@/lib/cloud';
-import { enterMobilePlay } from '@/lib/mobile';
+import { enterFullscreen } from '@/lib/mobile';
 
 /** Objects that change every frame live here, outside React. */
 export const rt = { session: null as Session | null, input: null as Input | null, markers: null as HTMLDivElement | null };
@@ -16,7 +16,7 @@ export async function play(mode: ModeId, online: boolean) {
   const g = useGame.getState();
   if (g.screen !== 'menu' || !g.ready) return;
   sound.start(g.settings.volume);
-  enterMobilePlay();
+  const full = enterFullscreen();
   g.set({ screen: 'joining', mode, online, error: null, feed: [], banner: null, hud: null, roster: [], menuOpen: false });
   try {
     const s: Session = online
@@ -26,7 +26,7 @@ export async function play(mode: ModeId, online: boolean) {
     rt.session = s;
     useGame.getState().set({ screen: 'playing' });
     rt.input?.clear();
-    rt.input?.lock();
+    void full.then(relock);
   } catch (e) {
     console.error(e);
     useGame.getState().set({ screen: 'menu', error: 'Could not reach the match server. You can still play against bots.' });
@@ -41,4 +41,5 @@ export function quit() {
   if (useGame.getState().account) void cloud.refresh();
 }
 
-export function resume() { enterMobilePlay(); useGame.getState().set({ menuOpen: false }); rt.input?.lock(); persist(); }
+const relock = () => { const s = useGame.getState(); if (s.screen === 'playing' && !s.menuOpen) rt.input?.lock(); };
+export function resume() { useGame.getState().set({ menuOpen: false }); void enterFullscreen().then(relock); persist(); }

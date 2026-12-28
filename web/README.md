@@ -74,8 +74,9 @@ supabase/          database schema and row security
 ## Phones and tablets
 
 Touch screens get on-screen sticks and buttons (`src/story/ui/Touch.tsx`, `Touch` in `src/ui/Hud.tsx`) and start on low graphics.
-Android goes fullscreen and landscape on the first tap and can install the game (`src/app/manifest.ts`). iPhones do not allow
-that from a web page; there, "Add to Home Screen" gives fullscreen.
+The game is always drawn sideways: `#stage` in `src/app/globals.css` turns a quarter on an upright phone or tablet, and a tall
+window on a computer shows a wide picture. Fullscreen starts on the first tap (phones) or on Play and Resume (computers); iPhones
+do not allow it from a web page, only from the home screen. The title screen offers to install the game (`src/lib/install.ts`).
 
 ## How the arena works
 

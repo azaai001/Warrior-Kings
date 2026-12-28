@@ -254,6 +254,7 @@ function markers(s: Session, cam: THREE.Camera, team: number) {
   for (const p of s.snap.points) list.push({ id: p.id, x: p.x, y: 2.7, z: p.z, text: p.id, cls: `point ${col(p.owner)}` });
   if (MODES[s.mode].kind === 'search') { if (s.snap.keg.site) list.push({ id: 'keg', x: s.snap.keg.x, y: 1.2, z: s.snap.keg.z, text: '!', cls: 'point theirs' }); else for (const [k, [x, z]] of Object.entries(level.sites)) list.push({ id: k, x, y: 2.7, z, text: k, cls: 'point none' }); }
   if (MODES[s.mode].teams) for (const p of s.others) if (p.alive && p.team === team) list.push({ id: `m${p.id}`, x: p.x, y: p.y + p.eye + 0.5, z: p.z, text: '', cls: 'mate' });
+  const W = box.clientWidth, H = box.clientHeight;
   while (box.children.length < list.length) box.appendChild(document.createElement('div'));
   for (let i = 0; i < box.children.length; i++) {
     const el = box.children[i] as HTMLElement, m = list[i];
@@ -264,6 +265,6 @@ function markers(s: Session, cam: THREE.Camera, team: number) {
     let x = behind ? -Math.sign(pv.x) * 0.92 : pv.x, y = behind ? -0.2 : pv.y;
     if (m.cls !== 'mate') { x = Math.max(-0.92, Math.min(0.92, x)); y = Math.max(-0.7, Math.min(0.74, y)); }
     el.style.display = ''; if (el.className !== m.cls) el.className = m.cls; if (el.textContent !== m.text) el.textContent = m.text;
-    el.style.transform = `translate(${((x + 1) / 2) * innerWidth}px, ${((1 - y) / 2) * innerHeight}px) translate(-50%,-50%)`;
+    el.style.transform = `translate(${((x + 1) / 2) * W}px, ${((1 - y) / 2) * H}px) translate(-50%,-50%)`;
   }
 }

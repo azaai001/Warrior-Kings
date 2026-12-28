@@ -15,7 +15,7 @@ export default function App() {
   useEffect(() => { void cloud.init(); }, []);
   // Switching apps on a phone: silence the game and leave it on the pause menu.
   useEffect(() => { const f = () => { sound.hush(document.hidden); if (document.hidden) { rt.input?.clear(); if (useGame.getState().screen === 'playing') useGame.getState().set({ menuOpen: true }); } }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
-  if (!supported) return <main className="grid h-dvh place-items-center p-8 text-center"><p>Warrior Kings needs WebGL 2. Turn on hardware acceleration in your browser settings, or try another browser.</p></main>;
+  if (!supported) return <main className="grid h-full place-items-center p-8 text-center"><p>Warrior Kings needs WebGL 2. Turn on hardware acceleration in your browser settings, or try another browser.</p></main>;
   return (
     <>
       <GameCanvas />

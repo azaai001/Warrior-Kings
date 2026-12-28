@@ -1,13 +1,21 @@
 /** True when the main pointer is a finger. */
 export const isTouch = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
+// Matches the rule in globals.css that turns #stage sideways on an upright phone or tablet.
+const upright = typeof matchMedia === 'undefined' ? null : matchMedia('(orientation: portrait) and (pointer: coarse)');
+/** Where a finger is, measured along the stage rather than the screen. */
+export const at = (e: { clientX: number; clientY: number }) => (upright?.matches ? { x: e.clientY, y: innerWidth - e.clientX } : { x: e.clientX, y: e.clientY });
+
+type Lockable = ScreenOrientation & { lock?: (to: string) => Promise<void> };
+/** Opened from the home screen or as an installed app. A browser tab in fullscreen does not count. */
+export const isInstalled = () => typeof matchMedia !== 'undefined' && ((navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches || (matchMedia('(display-mode: fullscreen)').matches && !document.fullscreenElement));
+
 /**
- * Phones play in fullscreen and landscape. Call from a tap. iPhones allow neither from a web page, so there the
- * game simply keeps the current shape; adding it to the home screen gives fullscreen.
+ * Fills the screen and holds it sideways. Call from a tap or click; where the browser refuses, the game carries on as it is.
+ * Going fullscreen uses up the click, so capture the mouse only after this settles.
  */
-export function enterMobilePlay() {
-  if (!isTouch()) return;
-  const turn = () => (screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> })?.lock?.('landscape').catch(() => {});
-  if (document.fullscreenElement) { void turn(); return; }
-  void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(turn).catch(() => {});
+export async function enterFullscreen() {
+  const turn = () => { if (isTouch()) void (screen.orientation as Lockable | undefined)?.lock?.('landscape').catch(() => {}); };
+  if (document.fullscreenElement || isInstalled()) { turn(); return; }
+  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); turn(); } catch { /* not available */ }
 }

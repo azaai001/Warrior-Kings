@@ -1,5 +1,8 @@
 import * as Sentry from '@sentry/nextjs';
+import { watchInstall } from '@/lib/install';
 import { scrubCrumb, scrubEvent } from '@/lib/scrub';
+
+watchInstall();
 
 // Errors only: no tracing or session replay, which would cost frame time and record players.
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;

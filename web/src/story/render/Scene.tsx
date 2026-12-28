@@ -195,4 +195,4 @@ function Governor() {
   useFrame((_, d) => { const q = r.current; q.t += d; if (++q.n < 45) return; const ms = (q.t / q.n) * 1000; q.t = q.n = 0; const n = ms > 19 ? Math.max(lo, q.dpr * 0.88) : ms < 17.2 ? Math.min(hi, window.devicePixelRatio, q.dpr * 1.05) : q.dpr; if (Math.abs(n - q.dpr) > 0.01) { q.dpr = n; setDpr(n); } });
   return null;
 }
-export default function StoryCanvas() { return <Canvas shadows={{ type: THREE.PCFShadowMap }} gl={{ antialias: false, stencil: false, powerPreference: 'high-performance' }} camera={{ fov: 50, near: 0.08, far: 900 }} style={{ position: 'fixed', inset: 0 }}><Loader /></Canvas>; }
+export default function StoryCanvas() { return <Canvas resize={{ offsetSize: true }} shadows={{ type: THREE.PCFShadowMap }} gl={{ antialias: false, stencil: false, powerPreference: 'high-performance' }} camera={{ fov: 50, near: 0.08, far: 900 }} style={{ position: 'fixed', inset: 0 }}><Loader /></Canvas>; }

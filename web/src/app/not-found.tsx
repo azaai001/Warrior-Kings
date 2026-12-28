@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 export default function NotFound() {
   return (
-    <main className="story grid min-h-dvh content-center justify-items-start gap-6 px-6 sm:px-14">
+    <main className="story grid h-full content-center overflow-y-auto justify-items-start gap-6 px-6 sm:px-14">
       <title>Page not found | Warrior Kings</title>
       <h1 className="font-display text-5xl leading-none sm:text-7xl">This road leads nowhere</h1>
       <p className="max-w-md text-xl text-frost/90">The page you asked for is not here. It may have moved, or the address may be mistyped.</p>

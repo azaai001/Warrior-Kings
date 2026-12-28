@@ -12,14 +12,27 @@
   --color-theirs: #e2654d;
 }
 
-/* Phones held sideways */
-@custom-variant short (@media (max-height: 500px));
+/* Sizes follow the stage, not the window: an upright phone shows a wide stage turned on its side. */
+@custom-variant sm (@container stage (min-width: 640px));
+@custom-variant md (@container stage (min-width: 768px));
+@custom-variant short (@container stage (max-height: 500px));
 
 html, body { height: 100%; overflow: hidden; background: var(--color-night); color: var(--color-frost); font-family: var(--font-body); font-size: 17px; overscroll-behavior: none; }
+
+/* The game is always drawn wider than it is tall. "transform" also makes this the frame for position: fixed. */
+:root { --safe-top: env(safe-area-inset-top, 0px); --safe-right: env(safe-area-inset-right, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px); }
+#stage { position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh; overflow: hidden; background: var(--color-night); container: stage / size; transform: translate(0, 0); }
+/* A tall window on a computer: a wide picture across the middle. */
+@media (orientation: portrait) { #stage { top: 50%; height: 62.5vw; transform: translate(0, -50%); } }
+/* An upright phone or tablet: a quarter turn, so the game is upright once the device is held sideways. */
+@media (orientation: portrait) and (pointer: coarse) {
+  :root { --safe-top: env(safe-area-inset-right, 0px); --safe-right: env(safe-area-inset-bottom, 0px); --safe-bottom: env(safe-area-inset-left, 0px); --safe-left: env(safe-area-inset-top, 0px); }
+  #stage { top: 0; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
+}
 canvas { touch-action: none; user-select: none; }
 button { cursor: pointer; }
 /* On-screen controls stay clear of notches and rounded corners, and a long press is just a long press. */
-.controls { position: absolute; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); pointer-events: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.controls { position: absolute; inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); pointer-events: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--color-ember); outline-offset: 2px; }
 .hud { text-shadow: 0 1px 3px rgb(0 0 0 / 0.9), 0 0 12px rgb(0 0 0 / 0.5); }
