@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cameraClear, combatBlend, fieldOfView, lockTarget, rig, spring } from '../src/story/sim/camera';
+import { cameraClear, cameraInside, combatBlend, fieldOfView, lockTarget, rig, spring } from '../src/story/sim/camera';
 import { COMBO, COUNTER, DODGE_IFRAME, DODGE_TIME, HEAVY, magnet, maskMul, strikeDamage } from '../src/story/sim/combat';
 import { CHAPTERS } from '../src/story/sim/chapters';
 import { CITY } from '../src/story/sim/place';
@@ -130,6 +130,15 @@ describe('movement and camera', () => {
     expect(cameraClear(CITY, 0, 20, 40, 20)).toBeLessThan(1);
     const walled = rig(10, 37.2, 0, 0, 0, CITY);
     expect(walled.back).toBeLessThan(3.6);
+    expect(walled.back).toBeGreaterThan(1.2);
+    const tree = rig(-4.5, 58, 0, -0.08, 0, CITY);
+    expect(Math.hypot(tree.x - -4.5, tree.z - 58)).toBeGreaterThan(1.35);
+    expect(cameraInside(CITY, walled.x, walled.z, walled.y)).toBe(false);
+    const house = rig(32.4, 13.8, Math.PI / 2, 0, 0, CITY);
+    expect(cameraInside(CITY, house.x, house.z, house.y)).toBe(false);
+    const pinned = rig(29, 15.8, 0, -0.08, 0, CITY);
+    expect(pinned.back).toBeGreaterThan(1.3);
+    expect(cameraInside(CITY, pinned.x, pinned.z, pinned.y)).toBe(false);
     expect(spring(0, 10, 1 / 60, 12)).toBeGreaterThan(0);
     const locked = lockTarget({ x: 0, z: 0 }, [{ id: 3, x: 0, z: 4, hp: 10 }, { id: 4, x: 8, z: 1, hp: 10 }], Math.PI, 0);
     expect(locked?.id).toBe(3);

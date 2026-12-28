@@ -36,11 +36,11 @@ export function Touch({ h, names }: { h: Hud; names: Record<string, string> }) {
       {(h.weapon === 'ada' || h.weapon === 'eben') && <Tap press="heavy" label="Heavy" cls="right-[7.4rem] bottom-[7.6rem] size-14" />}
       {(h.weapon === 'rifle' || h.weapon === 'assault') && <button className={`${ROUND} right-28 bottom-28 size-14 ${h.aiming ? 'bg-ember text-night' : ''}`} onPointerDown={() => { if (ctl.input) ctl.input.touch.aim = !ctl.input.touch.aim; }}>Aim</button>}
       <Tap press="dodge" label="Dodge" cls="right-28 bottom-10 size-14" />
-      <Tap press="lock" label="Lock" cls="right-[11.4rem] bottom-16 size-12 text-xs" />
+      <Tap press="lock" label="Lock" cls="right-[11.5rem] bottom-[4.4rem] size-12 text-xs" />
       {h.arms.length > 1 && <Tap press="cycle" label={h.weapon === 'assault' ? `${names[h.weapon]} ${h.mag}` : names[h.weapon] || 'Swap'} cls="right-5 bottom-40 size-14" />}
-      {h.horn && <Tap press="horn" label={rest('Horn', 0, h.hornRest)} off={h.hornRest > 0} cls="right-24 bottom-46 size-14 short:right-48 short:bottom-10" />}
-      {h.mask !== 'none' && <Tap press="vanish" label={rest('Vanish', h.vanish, h.vanishRest)} off={h.vanishRest > 0 && !h.vanish} cls="right-5 bottom-58 size-14 short:right-48 short:bottom-28" />}
-      {h.mask === 'idia' && <Tap press="pause" label={rest('Stop fire', h.pause, h.pauseRest)} off={h.pauseRest > 0 && !h.pause} cls="right-24 bottom-64 size-14 short:right-48 short:bottom-46" />}
+      {h.horn && <Tap press="horn" label={rest('Horn', 0, h.hornRest)} off={h.hornRest > 0} cls="right-[15.4rem] bottom-10 size-14" />}
+      {h.mask !== 'none' && <Tap press="vanish" label={rest('Vanish', h.vanish, h.vanishRest)} off={h.vanishRest > 0 && !h.vanish} cls="right-[15.4rem] bottom-[6.6rem] size-14" />}
+      {h.mask === 'idia' && <Tap press="pause" label={rest('Stop fire', h.pause, h.pauseRest)} off={h.pauseRest > 0 && !h.pause} cls="right-[15.4rem] bottom-[11.2rem] size-14" />}
     </>}
     {h.prompt && <button className="pointer-events-auto absolute top-[36%] left-[max(0.75rem,var(--safe-left))] min-h-12 max-w-[34cqw] touch-none bg-frost px-4 py-2 text-left text-lg leading-tight font-bold text-night" onPointerDown={() => ctl.input?.tap('use')}>{h.prompt}</button>}
     <button className="pointer-events-auto absolute top-4 right-4 min-h-11 border border-frost/50 bg-night/65 px-4 font-bold" onClick={() => ctl.input?.pause(true)}>Pause</button>

@@ -185,7 +185,8 @@ export class World {
 
   private timers(dt: number) {
     const reloading = this.reload;
-    for (const k of ['vanish', 'vanishRest', 'pause', 'pauseRest', 'hornRest', 'dodge', 'dodgeRest', 'recover', 'reload', 'fireWait', 'chain', 'buffer', 'heavyBuf', 'counter'] as const) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['vanish', 'vanishRest', 'pause', 'pauseRest', 'hornRest', 'dodge', 'dodgeRest', 'recover', 'reload', 'fireWait', 'chain', 'heavyBuf', 'counter'] as const) this[k] = Math.max(0, this[k] - dt);
+    if (!this.dodge) this.buffer = Math.max(0, this.buffer - dt);
     this.kick *= Math.max(0, 1 - dt * 8);
     if (this.reload === 0) {
       if (this.hero.weapon === 'rifle') this.ammo = 1;
