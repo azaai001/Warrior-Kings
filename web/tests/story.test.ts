@@ -3,7 +3,7 @@ import { CHAPTERS } from '../src/story/sim/chapters';
 import { VOICES } from '../src/story/sim/people';
 import { CITY, clear, type Vec } from '../src/story/sim/place';
 import { pilot } from '../src/story/sim/pilot';
-import { World, still } from '../src/story/sim/world';
+import { ASSAULT, World, still } from '../src/story/sim/world';
 
 describe('the story', () => {
   for (const c of CHAPTERS) it(`${c.title} can be played from start to finish`, () => {
@@ -44,3 +44,69 @@ describe('the masks', () => {
 });
 
 it('houses stop bullets and the moat does not', () => { expect(clear(CITY, 0, 20, 40, 20)).toBeLessThan(1); expect(clear(CITY, 20, 46.8, 20, 70)).toBe(1); });
+
+describe('the assault rifle', () => {
+  const invasion = CHAPTERS.find((c) => c.id === 'invasion')!;
+  const field = () => {
+    const w = new World({ ...invasion, cast: [], beats: [{ type: 'hold', seconds: 999, task: '', from: [[0, 200]], crowd: 0 }] });
+    w.arms = ['ada', 'rifle', 'assault']; w.move(0, 0, 0); w.hero.weapon = 'ada';
+    return w;
+  };
+  const shots = (w: World) => w.sfx.filter((s) => s.type === 'shot').length;
+  const hold = (w: World, frames: number, extra: Partial<ReturnType<typeof still>> = {}) => {
+    let n = 0; for (let k = 0; k < frames; k++) { w.sfx = []; w.step(1 / 60, { ...still(0), attack: true, aim: true, ...extra }); n += shots(w); } return n;
+  };
+
+  it('replaces the bow in every chapter loadout', () => {
+    for (const c of CHAPTERS) expect(c.arms.includes('bow' as never), c.id).toBe(false);
+    expect(CHAPTERS.find((c) => c.id === 'conqueror')!.arms).toEqual(['ada', 'assault']);
+    expect(CHAPTERS.find((c) => c.id === 'invasion')!.arms).toEqual(['ada', 'rifle', 'assault']);
+  });
+
+  it('fires faster than the single-shot rifle and hits for less', () => {
+    const rifle = field(); rifle.hero.weapon = 'rifle';
+    const auto = field(); auto.hero.weapon = 'assault';
+    const rifleShots = hold(rifle, 36), autoShots = hold(auto, 36);
+    expect(rifleShots).toBe(1); expect(autoShots).toBeGreaterThan(3);
+    const foe = auto.add('officer', 'officer', 0.55, -10, 'none'); foe.hp = foe.max = 400;
+    auto.hero.weapon = 'assault'; auto.mag = ASSAULT.mag; auto.fireWait = 0; auto.reload = 0;
+    auto.sfx = []; auto.step(1 / 60, { ...still(0), attack: true, aim: true });
+    const dealt = 400 - foe.hp; expect(dealt).toBeGreaterThan(0); expect(dealt).toBeLessThan(72);
+  });
+
+  it('empties a magazine, then reloads from reserve', () => {
+    const w = field(); w.hero.weapon = 'assault';
+    hold(w, 60 * 4);
+    expect(w.mag).toBe(0); expect(w.reload).toBeGreaterThan(0);
+    for (let k = 0; k < 60 * 3 && w.reload > 0; k++) w.step(1 / 60, still());
+    expect(w.reload).toBe(0); expect(w.mag).toBe(ASSAULT.mag); expect(w.reserve).toBe(ASSAULT.reserve - ASSAULT.mag);
+  });
+
+  it('switches with slots and the wheel, and keeps magazine state', () => {
+    const w = field();
+    w.step(1 / 60, { ...still(), press: ['slot3'] }); expect(w.hero.weapon).toBe('assault');
+    w.step(1 / 60, { ...still(0), attack: true, aim: true }); expect(w.mag).toBe(ASSAULT.mag - 1);
+    w.step(1 / 60, { ...still(), press: ['slot2'] }); expect(w.hero.weapon).toBe('rifle');
+    w.step(1 / 60, { ...still(), press: ['cycle'] }); expect(w.hero.weapon).toBe('assault'); expect(w.mag).toBe(ASSAULT.mag - 1);
+    w.step(1 / 60, { ...still(), press: ['slot1'] }); expect(w.hero.weapon).toBe('ada');
+  });
+
+  it('gives one allied warrior the assault rifle, and that warrior fires bursts', () => {
+    const w = field(); w.allies(4, 0, 2);
+    const gunner = w.actors.find((a) => a.kind === 'ally' && a.weapon === 'assault');
+    expect(gunner).toBeTruthy(); expect(w.actors.some((a) => a.weapon === ('bow' as never))).toBe(false);
+    const foe = w.add('officer', 'officer', gunner!.x, gunner!.z - 8, 'none'); foe.hp = foe.max = 400;
+    let auto = 0; for (let k = 0; k < 180; k++) { w.sfx = []; w.step(1 / 60, still()); auto += w.sfx.filter((s) => s.type === 'shot' && s.auto).length; }
+    expect(auto).toBeGreaterThan(1);
+  });
+
+  it('leaves mask damage bonuses on the ada', () => {
+    const w = field(); w.gear.mask = 'warrior'; w.hero.weapon = 'assault';
+    const foe = w.add('officer', 'officer', 0.55, -10, 'none'); foe.hp = foe.max = 400;
+    w.step(1 / 60, { ...still(0), attack: true, aim: true });
+    expect(400 - foe.hp).toBeLessThan(40);
+    w.hero.weapon = 'ada'; w.hero.act = 'idle'; foe.hp = 400; foe.x = 0; foe.z = 1.5;
+    for (let k = 0; k < 30; k++) w.step(1 / 60, { ...still(Math.PI), attack: k === 0 });
+    expect(400 - foe.hp).toBeGreaterThan(70);
+  });
+});

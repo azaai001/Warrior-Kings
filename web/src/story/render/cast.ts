@@ -6,6 +6,7 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SWING, type Actor, type Weapon } from '../sim/world';
+import { assaultRifle } from './arms';
 import { lit, litAll } from './bake';
 import { at, drift, lathe } from './paint';
 import { face, idiaMask, warMask } from './sculpt';
@@ -152,15 +153,17 @@ export class Wardrobe {
   tint(src: THREE.MeshStandardMaterial, color: string) { const k = color; let m = this.tints.get(k); if (!m) { const c = this.skin(src.clone()); c.color.set(color); this.tints.set(k, (m = c)); } return m; }
 }
 
-type Clip = 'Idle' | 'Walk' | 'Run' | 'Sword_Idle' | 'Sword_Attack' | 'Rifle_Idle' | 'Rifle_Walk' | 'Rifle_Fire' | 'Bow_Idle' | 'Bow_Walk' | 'Bow_Shoot';
+type Clip = 'Idle' | 'Walk' | 'Run' | 'Sword_Idle' | 'Sword_Attack' | 'Rifle_Idle' | 'Rifle_Walk' | 'Rifle_Fire';
 
 const AX = new THREE.Vector3(), V = new THREE.Vector3(), Q0 = new THREE.Quaternion(), E0 = new THREE.Euler();
 /** One animated person: follows an Actor from the simulation. */
 export class Body {
-  readonly root = new THREE.Group(); private mixer: THREE.AnimationMixer; private acts = new Map<string, THREE.AnimationAction>(); private now = ''; private gear: Partial<Record<Weapon | 'arrow', THREE.Object3D>> = {}; private tip = 0; private yaw: number; private mask?: THREE.Mesh; private kind = 'none'; private figure: THREE.Object3D; private ghost?: THREE.MeshStandardMaterial;
+  readonly root = new THREE.Group(); private mixer: THREE.AnimationMixer; private acts = new Map<string, THREE.AnimationAction>(); private now = ''; private gear: Partial<Record<Weapon | 'bow' | 'arrow', THREE.Object3D>> = {}; private tip = 0; private yaw: number; private mask?: THREE.Mesh; private kind = 'none'; private figure: THREE.Object3D; private ghost?: THREE.MeshStandardMaterial;
   constructor(readonly w: Wardrobe, readonly a: Actor) {
     const f = (this.figure = clone(w.a.warrior.scene)), main = w.find(f, 'Warrior'); this.root.add(f); this.yaw = a.yaw; 
-    const o = w.outfit(a.look); this.gear = { ada: w.find(f, 'Ada'), bow: w.find(f, 'Bow'), rifle: w.find(f, 'Rifle'), arrow: w.find(f, 'Arrow') };
+    const o = w.outfit(a.look), bow = w.find(f, 'Bow'), arrow = w.find(f, 'Arrow');
+    this.gear = { ada: w.find(f, 'Ada'), bow, rifle: w.find(f, 'Rifle'), arrow };
+    bow.visible = arrow.visible = false;
     if (o) {
       const c = w.costume(a.look), m = new THREE.SkinnedMesh(c.geometry, c.materials); m.name = 'costume'; main.parent!.add(m); m.position.copy(main.position); m.quaternion.copy(main.quaternion); m.scale.copy(main.scale); m.bind(main.skeleton, main.bindMatrix); main.removeFromParent();
       const head = new THREE.Mesh(w.a.heads.get(o.head)!.geometry, w.a.heads.get(o.head)!.material); this.pin(head, B.head, m.skeleton); f.scale.set(o.scale?.[0] ?? 1, o.scale?.[1] ?? 1, o.scale?.[0] ?? 1);
@@ -170,6 +173,7 @@ export class Body {
       if (['oba-war', 'ologbosere', 'asoro', 'champion'].includes(a.look)) { const t = w.trim(), m = new THREE.SkinnedMesh(t.geometry, t.materials); main.parent!.add(m); m.bind(main.skeleton, main.bindMatrix); }
     }
     const e = new THREE.Group(), blade = w.a.eben.clone(); blade.traverse((q) => { q.userData.shared = true; }); blade.scale.setScalar(0.92); blade.position.set(-0.43, 0.84, 0.06); blade.rotation.set(Math.PI / 2 + 0.05, 0, 0); blade.position.z -= 0.24; e.add(blade); this.pin(e, B.hR, main.skeleton); this.gear.eben = e;
+    this.pin(this.gear.assault = assaultRifle(), 'rifle.R', main.skeleton);
     this.head = main.skeleton.bones[w.bones.indexOf(B.head)];
     if (o) for (const [n, side] of [[B.uL, 1], [B.uR, -1]] as const) this.arms.push([main.skeleton.bones[w.bones.indexOf(n)], side]);
     this.mixer = new THREE.AnimationMixer(f); for (const c of w.a.warrior.animations) { const q = this.mixer.clipAction(c); this.acts.set(c.name, q); }
@@ -198,14 +202,15 @@ export class Body {
     this.root.updateWorldMatrix(true, false); AX.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(Q0));
     for (const [b, side] of this.arms) { this.moved.push([b, b.position.clone(), b.quaternion.clone()]); b.parent!.updateWorldMatrix(true, false); V.copy(AX).applyQuaternion(b.parent!.getWorldQuaternion(Q0).invert()); b.quaternion.premultiply(Q0.setFromAxisAngle(V, -side * by)); V.set(-side * 0.055, -0.012, 0).applyQuaternion(this.root.getWorldQuaternion(Q0)).applyQuaternion(b.parent!.getWorldQuaternion(Q0).invert()); b.position.add(V); }
   }
-  update(dt: number, vanish = 0, draw = 0) {
+  update(dt: number, vanish = 0) {
     for (const [b, p, q] of this.moved) { b.position.copy(p); b.quaternion.copy(q); } this.moved.length = 0;
     const a = this.a, v = Math.hypot(a.vx, a.vz), turn = Math.atan2(Math.sin(a.yaw - this.yaw), Math.cos(a.yaw - this.yaw)); this.yaw += turn * Math.min(1, dt * 14);
     const along = (-Math.sin(a.yaw) * a.vx - Math.cos(a.yaw) * a.vz) < -0.3 ? -1 : 1;
     if (a.act === 'swing') { const total = a.kind === 'hero' ? SWING : a.kind === 'ally' ? 0.8 : 1.12; if (this.now !== 'Sword_Attack' || a.t < dt * 1.5) { this.now = this.now === 'Sword_Attack' ? '' : this.now; this.play('Sword_Attack', 1.5 / total, 0.08, true); } }
-    else if (a.weapon === 'rifle' || a.weapon === 'bow') { const p = a.weapon === 'rifle' ? 'Rifle' : 'Bow'; if (a.act === 'fire') this.play(p === 'Rifle' ? 'Rifle_Fire' : 'Bow_Shoot', 1.6, 0.06, true); else if (v > 3.2) this.play('Run', v / 5, 0.2); else if (v > 0.35) this.play(`${p}_Walk`, (along * Math.max(0.6, v)) / 1.7, 0.2); else this.play(`${p}_Idle`, 1, 0.22); }
+    else if (a.weapon === 'rifle' || a.weapon === 'assault') { if (a.act === 'fire' && a.weapon === 'rifle') this.play('Rifle_Fire', 1.6, 0.06, true); else if (v > 3.2) this.play('Run', v / 5, 0.2); else if (v > 0.35) this.play('Rifle_Walk', (along * Math.max(0.6, v)) / 1.7, 0.2); else this.play('Rifle_Idle', 1, 0.22); }
     else if (v > 2.4) this.play('Run', along * Math.max(0.75, v / 5.3), 0.2); else if (v > 0.3) this.play('Walk', (along * Math.max(0.55, v)) / 1.6, 0.2); else this.play(a.weapon === 'none' || a.weapon === 'eben' || a.kind === 'npc' ? 'Idle' : 'Sword_Idle', 1, 0.25);
-    for (const [k, o] of Object.entries(this.gear)) if (o) o.visible = k === 'arrow' ? a.weapon === 'bow' && draw >= 0 && a.act !== 'fire' : k === a.weapon;
+    for (const [k, o] of Object.entries(this.gear)) if (o) o.visible = k === 'bow' || k === 'arrow' ? false : k === a.weapon;
+    if (this.gear.assault) this.gear.assault.rotation.x = a.weapon === 'assault' && a.act === 'fire' ? -0.05 : 0;
     this.tip += ((a.act === 'dead' ? 1 : 0) - this.tip) * Math.min(1, dt * (a.act === 'dead' ? 3.4 : 12)); if (a.act !== 'dead') this.mixer.update(dt); else if (this.tip < 0.6) this.mixer.update(dt * 0.4);
     const k = this.tip * this.tip * (3 - 2 * this.tip), side = a.id % 2 ? 1 : -1;
     this.root.position.set(a.x, 0.12 * k, a.z); this.root.rotation.set(0, this.yaw + Math.PI, 0); this.figure.rotation.set(-side * k * 1.5, 0, a.act === 'hit' ? Math.sin(Math.min(1, a.t * 5) * Math.PI) * 0.13 * side : 0); if (a.act === 'dead' && a.t > 7 && a.kind !== 'hero') this.root.position.y = 0.12 - (a.t - 7) * 0.25;

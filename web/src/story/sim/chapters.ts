@@ -46,7 +46,7 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     id: 'conqueror', title: 'The Conqueror', years: 'Late 15th century', summary: 'Oba Ozolua marches out to break three war camps, and meets a stranger at the gate.',
-    hero: { name: 'Oba Ozolua', look: 'oba-war' }, sky: 'day', start: [0, -36, S], arms: ['ada', 'bow'], flags: { works: 4, heads: 1, camps: 3 },
+    hero: { name: 'Oba Ozolua', look: 'oba-war' }, sky: 'day', start: [0, -36, S], arms: ['ada', 'assault'], flags: { works: 4, heads: 1, camps: 3 },
     cast: [{ tag: 'ezomo', look: 'warrior', name: 'The Ezomo', at: [2.4, -33], yaw: 1.2, weapon: 'ada' }],
     beats: [
       { type: 'tell', shot: shots.palace, text: ['Late in the 15th century, Oba Ozolua rules Benin.', 'He is credited with hundreds of battles. People call him the Conqueror.'] },
@@ -67,7 +67,7 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     id: 'mother', title: 'Mother and Son', years: 'Early 16th century', summary: 'An Igala army is coming. Oba Esigie turns to his mother, Idia.',
-    hero: { name: 'Oba Esigie', look: 'oba-war' }, sky: 'gold', start: [0, -34, N], arms: ['ada', 'bow'], flags: { works: 4, heads: 2 },
+    hero: { name: 'Oba Esigie', look: 'oba-war' }, sky: 'gold', start: [0, -34, N], arms: ['ada', 'assault'], flags: { works: 4, heads: 2 },
     cast: [{ tag: 'idia', look: 'idia', name: 'Queen Idia', at: [-1.6, -46.4], yaw: S }, { tag: 'guard1', look: 'warrior', name: 'A palace guard', at: [-6, -46], yaw: S, weapon: 'ada' }, { tag: 'guard2', look: 'warrior', name: 'A palace guard', at: [6, -46], yaw: S, weapon: 'ada' }],
     beats: [
       { type: 'tell', shot: shots.palace, text: ['Early in the 16th century. A war between brothers has ended, and Esigie is Oba.', 'Now an Igala army marches on Benin City.'] },
@@ -129,7 +129,7 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     id: 'invasion', title: 'The Invasion', years: 'February 1897', summary: 'Asoro holds the road to Benin City against two waves of British soldiers.',
-    hero: { name: 'Asoro', look: 'asoro' }, sky: 'storm', start: [0, 16, S], arms: ['ada', 'rifle', 'bow'], gear: { horn: true }, flags: { works: 4, heads: 5 },
+    hero: { name: 'Asoro', look: 'asoro' }, sky: 'storm', start: [0, 16, S], arms: ['ada', 'rifle', 'assault'], gear: { horn: true }, flags: { works: 4, heads: 5 },
     cast: [{ tag: 'ologbosere', look: 'ologbosere', name: 'Ologbosere', at: [1.8, 25], yaw: N, weapon: 'ada' }],
     beats: [
       { type: 'tell', shot: shots.road, text: ['January 1897. James Phillips leads a British party towards Benin City. It is attacked near Ugbine.', 'Benin sees an attempt to take the city. Britain sees a reason to invade.', 'In February, the soldiers come.'] },
@@ -149,7 +149,7 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     id: 'taken', title: 'What Was Taken', years: '1897 and after', summary: 'Ologbosere saves what he can from the burning city, and fights on from the forest.',
-    hero: { name: 'Ologbosere', look: 'ologbosere' }, sky: 'fire', start: [0, -20, N], arms: ['ada', 'rifle', 'bow'], gear: { horn: true }, flags: { works: 4, heads: 0, fire: 1 },
+    hero: { name: 'Ologbosere', look: 'ologbosere' }, sky: 'fire', start: [0, -20, N], arms: ['ada', 'rifle', 'assault'], gear: { horn: true }, flags: { works: 4, heads: 0, fire: 1 },
     cast: [{ tag: 'smith', look: 'chief', name: 'A bronze caster', at: [-4.4, -25.8], yaw: S }],
     beats: [
       { type: 'tell', shot: shots.above, text: ['Benin City is burning. Soldiers carry the kingdom’s bronzes out of the palace.', 'Ologbosere has come back for them.'] },
