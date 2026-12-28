@@ -1,0 +1,112 @@
+# Warrior Kings (web)
+
+Two browser games built with Next.js and React Three Fiber:
+
+- **The story** (`/`): a third-person adventure in seven chapters about the Benin Kingdom, from Prince Ogun's return
+  (about 1440) to the invasion of 1897 and the return of the Bronzes. It follows `../Knowledge_base/README.md`.
+- **Castle arena** (`/arena`): a medieval first-person shooter with bots, online matches (Colyseus) and accounts (Supabase).
+
+They are separate from the Unreal project in the parent folder and use none of Lyra's art, which is licensed for
+Unreal Engine products only. The story does use this project's own warrior and eben models from `Content/WarriorKings/Source`.
+
+## Run it
+
+```bash
+npm install
+npm run dev                 # http://localhost:3000, playable against bots straight away
+```
+
+Online play needs the match server and an `.env.local` (copy `.env.example`):
+
+```bash
+npm run server              # ws://localhost:2567
+```
+
+Accounts, server-side progress and the leaderboard need a Supabase project: run
+every file in `supabase/migrations/` in order, then fill in the Supabase values. The service-role key belongs to the match
+server only.
+
+The site is built for `https://beninwarriorkings.com` (`src/lib/site.ts`) and hosted on Cloudflare: build command `npm run build`,
+then `npx wrangler deploy`, from this folder (`wrangler.jsonc`, `public/_headers`). Set `NEXT_PUBLIC_MATCH_SERVER` to a `wss://`
+address when building; without one the live site offers bot matches only. The match server needs a Node host.
+
+Errors from the browser and the match server go to [Sentry](https://sentry.io) once `NEXT_PUBLIC_SENTRY_DSN` is set. For
+readable stack traces from the built site, also set `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` when building.
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Simulation tests plus a live match server with simulated latency |
+| `npm run typecheck` | TypeScript |
+| `npm run build` | Static site in `out/` |
+| `npm run assets:castle` | Rebuild the castle and re-bake its lighting (about 10 s) |
+| `npm run assets:fetch` | Rebuild textures and props; needs the [`ktx`](https://github.com/KhronosGroup/KTX-Software) CLI (`KTX_BIN=...`) |
+| `npm run assets:models` | Rebuild fighters and weapons in Blender 4.5 (`BLENDER_BIN`, `KTX_BIN`; about 15 min). Needs three head models, see below |
+
+## Folder structure
+
+```
+scripts/           offline asset pipeline: CC0 downloads -> KTX2 / Draco, castle builder and light bake
+public/assets/     what the browser downloads
+src/game/sim/      the rules. No rendering, no DOM; shared by browser and server
+  player.ts        FPS core: sprint, slide, crouch, jump, aim, reload, recoil
+  weapons.ts       weapon and attachment tables (tune here)
+  match.ts         authoritative match: hit detection, rewind, scoring, input validation
+  modes.ts bots.ts nav.ts progression.ts snapshot.ts collision.ts
+src/game/client/   input, sound, settings, local and networked sessions
+src/game/render/   materials, castle, effects, weapon models, first-person view, post-processing
+src/game/character/ fighter geometry and procedural animation
+src/ui/            menus and HUD (Tailwind)
+server/            Colyseus room, matchmaking, profile writes
+supabase/          database schema and row security
+```
+
+## How the story works
+
+- `src/story/sim/chapters.ts` holds the whole script as data: lines, goals, fights and the closing notes on what is history
+  and what is invented. Edit the story there.
+- `src/story/sim/world.ts` runs the rules with no graphics, so `tests/story.test.ts` can play every chapter to the end.
+- `src/story/sim/people.ts` holds the people and timeline shown under "People and dates".
+- `src/story/render/` draws it: `paint.ts` is the thick-paint look, `city.ts` the city, `cast.ts` the costumes.
+- Add `?debug` to the address for `window.story`; `story.skip(5)` jumps to step 5 of a chapter.
+- `npm run assets:story` repacks the characters. It needs `.asset-cache/benin/warrior.glb`, a copy of
+  `Content/WarriorKings/Source/warrior_rigged_weapons.glb` from the `cursor/warrior-ranged-weapons-114d` branch.
+
+## Phones and tablets
+
+Touch screens get on-screen sticks and buttons (`src/story/ui/Touch.tsx`, `Touch` in `src/ui/Hud.tsx`) and start on low graphics.
+Android goes fullscreen and landscape on the first tap and can install the game (`src/app/manifest.ts`). iPhones do not allow
+that from a web page; there, "Add to Home Screen" gives fullscreen.
+
+## How the arena works
+
+- **One simulation.** `Match` runs in the tab for bot games and on the server online. Bots and people use the same `Cmd`.
+- **Netcode.** 60 Hz simulation, 20 Hz snapshots. Clients predict themselves and replay unacknowledged input; others are
+  drawn 100 ms in the past. The server rewinds targets by up to about 217 ms when judging a shot.
+- **Cheating.** Clients send only movement, view and buttons. Position, ammo, fire rate, damage and unlocks are decided by
+  the server, and input is limited to real time. Aimbots and wallhacks are not detected.
+- **Intruders.** `server/honeypot.ts` answers decoy addresses such as `/.env` and `/wp-login.php`, reports whoever opens one and
+  blocks their network for 15 minutes. Behind a proxy, set `TRUSTED_PROXIES`; until then it reports but does not block.
+- **Light.** Sky visibility and torchlight are baked per vertex in `build-castle.mjs`. At runtime there is one shadowed sun
+  and two torch lights that follow the viewer.
+- **Frame rate.** Resolution adapts to hold 60 FPS. Quality presets are in `GameCanvas.tsx` and `Scene.tsx`.
+
+## Roadmap
+
+1. Done: scene, baked light, post-processing, asset pipeline
+2. Done: first-person movement, five weapons, attachments, bots
+3. Done: four modes, authoritative server, prediction, lag compensation
+4. Done: HUD, menus, XP, unlocks, loadouts, accounts schema, leaderboard
+5. Next: profile on real GPUs and phones, then tune the presets
+6. Next: deploy (static host for `out/`, a Node host for `server/`), regional servers, reconnect after a drop
+7. Done: Blender-baked fighters, scanned faces and rifles
+8. Next: a second map
+9. Next: skill-based matchmaking, parties, reporting and statistical cheat detection
+
+## Credits
+
+- Textures, sky, props and the scanned bolt-action rifle (used for the Longrifle and, re-cut, the Repeater): [Poly Haven](https://polyhaven.com), CC0.
+- Faces: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT, via [rocketbox-threejs](https://github.com/ch-bas/rocketbox-threejs). Keep `public/assets/models/LICENSE-ROCKETBOX.txt` and `public/assets/story/LICENSE-ROCKETBOX.txt` with the game.
+- Story animations: Universal Animation Library by Quaternius, CC0 (`public/assets/story/LICENSE-UAL.txt`).
+- Castle, armour, cloth, musket, bow, Ada and sound are made by the scripts in this folder.
+
+To rebuild the models, download `rocketbox-threejs-mid.zip` from the rocketbox-threejs v0.3.0 release and unzip `Delivery_Male_01`, `Male_Adult_12` and `Police_Male_07` into `.asset-cache/rocketbox/`.

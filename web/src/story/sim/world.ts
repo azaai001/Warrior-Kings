@@ -1,0 +1,366 @@
+import { CITY, Paths, ROOM, clear, slide, type Map2D, type Vec } from './place';
+
+export type Weapon = 'ada' | 'rifle' | 'bow' | 'eben' | 'none';
+export type Kind = 'hero' | 'rival' | 'champion' | 'redcoat' | 'officer' | 'cannon' | 'ally' | 'npc';
+export type Line = [speaker: string, text: string];
+export type SkyName = 'dusk' | 'day' | 'gold' | 'storm' | 'fire' | 'dawn' | 'lamplight';
+
+export interface Actor {
+  id: number; kind: Kind; look: string; tag?: string; name?: string;
+  x: number; z: number; yaw: number; vx: number; vz: number;
+  hp: number; max: number; weapon: Weapon;
+  /** What the body is doing, and for how long. */
+  act: 'idle' | 'swing' | 'aim' | 'fire' | 'hit' | 'dead'; t: number;
+  cool: number; struck: boolean; aimAt: number;
+}
+export interface Arrow { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; stuck: boolean }
+export interface Shell { x: number; z: number; t: number; total: number; from: Vec }
+export interface Item { id: string; at: Vec; look: string; label: string; say?: Line[]; done?: (w: World) => void }
+export interface Spawn { kind: 'rival' | 'champion' | 'redcoat' | 'officer' | 'cannon'; at: Vec; n?: number; name?: string }
+export interface Choice { text: string; reply: Line[] }
+export type Shot = { from: [number, number, number]; to: [number, number, number]; drift?: [number, number, number] };
+
+export type Beat =
+  | { type: 'tell'; text: string[]; shot: Shot; sky?: SkyName; before?: (w: World) => void }
+  | { type: 'say'; lines: Line[]; before?: (w: World) => void }
+  | { type: 'choose'; prompt: Line; options: Choice[] }
+  | { type: 'go'; to: Vec; r?: number; task: string; before?: (w: World) => void }
+  | { type: 'talk'; who: string; task: string; lines: Line[] }
+  | { type: 'find'; items: Item[]; task: string; before?: (w: World) => void }
+  | { type: 'horn'; task: string }
+  | { type: 'fight'; waves: Spawn[][]; task: string; before?: (w: World) => void }
+  | { type: 'hold'; seconds: number; task: string; from: Vec[]; crowd: number; before?: (w: World) => void }
+  | { type: 'do'; run: (w: World) => void };
+
+export interface Cast { tag: string; look: string; name: string; at: Vec; yaw: number; weapon?: Weapon }
+export interface Chapter {
+  id: string; title: string; years: string; summary: string; hero: { name: string; look: string };
+  sky: SkyName; start: [number, number, number]; arms: Weapon[]; room?: boolean; ghost?: boolean;
+  gear?: Partial<Gear>; flags?: Record<string, number>; cast: Cast[]; beats: Beat[]; notes: string[];
+}
+export interface Gear { horn: boolean; mask: 'none' | 'warrior' | 'idia' }
+
+export interface Input { strafe: number; forward: number; yaw: number; pitch: number; sprint: boolean; attack: boolean; aim: boolean; press: string[]; choice?: number }
+export const still = (yaw = 0): Input => ({ strafe: 0, forward: 0, yaw, pitch: 0, sprint: false, attack: false, aim: false, press: [] });
+
+export type Sfx = { type: 'swing' | 'hit' | 'shot' | 'arrow' | 'hurt' | 'fall' | 'boom' | 'cannon' | 'horn' | 'vanish' | 'pause' | 'pickup' | 'clang' | 'done' | 'dodge' | 'reload'; at?: [number, number, number]; to?: [number, number, number]; big?: boolean };
+
+const HP: Record<Kind, number> = { hero: 100, rival: 62, champion: 340, redcoat: 55, officer: 120, cannon: 170, ally: 130, npc: 1 };
+export const VANISH = 3, PAUSE = 5, SWING = 0.62, SWING_HIT = 0.24;
+const REST = { vanish: 10, pause: 20, horn: 12 };
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** Yaw 0 looks along -Z (north), like the camera. */
+export const facing = (dx: number, dz: number) => Math.atan2(-dx, -dz);
+
+/** Third-person camera: over the right shoulder, closer when aiming. Shared so shots land where the crosshair points. */
+export function rig(x: number, z: number, yaw: number, pitch: number, aim: number, map: Map2D = CITY) {
+  const s = Math.sin(yaw), c = Math.cos(yaw), side = 0.5 + 0.22 * aim, back = (3.6 - 1.75 * aim) * Math.cos(pitch), up = 1.78 - 0.08 * aim - Math.sin(pitch) * (3.6 - 1.75 * aim);
+  const px = x + c * side, pz = z - s * side, k = Math.max(0.12, clear(map, px, pz, px + s * back, pz + c * back, 1.7) * (clear(map, px, pz, px + s * back, pz + c * back, 1.7) < 1 ? 0.88 : 1));
+  return { x: px + s * back * k, y: Math.max(0.35, 1.78 + (up - 1.78) * k), z: pz + c * back * k, back: back * k };
+}
+
+export class World {
+  time = 0; map: Map2D; paths: Paths;
+  hero: Actor; actors: Actor[] = []; arrows: Arrow[] = []; shells: Shell[] = [];
+  beat = -1; started = 0;
+  lines: Line[] | null = null; line = 0; choice: Choice[] | null = null; tell: { text: string[]; shot: Shot } | null = null;
+  items: Item[] = []; private after: (() => void) | null = null;
+  gear: Gear; flags: Record<string, number>; sky: SkyName; arms: Weapon[];
+  vanish = 0; vanishRest = 0; pause = 0; pauseRest = 0; hornRest = 0; dodge = 0; dodgeRest = 0; private dx = 0; private dz = 0;
+  draw = 0; aim = 0; ammo = 1; reload = 0; safe = 0;
+  wave = 0; hold = 0; private spawnT = 0; finished = false; fallen = false; prompt: { label: string; id: string } | null = null; boss: Actor | null = null;
+  sfx: Sfx[] = []; toast = '';
+  private ids = 1; private seed = 7; private back: { x: number; z: number; yaw: number } = { x: 0, z: 0, yaw: 0 }; private yaw = 0; private pitch = 0;
+  private rnd = () => ((this.seed = (this.seed * 16807) % 2147483647) / 2147483647);
+
+  constructor(readonly chapter: Chapter) {
+    this.map = chapter.room ? ROOM : CITY; this.paths = new Paths(this.map);
+    this.gear = { horn: false, mask: 'none', ...chapter.gear }; this.flags = { ...chapter.flags }; this.sky = chapter.sky; this.arms = [...chapter.arms];
+    this.hero = this.add('hero', chapter.hero.look, chapter.start[0], chapter.start[1], this.arms[0]); this.hero.yaw = this.yaw = chapter.start[2]; this.hero.name = chapter.hero.name;
+    for (const c of chapter.cast) { const a = this.add('npc', c.look, c.at[0], c.at[1], c.weapon ?? 'none'); a.tag = c.tag; a.name = c.name; a.yaw = c.yaw; }
+    this.next();
+  }
+
+  add(kind: Kind, look: string, x: number, z: number, weapon: Weapon): Actor {
+    const a: Actor = { id: this.ids++, kind, look, x, z, yaw: 0, vx: 0, vz: 0, hp: HP[kind], max: HP[kind], weapon, act: 'idle', t: 0, cool: 0.6 + this.rnd() * 1.4, struck: false, aimAt: 0 };
+    if (kind !== 'cannon' && kind !== 'npc') slide(this.map, a, 0.4);
+    this.actors.push(a); return a;
+  }
+  npc(tag: string) { return this.actors.find((a) => a.tag === tag); }
+  place(tag: string, x: number, z: number, yaw: number) { const a = this.npc(tag); if (a) { a.x = x; a.z = z; a.yaw = yaw; } }
+  remove(tag: string) { this.actors = this.actors.filter((a) => a.tag !== tag); }
+  move(x: number, z: number, yaw: number) { Object.assign(this.hero, { x, z, yaw, vx: 0, vz: 0 }); this.yaw = yaw; this.turn = yaw; }
+  /** Set when the story turns the player round; the controls follow it once. */
+  turn: number | null = null;
+  allies(n: number, x: number, z: number) { for (let i = 0; i < n; i++) this.add('ally', 'warrior', x + (i % 2 ? 1 : -1) * (1.6 + (i >> 1) * 1.7), z + 1.5 + (i >> 1) * 1.3, i % 4 === 3 ? 'bow' : 'ada').yaw = this.hero.yaw; }
+  foes() { return this.actors.filter((a) => a.hp > 0 && this.hostile(a)); }
+  hostile(a: Actor) { return a.kind === 'rival' || a.kind === 'champion' || a.kind === 'redcoat' || a.kind === 'officer' || a.kind === 'cannon'; }
+  get current(): Beat | undefined { return this.chapter.beats[this.beat]; }
+  /** Dialogue and narration stop the clock. */
+  get talking() { return !!(this.lines || this.tell || this.choice); }
+  get task() { const b = this.current; return b && 'task' in b && !this.talking ? b.task : ''; }
+  /** Where the objective marker points. */
+  get marks(): { at: Vec; label: string }[] {
+    const b = this.current; if (!b || this.talking) return [];
+    if (b.type === 'go') return [{ at: b.to, label: '' }];
+    if (b.type === 'talk') { const n = this.npc(b.who); return n ? [{ at: [n.x, n.z], label: n.name ?? '' }] : []; }
+    if (b.type === 'find') return this.items.map((i) => ({ at: i.at, label: i.label }));
+    return [];
+  }
+
+  private next() {
+    this.beat++; this.items = []; this.wave = 0; this.started = this.time;
+    this.back = { x: this.hero.x, z: this.hero.z, yaw: this.hero.yaw };
+    const b = this.current;
+    if (!b) { this.finished = true; this.sfx.push({ type: 'done' }); return; }
+    if ('before' in b) b.before?.(this);
+    if (b.type === 'do') { b.run(this); this.next(); }
+    else if (b.type === 'tell') { this.tell = { text: b.text, shot: b.shot }; this.line = 0; if (b.sky) this.sky = b.sky; }
+    else if (b.type === 'say') this.speak(b.lines, () => this.next());
+    else if (b.type === 'choose') { this.lines = [b.prompt]; this.line = 0; this.choice = b.options; }
+    else if (b.type === 'find') this.items = [...b.items];
+    else if (b.type === 'fight') this.spawn(b.waves[0]);
+    else if (b.type === 'hold') { this.hold = b.seconds; this.spawnT = 0; }
+  }
+  private speak(lines: Line[], then: () => void) { this.lines = lines; this.line = 0; this.after = then; }
+  private spawn(list: Spawn[]) {
+    for (const s of list) for (let i = 0; i < (s.n ?? 1); i++) {
+      const k = s.n ?? 1, a = this.add(s.kind, s.kind === 'redcoat' ? `soldier${this.ids % 2 ? 'A' : 'B'}` : s.kind === 'officer' ? 'officer' : s.kind === 'cannon' ? 'cannon' : s.kind, s.at[0] + (i - (k - 1) / 2) * 1.7, s.at[1] + (i % 2) * 1.6, s.kind === 'redcoat' || s.kind === 'officer' ? 'rifle' : s.kind === 'cannon' ? 'none' : 'ada');
+      a.yaw = facing(this.hero.x - a.x, this.hero.z - a.z); a.name = s.name; if (s.kind === 'champion' || s.kind === 'officer') this.boss = s.name ? a : this.boss;
+    }
+  }
+
+  private advance() {
+    if (this.tell) { if (++this.line >= this.tell.text.length) { this.tell = null; this.next(); } return; }
+    if (this.choice || !this.lines) return;
+    if (++this.line >= this.lines.length) { const f = this.after; this.lines = this.after = null; f?.(); }
+  }
+  /** Start the current scene again after a defeat. */
+  retry() {
+    this.fallen = false; this.boss = null; this.shells = []; this.arrows = [];
+    this.actors = this.actors.filter((a) => !this.hostile(a));
+    for (const a of this.actors) if (a.kind === 'ally') { a.hp = a.max; a.act = 'idle'; a.x = this.back.x + (a.id % 5) - 2; a.z = this.back.z - 1.5; }
+    Object.assign(this.hero, { hp: 100, act: 'idle', t: 0, ...this.back }); this.turn = this.yaw = this.back.yaw; this.vanish = this.pause = this.vanishRest = this.pauseRest = this.dodge = 0;
+    const b = this.current; this.wave = 0;
+    if (b?.type === 'fight') this.spawn(b.waves[0]); else if (b?.type === 'hold') { this.hold = b.seconds; this.spawnT = 0; } else if (b?.type === 'find') this.items = [...b.items];
+  }
+
+  step(dt: number, i: Input) {
+    this.time += dt; this.toast = '';
+    if (this.finished) return;
+    if (this.choice && i.choice !== undefined && this.choice[i.choice]) { const c = this.choice[i.choice]; this.choice = null; this.speak(c.reply, () => this.next()); return; }
+    if (i.press.includes('next')) { if (this.talking) { this.advance(); return; } }
+    if (this.talking) { for (const a of this.actors) { a.vx = a.vz = 0; if (a.act !== 'dead') { a.act = 'idle'; } a.t += dt; } return; }
+    if (this.fallen) { this.hero.t += dt; return; }
+    this.yaw = i.yaw; this.pitch = i.pitch;
+    this.timers(dt); this.player(dt, i);
+    for (const a of this.actors) if (a !== this.hero && a.kind !== 'npc') this.think(a, dt); else if (a.kind === 'npc') { a.t += dt; const d = Math.hypot(this.hero.x - a.x, this.hero.z - a.z); if (d < 5 && !this.chapter.ghost && a.look !== 'delegate') a.yaw += wrap(facing(this.hero.x - a.x, this.hero.z - a.z) - a.yaw) * Math.min(1, dt * 4); }
+    this.crowd(); this.missiles(dt); this.progress(dt, i);
+    this.actors = this.actors.filter((a) => a.act !== 'dead' || a === this.hero || a.t < 9);
+  }
+
+  private timers(dt: number) {
+    for (const k of ['vanish', 'vanishRest', 'pause', 'pauseRest', 'hornRest', 'dodge', 'dodgeRest', 'reload'] as const) this[k] = Math.max(0, this[k] - dt);
+    if (this.reload === 0) this.ammo = 1;
+    this.safe += dt; if (this.safe > 5 && this.hero.hp < 100) this.hero.hp = Math.min(100, this.hero.hp + 9 * dt);
+  }
+
+  private player(dt: number, i: Input) {
+    const h = this.hero, s = Math.sin(i.yaw), c = Math.cos(i.yaw);
+    let mx = c * i.strafe - s * i.forward, mz = -s * i.strafe - c * i.forward; const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
+    for (const p of i.press) {
+      if (p === 'dodge' && !this.dodgeRest && !this.chapter.ghost) { this.dodge = 0.36; this.dodgeRest = 0.85; const d = Math.hypot(mx, mz); this.dx = d > 0.1 ? mx / d : s; this.dz = d > 0.1 ? mz / d : c; h.act = 'idle'; this.sfx.push({ type: 'dodge' }); }
+      if (p.startsWith('slot')) this.equip(this.arms[+p.slice(4) - 1]);
+      if (p === 'cycle' || p === 'cycleBack') this.equip(this.arms[(this.arms.indexOf(h.weapon) + (p === 'cycle' ? 1 : this.arms.length - 1)) % this.arms.length]);
+      if (p === 'vanish' && this.gear.mask !== 'none' && !this.vanishRest) { this.vanish = VANISH; this.vanishRest = REST.vanish; this.sfx.push({ type: 'vanish' }); }
+      if (p === 'pause' && this.gear.mask === 'idia' && !this.pauseRest) { this.pause = PAUSE; this.pauseRest = REST.pause; for (const a of this.foes()) if (a.act === 'aim') { a.act = 'idle'; a.cool = 0.4; } this.shells = []; this.sfx.push({ type: 'pause' }); }
+      if (p === 'horn' && this.gear.horn && !this.hornRest) this.blow();
+    }
+    const armed = h.weapon === 'ada' || h.weapon === 'eben', ranged = h.weapon === 'rifle' || h.weapon === 'bow', busy = h.act === 'swing';
+    this.aim += ((ranged && (i.aim || (h.weapon === 'bow' && i.attack)) ? 1 : 0) - this.aim) * Math.min(1, dt * 10);
+    const speed = this.chapter.ghost ? 2.2 : this.dodge ? 8.6 : busy ? 1.3 : this.aim > 0.5 ? 1.7 : i.sprint ? 7.6 : 3.7;
+    if (this.dodge) { mx = this.dx; mz = this.dz; }
+    const k = Math.min(1, dt * (this.dodge ? 30 : 11)); h.vx += (mx * speed - h.vx) * k; h.vz += (mz * speed - h.vz) * k;
+    h.x += h.vx * dt; h.z += h.vz * dt; slide(this.map, h, 0.38);
+    h.t += dt;
+    if (ranged && (this.aim > 0.3 || h.act === 'fire')) h.yaw += wrap(i.yaw - h.yaw) * Math.min(1, dt * 16);
+    else if (!busy && Math.hypot(h.vx, h.vz) > 0.4) h.yaw += wrap(facing(h.vx, h.vz) - h.yaw) * Math.min(1, dt * 11);
+
+    if (busy) {
+      if (!h.struck && h.t >= SWING_HIT) { h.struck = true; this.cleave(h, (this.gear.mask === 'none' ? 34 : 85) * (h.weapon === 'eben' ? 0.5 : 1), 2.5, 1.15, true); }
+      if (h.t >= SWING) h.act = 'idle';
+    } else if (h.act === 'hit' ? h.t > 0.25 : h.act === 'fire' ? h.t > 0.5 : false) h.act = 'idle';
+    if (armed && i.attack && h.act !== 'swing' && !this.dodge) {
+      // Turn towards the enemy the player is most nearly looking at.
+      let best = i.yaw, score = 1.2; for (const a of this.foes()) { const d = Math.hypot(a.x - h.x, a.z - h.z); if (d > 4) continue; const y = facing(a.x - h.x, a.z - h.z), q = Math.abs(wrap(y - i.yaw)) + d * 0.1; if (q < score) { score = q; best = y; } }
+      h.yaw = best; h.act = 'swing'; h.t = 0; h.struck = false; h.vx -= Math.sin(best) * 2.6; h.vz -= Math.cos(best) * 2.6; this.sfx.push({ type: 'swing' });
+    }
+    if (h.weapon === 'rifle' && i.attack && this.ammo && !this.reload && !this.dodge) { this.ammo = 0; this.reload = 2.3; h.act = 'fire'; h.t = 0; h.yaw = i.yaw; this.shoot(); }
+    if (h.weapon === 'bow') {
+      if (i.attack && !this.reload) this.draw = Math.min(1, this.draw + dt / 0.6);
+      else if (this.draw > 0) { if (this.draw > 0.3) { this.loose(this.draw); h.act = 'fire'; h.t = 0; this.reload = 0.35; } this.draw = 0; }
+    }
+  }
+  private equip(w?: Weapon) { if (w && w !== this.hero.weapon && this.arms.includes(w) && this.hero.act !== 'swing') { this.hero.weapon = w; this.draw = 0; this.sfx.push({ type: 'clang' }); } }
+
+  /** Where the crosshair points: ray from the camera, starting level with the player. */
+  private ray() {
+    const h = this.hero, c = rig(h.x, h.z, this.yaw, this.pitch, this.aim, this.map), cp = Math.cos(this.pitch), dx = -Math.sin(this.yaw) * cp, dy = Math.sin(this.pitch), dz = -Math.cos(this.yaw) * cp;
+    return { x: c.x + dx * c.back, y: c.y + dy * c.back, z: c.z + dz * c.back, dx, dy, dz };
+  }
+  private cast(r: { x: number; y: number; z: number; dx: number; dy: number; dz: number }, max: number): { t: number; a: Actor | null; head: boolean } {
+    let t = max, hit: Actor | null = null, head = false;
+    const wall = clear(this.map, r.x, r.z, r.x + r.dx * max, r.z + r.dz * max, 1.4 + Math.max(0, r.dy) * 8); if (wall < 1) t = wall * max;
+    if (r.dy < 0) t = Math.min(t, -r.y / r.dy);
+    for (const a of this.foes()) {
+      const R = a.kind === 'cannon' ? 0.95 : 0.42, H = a.kind === 'cannon' ? 1.2 : 1.86, along = (a.x - r.x) * r.dx + (a.z - r.z) * r.dz, flat = r.dx * r.dx + r.dz * r.dz, q = along / flat; if (q < 0 || q > t) continue;
+      const off = Math.hypot(r.x + r.dx * q - a.x, r.z + r.dz * q - a.z), y = r.y + r.dy * q; if (off < R && y > 0 && y < H) { t = q; hit = a; head = a.kind !== 'cannon' && y > 1.55; }
+    }
+    return { t, a: hit, head };
+  }
+  private shoot() {
+    const r = this.ray(), c = this.cast(r, 90), h = this.hero;
+    this.sfx.push({ type: 'shot', at: [h.x, 1.45, h.z], to: [r.x + r.dx * c.t, r.y + r.dy * c.t, r.z + r.dz * c.t], big: true }, { type: 'reload' });
+    if (c.a) this.damage(c.a, c.head ? 150 : 72, h);
+  }
+  private loose(k: number) { const r = this.ray(), v = 24 + 20 * k; this.arrows.push({ id: this.ids++, x: r.x, y: r.y, z: r.z, vx: r.dx * v, vy: r.dy * v + 1.2, vz: r.dz * v, life: 6, stuck: false }); this.sfx.push({ type: 'arrow', at: [r.x, r.y, r.z] }); }
+
+  private blow() {
+    this.hornRest = REST.horn; this.sfx.push({ type: 'horn' });
+    const live = this.actors.filter((a) => a.kind === 'ally' && a.hp > 0), h = this.hero;
+    for (const a of live) a.hp = a.max;
+    const s = Math.sin(h.yaw), c = Math.cos(h.yaw);
+    for (let i = live.length; i < 4; i++) { const a = this.add('ally', 'warrior', h.x + s * 5 + c * (i - 1.5) * 1.7, h.z + c * 5 - s * (i - 1.5) * 1.7, i === 3 ? 'bow' : 'ada'); a.yaw = h.yaw; }
+    this.toast = live.length ? 'Your warriors rally' : 'Benin warriors answer the horn';
+    if (this.current?.type === 'horn') this.next();
+  }
+
+  private cleave(from: Actor, dmg: number, reach: number, arc: number, hero: boolean) {
+    let hits = 0; const mine = hero || from.kind === 'ally';
+    for (const a of this.actors) {
+      if (a === from || a.hp <= 0 || a.kind === 'npc' || mine !== this.hostile(a)) continue;
+      const d = Math.hypot(a.x - from.x, a.z - from.z), R = a.kind === 'cannon' ? 1 : 0;
+      if (d > reach + R || (d > 0.7 && Math.abs(wrap(facing(a.x - from.x, a.z - from.z) - from.yaw)) > arc)) continue;
+      this.damage(a, dmg, from); if (++hits >= (hero ? 4 : 1)) break;
+    }
+    if (hits) this.sfx.push({ type: 'hit', at: [from.x, 1.2, from.z] });
+  }
+
+  damage(a: Actor, n: number, from?: Actor, ball = false) {
+    if (a.hp <= 0) return;
+    if (a === this.hero) { if (this.dodge > 0.05 || this.chapter.ghost || (ball && this.vanish)) return; this.safe = 0; this.sfx.push({ type: 'hurt' }); if (a.act !== 'swing') { a.act = 'hit'; a.t = 0; } }
+    else if (a.kind !== 'cannon') {
+      if (from) { const d = Math.hypot(a.x - from.x, a.z - from.z) || 1; const k = a.kind === 'champion' ? 0.12 : 0.4; a.x += ((a.x - from.x) / d) * k; a.z += ((a.z - from.z) / d) * k; }
+      if (a.kind !== 'champion' || n > 60) { a.act = 'hit'; a.t = 0; }
+    } else this.sfx.push({ type: 'clang', at: [a.x, 0.8, a.z] });
+    a.hp -= n;
+    if (a.hp > 0) return;
+    a.hp = 0; a.act = 'dead'; a.t = 0; a.vx = a.vz = 0; if (this.boss === a) this.boss = null;
+    this.sfx.push({ type: a.kind === 'cannon' ? 'boom' : 'fall', at: [a.x, 0.8, a.z] });
+    if (a === this.hero) this.fallen = true;
+  }
+
+  private target(a: Actor): Actor | null {
+    let best: Actor | null = null, score = Infinity;
+    for (const b of this.actors) {
+      if (b.hp <= 0 || b.kind === 'npc' || b === a) continue;
+      if (a.kind === 'ally' ? !this.hostile(b) : this.hostile(b)) continue;
+      const d = Math.hypot(b.x - a.x, b.z - a.z); if (b === this.hero && this.vanish && d > 2) continue;
+      const s = d * (b === this.hero ? 0.8 : 1) * (b.kind === 'cannon' ? 1.6 : 1) + (b.id % 3) * 0.6; if (s < score) { score = s; best = b; }
+    }
+    return best;
+  }
+
+  private think(a: Actor, dt: number) {
+    a.t += dt; a.cool = Math.max(0, a.cool - dt);
+    if (a.act === 'dead') return;
+    const foe = this.target(a), gun = a.weapon === 'rifle' || a.weapon === 'bow', stop = () => { const k = Math.min(1, dt * 9); a.vx -= a.vx * k; a.vz -= a.vz * k; };
+    const walk = (x: number, z: number, v: number) => { const [ux, uz] = this.paths.steer(a.x, a.z, x, z), k = Math.min(1, dt * 7); a.vx += (ux * v - a.vx) * k; a.vz += (uz * v - a.vz) * k; a.x += a.vx * dt; a.z += a.vz * dt; slide(this.map, a, 0.38); };
+    const look = (x: number, z: number, k = 9) => { a.yaw += wrap(facing(x - a.x, z - a.z) - a.yaw) * Math.min(1, dt * k); };
+    if (a.kind === 'cannon') {
+      if (!foe) return; look(foe.x, foe.z, 0.8);
+      if (a.cool === 0 && !this.pause) { a.cool = 6 + this.rnd() * 2; const e = this.rnd() * 1.6, q = this.rnd() * 6.3, T = 1.9; this.shells.push({ x: foe.x + foe.vx * 0.7 + Math.cos(q) * e, z: foe.z + foe.vz * 0.7 + Math.sin(q) * e, t: T, total: T, from: [a.x, a.z] }); a.act = 'fire'; a.t = 0; this.sfx.push({ type: 'cannon', at: [a.x, 1, a.z] }); }
+      return;
+    }
+    if (a.act === 'hit') { stop(); if (a.t > (a.kind === 'champion' ? 0.3 : 0.45)) a.act = 'idle'; return; }
+    if (a.act === 'swing') {
+      stop(); const hitAt = a.kind === 'champion' ? 0.62 : a.kind === 'ally' ? 0.3 : 0.55; if (foe && a.t < hitAt * 0.8) look(foe.x, foe.z);
+      if (!a.struck && a.t >= hitAt) { a.struck = true; this.sfx.push({ type: 'swing', at: [a.x, 1.2, a.z] }); this.cleave(a, a.kind === 'champion' ? 22 : a.kind === 'ally' ? 22 : 11, a.kind === 'champion' ? 2.7 : 2.2, 0.9, false); }
+      if (a.t > hitAt + 0.5) { a.act = 'idle'; a.cool = a.kind === 'champion' ? 0.7 + this.rnd() * 0.7 : 1.1 + this.rnd() * 1.4; }
+      return;
+    }
+    if (a.act === 'fire') { stop(); if (a.t > 0.55) a.act = 'idle'; return; }
+    if (!foe) { if (a.kind === 'ally') { const h = this.hero, d = Math.hypot(h.x - a.x, h.z - a.z); if (d > 3.5 + (a.id % 4)) walk(h.x, h.z, d > 8 ? 5.4 : 3.2); else stop(); } else stop(); return; }
+    const d = Math.hypot(foe.x - a.x, foe.z - a.z);
+    if (a.act === 'aim') {
+      stop(); look(foe.x, foe.z, 12);
+      if (this.pause && this.hostile(a)) { a.act = 'idle'; return; }
+      if (a.t < (a.kind === 'ally' ? 0.8 : a.kind === 'officer' ? 0.85 : 1.15)) return;
+      a.act = 'fire'; a.t = 0; a.cool = a.kind === 'officer' ? 1.5 : 2.4 + this.rnd() * 1.6;
+      const open = clear(this.map, a.x, a.z, foe.x, foe.z) >= 1, run = Math.hypot(foe.vx, foe.vz), p = open ? Math.max(0.12, 0.78 - run * 0.1 - d * 0.012) : 0, hit = this.rnd() < p, miss = hit ? 0 : 0.7 + this.rnd();
+      this.sfx.push({ type: a.weapon === 'bow' ? 'arrow' : 'shot', at: [a.x - Math.sin(a.yaw) * 0.9, 1.42, a.z - Math.cos(a.yaw) * 0.9], to: [foe.x + Math.cos(a.yaw) * miss, 1.25, foe.z - Math.sin(a.yaw) * miss] });
+      if (hit) this.damage(foe, a.kind === 'ally' ? 26 : 13, a, true);
+      return;
+    }
+    if (gun && d > 2.4) {
+      const range = a.kind === 'ally' ? 20 : 15 + (a.id % 4) * 1.5, seen = d < 30 && clear(this.map, a.x, a.z, foe.x, foe.z) >= 1;
+      if (d > range || !seen) { walk(foe.x, foe.z, 2.5); look(a.x + a.vx, a.z + a.vz); return; }
+      look(foe.x, foe.z); stop();
+      const aiming = this.actors.filter((b) => b.act === 'aim' && this.hostile(b) === this.hostile(a)).length;
+      if (a.cool === 0 && aiming < 4 && !(this.pause && this.hostile(a))) { a.act = 'aim'; a.t = 0; }
+      return;
+    }
+    const reach = a.kind === 'champion' ? 2.1 : 1.65;
+    if (d > reach) {
+      // Only two press the player at once; the rest circle.
+      const press = foe !== this.hero || this.actors.filter((b) => b !== a && this.hostile(b) && b.hp > 0 && b.weapon === 'ada' && Math.hypot(b.x - foe.x, b.z - foe.z) < d).length < 2;
+      if (press || d > 5) walk(foe.x, foe.z, a.kind === 'ally' ? 4.6 : d > 9 ? 4.4 : a.kind === 'champion' ? 2.6 : 3); else { const q = a.id % 2 ? 1 : -1, ux = (foe.x - a.x) / d, uz = (foe.z - a.z) / d; a.vx += (-uz * q * 1.1 - a.vx) * Math.min(1, dt * 5); a.vz += (ux * q * 1.1 - a.vz) * Math.min(1, dt * 5); a.x += a.vx * dt; a.z += a.vz * dt; slide(this.map, a, 0.38); }
+      look(foe.x, foe.z); return;
+    }
+    stop(); look(foe.x, foe.z);
+    if (a.cool === 0) { a.act = 'swing'; a.t = 0; a.struck = false; }
+  }
+
+  /** Keep bodies apart. */
+  private crowd() {
+    const l = this.actors.filter((a) => a.hp > 0 && a.kind !== 'npc');
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+      const a = l[i], b = l[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.01, min = a.kind === 'cannon' || b.kind === 'cannon' ? 1.4 : 0.85; if (d >= min || (this.dodge && (a === this.hero || b === this.hero))) continue;
+      const k = (min - d) / d / 2, A = a.kind === 'cannon' ? 0 : a === this.hero ? 0.3 : 1, B = b.kind === 'cannon' ? 0 : b === this.hero ? 0.3 : 1; a.x -= dx * k * A; a.z -= dz * k * A; b.x += dx * k * B; b.z += dz * k * B;
+    }
+  }
+
+  private missiles(dt: number) {
+    for (const r of this.arrows) {
+      r.life -= dt; if (r.stuck) continue;
+      const v = Math.hypot(r.vx, r.vy, r.vz), c = this.cast({ x: r.x, y: r.y, z: r.z, dx: r.vx / v, dy: r.vy / v, dz: r.vz / v }, v * dt);
+      r.x += (r.vx / v) * c.t; r.y += (r.vy / v) * c.t; r.z += (r.vz / v) * c.t; r.vy -= 7 * dt;
+      if (c.a) { this.damage(c.a, c.head ? 120 : 58, this.hero); this.sfx.push({ type: 'hit', at: [r.x, r.y, r.z] }); r.life = 0; } else if (c.t < v * dt - 1e-6 || r.y <= 0.02) { r.stuck = true; r.life = Math.min(r.life, 4); }
+    }
+    this.arrows = this.arrows.filter((r) => r.life > 0);
+    for (const s of this.shells) if ((s.t -= dt) <= 0) {
+      this.sfx.push({ type: 'boom', at: [s.x, 0.4, s.z], big: true });
+      for (const a of [...this.actors]) { if (a.hp <= 0 || this.hostile(a) || a.kind === 'npc') continue; const d = Math.hypot(a.x - s.x, a.z - s.z); if (d < 3.1) this.damage(a, 38 * (1 - d / 4.5), undefined, true); }
+    }
+    this.shells = this.shells.filter((s) => s.t > 0);
+  }
+
+  private progress(dt: number, i: Input) {
+    const b = this.current, h = this.hero; this.prompt = null;
+    if (!b || this.fallen) return;
+    const use = i.press.includes('use');
+    if (b.type === 'go' && Math.hypot(h.x - b.to[0], h.z - b.to[1]) < (b.r ?? 3)) { this.sfx.push({ type: 'pickup' }); this.next(); }
+    else if (b.type === 'talk') { const n = this.npc(b.who); if (n && Math.hypot(n.x - h.x, n.z - h.z) < 2.6) { this.prompt = { id: n.tag!, label: `Speak with ${n.name}` }; if (use) { n.yaw = facing(h.x - n.x, h.z - n.z); this.speak(b.lines, () => this.next()); } } }
+    else if (b.type === 'find') {
+      const it = this.items.filter((q) => Math.hypot(q.at[0] - h.x, q.at[1] - h.z) < 2.4).sort((p, q) => Math.hypot(p.at[0] - h.x, p.at[1] - h.z) - Math.hypot(q.at[0] - h.x, q.at[1] - h.z))[0];
+      if (it) { this.prompt = { id: it.id, label: it.label }; if (use) { this.items = this.items.filter((q) => q !== it); it.done?.(this); this.sfx.push({ type: 'pickup' }); const end = () => { if (!this.items.length) this.next(); }; if (it.say) this.speak(it.say, end); else end(); } }
+    } else if (b.type === 'fight') {
+      const left = this.foes().length;
+      if (this.wave < b.waves.length - 1 && left <= 1) { this.wave++; this.spawn(b.waves[this.wave]); } else if (left === 0 && this.wave >= b.waves.length - 1) { this.shells = []; this.sfx.push({ type: 'done' }); this.next(); }
+    } else if (b.type === 'hold') {
+      this.hold -= dt; this.spawnT -= dt;
+      if (this.hold <= 0) { this.actors = this.actors.filter((a) => !this.hostile(a)); this.shells = []; this.next(); return; }
+      if (this.spawnT <= 0 && this.foes().length < b.crowd) { this.spawnT = 2.2; this.spawn([{ kind: 'redcoat', at: b.from[Math.floor(this.rnd() * b.from.length)], n: 2 }]); }
+    }
+  }
+}

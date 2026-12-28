@@ -1,0 +1,123 @@
+/** Benin City as numbers: shared by the simulation (collision, paths) and the renderer. Metres; +Z is south, towards the gate. */
+export type Vec = [number, number];
+/** x0, z0, x1, z1, height. Anything taller than a man stops shots as well as feet. */
+export type Box = [number, number, number, number, number];
+export type Circle = [number, number, number, number];
+
+export const GATE = 3.4;
+export interface House { x: number; z: number; w: number; d: number; h: number; turn: boolean }
+const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const rnd = seeded(1897);
+export const HOUSES: House[] = [];
+for (const s of [-1, 1]) for (const x of [14, 26.5, 38]) for (const z of [-19, -7, 20, 31.5]) HOUSES.push({ x: s * (x + rnd() * 0.8), z: z + rnd() * 0.8 - 0.4, w: 8 + rnd() * 1.4, d: 7 + rnd() * 1.6, h: 2.9 + rnd() * 0.7, turn: rnd() > 0.5 });
+
+export const STALLS: { x: number; z: number; r: number; hue: number }[] = [[11, 5], [17, 5.2], [23, 4.8], [11.5, 11.6], [18, 11.8], [-12, 5], [-18, 5.4], [-13, 11.6]].map(([x, z], i) => ({ x, z, r: z > 8 ? Math.PI : 0, hue: i % 4 }));
+export const LAMPS: Vec[] = [[-5.6, 34], [5.6, 27], [-5.6, 14.6], [5.6, 14.6], [-5.6, 1.4], [5.6, 1.4], [-5.6, -13], [5.6, -13], [-5.6, -25.5], [5.6, -25.5], [-12, -33], [12, -33], [-12, -46], [12, -46]];
+export const PALMS: [number, number, number][] = ([[-7.6, 25.6], [7.8, 36], [7.6, -1.4], [-7.8, -12.6], [30, 8.4], [-24, 8.6], [-31, 7], [-28, -40], [28, -42], [-20, -34], [22, -33], [33, 26], [-32.6, 25.6], [32.4, -13], [-32.4, -13]] as Vec[]).map(([x, z]) => [x, z, 7 + rnd() * 4]);
+export const ALTAR: Vec = [0, -49.5];
+export const PALACE = { x: 24, z0: -67, z1: -55, h: 6.2, wallZ: -29.5, wallX: 35 };
+export const COLUMNS: Vec[] = [-20, -15, -10, -5, 5, 10, 15, 20].map((x) => [x, -52.4]);
+export const CAMPS: Vec[] = [[-19, 82], [21, 96], [0, 114]];
+export const BOUNDS = { x0: -44, z0: -53.2, x1: 44, z1: 126 };
+
+/** The land south of the moat: forest with a road and three clearings. */
+export const TREES: [number, number, number, number][] = [];
+for (let tries = 0; TREES.length < 74 && tries < 900; tries++) {
+  const x = -44 + rnd() * 88, z = 64 + rnd() * 64;
+  if (Math.abs(x) < 6.5 || CAMPS.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 11) || TREES.some((t) => Math.hypot(t[0] - x, t[1] - z) < 4.2) || (z < 70 && Math.abs(x) < 16)) continue;
+  TREES.push([x, z, 9 + rnd() * 9, rnd()]);
+}
+
+export const BOXES: Box[] = [
+  [-52, 40, -GATE, 45, 7], [GATE, 40, 52, 45, 7], [-8.4, 38.4, -GATE, 46.6, 11], [GATE, 38.4, 8.4, 46.6, 11],
+  [-52, -80, -46, 45, 7], [46, -80, 52, 45, 7], [-52, -80, 52, -74, 7],
+  [-70, 46.6, -GATE - 0.2, 59.6, 0.6], [GATE + 0.2, 46.6, 70, 59.6, 0.6],
+  [-PALACE.wallX, -31, -3.8, -28.4, 5], [3.8, -31, PALACE.wallX, -28.4, 5], [-37, -76, -PALACE.wallX, -28.4, 5], [PALACE.wallX, -76, 37, -28.4, 5],
+  [-PALACE.x, PALACE.z0, PALACE.x, PALACE.z1, PALACE.h], [-3, -51.6, 3, -50.2, 1.1],
+  ...HOUSES.map((h): Box => [h.x - h.w / 2, h.z - h.d / 2, h.x + h.w / 2, h.z + h.d / 2, h.h]),
+  ...STALLS.map((s): Box => [s.x - 1.5, s.z - 0.6, s.x + 1.5, s.z + 0.6, 1.1]),
+];
+export const CIRCLES: Circle[] = [...LAMPS.map(([x, z]): Circle => [x, z, 0.28, 3]), ...PALMS.map(([x, z]): Circle => [x, z, 0.34, 7]), ...COLUMNS.map(([x, z]): Circle => [x, z, 0.5, 5]), ...TREES.map(([x, z]): Circle => [x, z, 0.55, 9])];
+
+/** The Berlin conference room, far away from the city on the same plane. */
+export const HALL = { x: 500, z: 0, w: 9, d: 13 };
+const HALL_BOXES: Box[] = [[492, -1.7 - 4, 508, -1.7 - 4, 0], [500 - 1.7, -4.6, 500 + 1.7, 4.6, 0.8]];
+
+export interface Map2D { boxes: Box[]; circles: Circle[]; bounds: { x0: number; z0: number; x1: number; z1: number } }
+export const CITY: Map2D = { boxes: BOXES, circles: CIRCLES, bounds: BOUNDS };
+export const ROOM: Map2D = { boxes: HALL_BOXES.slice(1), circles: [], bounds: { x0: 500 - 4.2, z0: -6.2, x1: 500 + 4.2, z1: 6.2 } };
+
+export function slide(m: Map2D, p: { x: number; z: number }, r: number) {
+  for (let pass = 0; pass < 2; pass++) {
+    for (const [x0, z0, x1, z1] of m.boxes) {
+      const cx = Math.max(x0, Math.min(p.x, x1)), cz = Math.max(z0, Math.min(p.z, z1)), dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
+      if (d2 >= r * r) continue;
+      if (d2 > 1e-9) { const d = Math.sqrt(d2); p.x += (dx * (r - d)) / d; p.z += (dz * (r - d)) / d; } else {
+        const out = [p.x - x0, x1 - p.x, p.z - z0, z1 - p.z], k = out.indexOf(Math.min(...out));
+        if (k === 0) p.x = x0 - r; else if (k === 1) p.x = x1 + r; else if (k === 2) p.z = z0 - r; else p.z = z1 + r;
+      }
+    }
+    for (const [x, z, cr] of m.circles) { const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), min = r + cr; if (d < min && d > 1e-6) { p.x = x + (dx / d) * min; p.z = z + (dz / d) * min; } }
+  }
+  p.x = Math.max(m.bounds.x0, Math.min(m.bounds.x1, p.x)); p.z = Math.max(m.bounds.z0, Math.min(m.bounds.z1, p.z));
+}
+
+/** How far a level shot at height `y` travels from a to b before hitting something: 0..1, 1 = clear. */
+export function clear(m: Map2D, ax: number, az: number, bx: number, bz: number, y = 1.4): number {
+  const dx = bx - ax || 1e-9, dz = bz - az || 1e-9; let best = 1;
+  for (const [x0, z0, x1, z1, h] of m.boxes) {
+    if (h < y) continue;
+    const a = (x0 - ax) / dx, b = (x1 - ax) / dx, c = (z0 - az) / dz, d = (z1 - az) / dz, t0 = Math.max(Math.min(a, b), Math.min(c, d)), t1 = Math.min(Math.max(a, b), Math.max(c, d));
+    if (t0 <= t1 && t1 > 0 && t0 < best) best = Math.max(0, t0);
+  }
+  const l2 = dx * dx + dz * dz;
+  for (const [x, z, r] of m.circles) { const t = ((x - ax) * dx + (z - az) * dz) / l2; if (t > 0 && t < best && Math.hypot(ax + dx * t - x, az + dz * t - z) < r) best = t; }
+  return best;
+}
+
+/** Shortest-path directions to one goal over a 1.5 m grid, so nobody gets stuck behind a house. */
+const CELL = 1.5;
+export class Paths {
+  private w: number; private h: number; private solid: Uint8Array; private fields = new Map<number, Int32Array>();
+  constructor(private m: Map2D) {
+    const b = m.bounds; this.w = Math.ceil((b.x1 - b.x0) / CELL) + 1; this.h = Math.ceil((b.z1 - b.z0) / CELL) + 1; this.solid = new Uint8Array(this.w * this.h);
+    for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
+      const x = b.x0 + i * CELL, z = b.z0 + j * CELL, R = 0.55;
+      if (m.boxes.some(([x0, z0, x1, z1]) => x > x0 - R && x < x1 + R && z > z0 - R && z < z1 + R) || m.circles.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 0.4)) this.solid[j * this.w + i] = 1;
+    }
+  }
+  private cell(x: number, z: number) {
+    const b = this.m.bounds, i = Math.max(0, Math.min(this.w - 1, Math.round((x - b.x0) / CELL))), j = Math.max(0, Math.min(this.h - 1, Math.round((z - b.z0) / CELL)));
+    if (!this.solid[j * this.w + i]) return j * this.w + i;
+    for (let r = 1; r < 5; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { const a = i + di, c = j + dj; if (a >= 0 && c >= 0 && a < this.w && c < this.h && !this.solid[c * this.w + a]) return c * this.w + a; }
+    return j * this.w + i;
+  }
+  private field(goal: number) {
+    let f = this.fields.get(goal);
+    if (f) return f;
+    f = new Int32Array(this.w * this.h).fill(-1); f[goal] = goal;
+    const q = [goal];
+    for (let k = 0; k < q.length; k++) {
+      const c = q[k], i = c % this.w, j = (c - i) / this.w;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const a = i + di, b = j + dj, n = b * this.w + a;
+        if (a < 0 || b < 0 || a >= this.w || b >= this.h || f[n] >= 0 || this.solid[n] || (di && dj && (this.solid[j * this.w + a] || this.solid[b * this.w + i]))) continue;
+        f[n] = c; q.push(n);
+      }
+    }
+    if (this.fields.size > 40) this.fields.delete(this.fields.keys().next().value!);
+    this.fields.set(goal, f);
+    return f;
+  }
+  /** Unit direction to walk from a towards b. */
+  steer(ax: number, az: number, bx: number, bz: number): Vec {
+    let tx = bx, tz = bz;
+    if (clear(this.m, ax, az, bx, bz, 0) < 1) {
+      const f = this.field(this.cell(bx, bz)), b = this.m.bounds; let c = this.cell(ax, az);
+      for (let k = 0; k < 3 && f[c] >= 0; k++) c = f[c];
+      if (f[c] >= 0) { tx = b.x0 + (c % this.w) * CELL; tz = b.z0 + Math.floor(c / this.w) * CELL; }
+    }
+    const d = Math.hypot(tx - ax, tz - az) || 1;
+    return [(tx - ax) / d, (tz - az) / d];
+  }
+}

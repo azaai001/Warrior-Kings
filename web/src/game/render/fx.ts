@@ -1,0 +1,132 @@
+import * as THREE from 'three';
+import level from '../world/level.json';
+import type { Arrow, Point } from '../sim/match';
+import { arrowModel, type WeaponParts } from './weaponModels';
+
+const MAX = 700;
+type V3 = readonly [number, number, number];
+
+class Particles {
+  readonly points: THREE.Points;
+  private p = new Float32Array(MAX * 3); private c = new Float32Array(MAX * 4); private s = new Float32Array(MAX);
+  private v = new Float32Array(MAX * 3); private life = new Float32Array(MAX); private span = new Float32Array(MAX); private g = new Float32Array(MAX); private a = new Float32Array(MAX); private grow = new Float32Array(MAX);
+  private next = 0;
+  constructor(additive: boolean) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('tint', new THREE.BufferAttribute(this.c, 4)); g.setAttribute('size', new THREE.BufferAttribute(this.s, 1));
+    this.points = new THREE.Points(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      vertexShader: 'attribute vec4 tint; attribute float size; varying vec4 c; void main(){ c = tint; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = size * 620.0 / max(0.15, -p.z); }',
+      fragmentShader: `varying vec4 c; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = c.a * ${additive ? 'pow(max(0.0, 1.0 - r), 1.5)' : 'smoothstep(1.0, 0.2, r)'}; if (a < 0.004) discard; gl_FragColor = vec4(c.rgb, a); }`,
+    }));
+    this.points.frustumCulled = false;
+  }
+  emit(at: V3, vel: V3, color: V3, alpha: number, size: number, life: number, gravity: number, grow = 0) {
+    const i = this.next; this.next = (i + 1) % MAX;
+    this.p.set(at, i * 3); this.v.set(vel, i * 3); this.c.set([...color, alpha], i * 4);
+    this.s[i] = size; this.life[i] = this.span[i] = life; this.g[i] = gravity; this.a[i] = alpha; this.grow[i] = grow;
+  }
+  update(dt: number) {
+    for (let i = 0; i < MAX; i++) {
+      if (this.life[i] <= 0) { this.s[i] = 0; continue; }
+      this.life[i] -= dt; const j = i * 3, k = Math.max(0, this.life[i] / this.span[i]);
+      this.v[j + 1] -= this.g[i] * dt;
+      for (let n = 0; n < 3; n++) this.p[j + n] += this.v[j + n] * dt;
+      if (this.p[j + 1] < 0.02 && this.g[i] > 0) { this.p[j + 1] = 0.02; this.v[j] *= 0.6; this.v[j + 2] *= 0.6; this.v[j + 1] *= -0.25; }
+      this.s[i] += this.grow[i] * dt; this.c[i * 4 + 3] = this.a[i] * k;
+    }
+    const a = this.points.geometry.attributes;
+    a.position.needsUpdate = a.tint.needsUpdate = a.size.needsUpdate = true;
+  }
+}
+
+const rnd = (k: number) => (Math.random() - 0.5) * 2 * k;
+const fwd = new THREE.Vector3(0, 0, -1), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
+
+export class Fx {
+  readonly root = new THREE.Group();
+  private sparks = new Particles(true); private dust = new Particles(false);
+  private tracers: THREE.InstancedMesh; private shots: { from: THREE.Vector3; to: THREE.Vector3; t: number }[] = [];
+  private flash = new THREE.PointLight('#ffb56a', 0, 13, 1.7);
+  private arrows: THREE.Group[] = []; private stuck: THREE.Group[] = []; private lastArrow = new Map<number, THREE.Quaternion>();
+  private rings: THREE.Mesh[] = []; private kegMesh: THREE.Group;
+  private emberT = 0;
+
+  constructor(private parts: WeaponParts, sites: boolean, points: Point[]) {
+    this.tracers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.012, 0.012, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.3, 0.9), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }), 24);
+    this.tracers.frustumCulled = false; this.tracers.count = 0;
+    this.root.add(this.sparks.points, this.dust.points, this.tracers, this.flash);
+    const ring = (x: number, z: number, r: number) => {
+      const o = new THREE.Mesh(new THREE.RingGeometry(r - 0.09, r, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#c9c4b8', transparent: true, opacity: 0.55, depthWrite: false }));
+      o.position.set(x, 0.045, z); this.root.add(o); return o;
+    };
+    if (points.length) this.rings = points.map((p) => ring(p.x, p.z, 3.2));
+    if (sites) for (const [x, z] of Object.values(level.sites)) ring(x, z, 2.4);
+    this.kegMesh = new THREE.Group();
+    const keg = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.46, 16), parts.wood); keg.position.y = 0.23; keg.castShadow = true;
+    for (const y of [0.07, 0.39]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.203, 0.012, 6, 24).rotateX(Math.PI / 2), parts.dark); h.position.y = y; this.kegMesh.add(h); }
+    this.kegMesh.add(keg); this.kegMesh.visible = false; this.root.add(this.kegMesh);
+  }
+
+  muzzle(at: THREE.Vector3, dir: V3, big: boolean) {
+    this.flash.position.copy(at); this.flash.intensity = big ? 70 : 36;
+    const p: V3 = [at.x, at.y, at.z];
+    this.sparks.emit(p, [0, 0, 0], [6, 3.1, 1.1], 1, big ? 0.62 : 0.36, 0.05, 0);
+    for (let i = 0; i < (big ? 14 : 4); i++) this.sparks.emit(p, [dir[0] * 9 + rnd(2), dir[1] * 9 + rnd(2), dir[2] * 9 + rnd(2)], [4, 1.8, 0.5], 1, 0.022, 0.09 + Math.random() * 0.14, 4);
+    for (let i = 0; i < (big ? 8 : 1); i++) this.dust.emit(p, [dir[0] * (1 + Math.random() * 2.4) + rnd(0.3), 0.25 + rnd(0.2), dir[2] * (1 + Math.random() * 2.4) + rnd(0.3)], [0.42, 0.42, 0.43], big ? 0.26 : 0.035, big ? 0.14 : 0.07, (big ? 0.8 : 0.3) + Math.random() * 0.5, -0.1, 0.5);
+  }
+  tracer(from: THREE.Vector3, to: V3) { this.shots.push({ from: from.clone(), to: new THREE.Vector3(...to), t: 0 }); if (this.shots.length > 24) this.shots.shift(); }
+  impact(h: V3, from: V3, flesh: boolean) {
+    a.set(from[0] - h[0], from[1] - h[1], from[2] - h[2]).normalize();
+    if (flesh) {
+      for (let i = 0; i < 11; i++) this.dust.emit(h, [a.x * 1.6 + rnd(1.3), 0.8 + rnd(1.2), a.z * 1.6 + rnd(1.3)], [0.14, 0.008, 0.006], 0.9, 0.03 + Math.random() * 0.03, 0.4 + Math.random() * 0.3, 8);
+      for (let i = 0; i < 5; i++) this.sparks.emit(h, [a.x * 4 + rnd(3), 1.4 + rnd(2), a.z * 4 + rnd(3)], [4, 2.2, 0.8], 1, 0.02, 0.15, 9); // plate sparks
+      return;
+    }
+    for (let i = 0; i < 7; i++) this.sparks.emit(h, [a.x * 3.5 + rnd(2.6), 1.2 + rnd(2), a.z * 3.5 + rnd(2.6)], [3.6, 1.9, 0.7], 1, 0.018, 0.12 + Math.random() * 0.2, 10);
+    for (let i = 0; i < 6; i++) this.dust.emit(h, [a.x * 1.1 + rnd(0.6), 0.5 + rnd(0.5), a.z * 1.1 + rnd(0.6)], [0.36, 0.35, 0.34], 0.38, 0.09, 0.45 + Math.random() * 0.5, 0.6, 0.6);
+  }
+  explode(x: number, z: number) {
+    this.flash.position.set(x, 1.4, z); this.flash.intensity = 900;
+    for (let i = 0; i < 110; i++) this.sparks.emit([x, 0.6, z], [rnd(11), Math.random() * 12, rnd(11)], [6, 2.6, 0.7], 1, 0.05 + Math.random() * 0.3, 0.35 + Math.random() * 0.8, 9);
+    for (let i = 0; i < 70; i++) this.dust.emit([x + rnd(1), 0.5, z + rnd(1)], [rnd(4), 0.8 + Math.random() * 3.4, rnd(4)], [0.1, 0.095, 0.09], 0.7, 0.7, 2 + Math.random() * 2.4, -0.2, 1.1);
+  }
+  stick(h: V3) {
+    const near = [...this.lastArrow.entries()].at(-1);
+    const g = arrowModel(this.parts); g.position.set(...h); if (near) g.quaternion.copy(near[1]);
+    g.translateZ(0.62); this.root.add(g); this.stuck.push(g);
+    if (this.stuck.length > 20) this.stuck.shift()!.removeFromParent();
+  }
+
+  update(dt: number, arrows: Arrow[], points: Point[], keg: { site: string | null; x: number; z: number }, colour: (team: number) => string) {
+    this.flash.intensity *= Math.exp(-(this.flash.intensity > 120 ? 6 : 34) * dt);
+    let n = 0;
+    this.shots = this.shots.filter((s) => (s.t += dt) < 0.09);
+    for (const s of this.shots) {
+      const len = a.copy(s.to).sub(s.from).length(), head = Math.min(len, (s.t / 0.06) * Math.max(len, 20)), tail = Math.max(0, head - 7);
+      if (head - tail < 0.1 || tail > len) continue;
+      a.divideScalar(len || 1); q.setFromUnitVectors(fwd, a);
+      this.tracers.setMatrixAt(n++, m.compose(b.copy(s.from).addScaledVector(a, (head + tail) / 2), q, one.set(1, 1, head - tail)));
+    }
+    this.tracers.count = n; this.tracers.instanceMatrix.needsUpdate = true;
+
+    while (this.arrows.length < arrows.length) { const g = arrowModel(this.parts); this.arrows.push(g); this.root.add(g); }
+    this.lastArrow = arrows.length ? new Map() : this.lastArrow;
+    this.arrows.forEach((g, i) => {
+      const r = arrows[i]; g.visible = !!r; if (!r) return;
+      g.position.set(r.x, r.y, r.z); g.quaternion.setFromUnitVectors(fwd, a.set(r.vx, r.vy, r.vz).normalize()); g.translateZ(0.7);
+      this.lastArrow.set(r.id, g.quaternion.clone());
+    });
+
+    points.forEach((p, i) => (this.rings[i]?.material as THREE.MeshBasicMaterial | undefined)?.color.set(colour(p.owner)));
+    this.kegMesh.visible = !!keg.site;
+    if (keg.site) { this.kegMesh.position.set(keg.x, 0, keg.z); this.sparks.emit([keg.x, 0.52, keg.z], [rnd(1), 1 + Math.random() * 1.5, rnd(1)], [5, 2.6, 0.8], 1, 0.03, 0.25, 5); }
+
+    if ((this.emberT += dt) > 0.07) { // embers and smoke off the hearth and braziers
+      this.emberT = 0;
+      const t = level.torches[Math.floor(Math.random() * level.torches.length)];
+      if (t.power > 1.3) { this.sparks.emit([t.p[0] + rnd(0.3), t.p[1] + 0.3, t.p[2] + rnd(0.3)], [0.4 + rnd(0.4), 1 + Math.random(), rnd(0.4)], [3, 1, 0.2], 1, 0.02, 1.6, -0.3); this.dust.emit([t.p[0], t.p[1] + 0.8, t.p[2]], [0.4, 0.9, 0.12], [0.13, 0.13, 0.14], 0.13, 0.5, 3.2, 0, 0.55); }
+    }
+    this.sparks.update(dt); this.dust.update(dt);
+  }
+}

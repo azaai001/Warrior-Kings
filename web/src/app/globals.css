@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-display: var(--font-display-src), serif;
+  --font-body: var(--font-body-src), system-ui, sans-serif;
+  --color-night: #0d1014;
+  --color-slate: #1a1f26;
+  --color-frost: #dfe5ec;
+  --color-ash: #98a2ae;
+  --color-ember: #e8894a;
+  --color-ours: #8fb6e6;
+  --color-theirs: #e2654d;
+}
+
+/* Phones held sideways */
+@custom-variant short (@media (max-height: 500px));
+
+html, body { height: 100%; overflow: hidden; background: var(--color-night); color: var(--color-frost); font-family: var(--font-body); font-size: 17px; overscroll-behavior: none; }
+canvas { touch-action: none; user-select: none; }
+button { cursor: pointer; }
+/* On-screen controls stay clear of notches and rounded corners, and a long press is just a long press. */
+.controls { position: absolute; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); pointer-events: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--color-ember); outline-offset: 2px; }
+.hud { text-shadow: 0 1px 3px rgb(0 0 0 / 0.9), 0 0 12px rgb(0 0 0 / 0.5); }
+
+/* World-space markers, positioned by the render loop */
+.markers > div { position: absolute; left: 0; top: 0; }
+.markers .point { width: 30px; height: 30px; display: grid; place-items: center; font-weight: 700; line-height: 1; background: rgb(13 16 20 / 0.62); border: 2px solid currentColor; }
+.markers .none { color: #d9d4c8; }
+.markers .ours { color: var(--color-ours); }
+.markers .theirs { color: var(--color-theirs); }
+.markers .mate { width: 0; height: 0; border: 5px solid transparent; border-top: 7px solid var(--color-ours); }
+
+input[type='range'] { accent-color: var(--color-ember); width: 100%; }
+@keyframes banner { 0% { opacity: 0; transform: translateY(8px); } 10%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.banner { animation: banner 2.4s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) { .banner { animation: none; } }
+
+/* Story mode: red earth, coral, bronze and ivory */
+.story { --font-display: var(--font-story-src), serif; --color-night: #1c0f0c; --color-slate: #341a12; --color-frost: #f6ead2; --color-ash: #cdb594; --color-ember: #e5a23c; --color-coral: #d23a22; color: var(--color-frost); background: var(--color-night); }
+.story canvas { touch-action: none; }
+#story-marks > div { position: absolute; left: 0; top: 0; }
+#story-marks i { position: absolute; width: 13px; height: 13px; margin: -7px 0 0 -7px; background: #e5a23c; border: 2px solid #1c0f0c; transform: rotate(45deg); }
+#story-marks span { position: absolute; top: 10px; left: 0; transform: translateX(-50%); font-size: 15px; font-weight: 700; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+@keyframes story-toast { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.story-toast { animation: story-toast 4s linear forwards; }
+@media (prefers-reduced-motion: reduce) { .story *, .story { transition: none !important; } }

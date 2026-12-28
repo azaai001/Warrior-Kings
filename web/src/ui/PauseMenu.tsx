@@ -1,0 +1,19 @@
+'use client';
+import { useState } from 'react';
+import { quit, resume } from '@/game/client/runtime';
+import { Armoury } from './Armoury';
+import { SettingsPanel } from './Settings';
+
+export function PauseMenu() {
+  const [tab, setTab] = useState<'Armoury' | 'Settings'>('Armoury');
+  return (
+    <div className="fixed inset-0 z-20 overflow-y-auto bg-night/80" role="dialog" aria-label="Game menu">
+      <div className="mx-auto flex max-w-2xl flex-col gap-7 px-6 py-10">
+        <div className="flex flex-wrap gap-3"><button autoFocus onClick={resume} className="bg-ember px-7 py-3 text-xl font-bold text-night hover:bg-[#f5a066]">Return to battle</button><button onClick={quit} className="border-2 border-frost/40 px-7 py-3 text-xl font-bold hover:border-frost">Leave match</button></div>
+        <p className="text-ash">The match keeps going while this is open. Weapon changes apply the next time you spawn.</p>
+        <nav className="flex gap-7">{(['Armoury', 'Settings'] as const).map((t) => <button key={t} onClick={() => setTab(t)} className={`border-b-2 pb-1 text-xl ${t === tab ? 'border-ember' : 'border-transparent text-ash hover:text-frost'}`}>{t}</button>)}</nav>
+        {tab === 'Armoury' ? <Armoury /> : <SettingsPanel />}
+      </div>
+    </div>
+  );
+}

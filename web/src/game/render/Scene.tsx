@@ -1,0 +1,269 @@
+'use client';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { Models, VARIANTS } from '../character/models';
+import { Rig } from '../character/rig';
+import { rt } from '../client/runtime';
+import { sound } from '../client/audio';
+import { persist, useGame, type FeedRow, type Hud } from '../client/store';
+import { rayWorld } from '../sim/collision';
+import type { MatchEvent } from '../sim/match';
+import { MODES, PHASE, TEAM_NAMES } from '../sim/modes';
+import { direction, held, type Fire } from '../sim/player';
+import { WEAPONS, stats } from '../sim/weapons';
+import type { Assets } from './assets';
+import { Fx } from './fx';
+import { FOG, globals } from './materials';
+import { grade } from './PostFx';
+import { ViewModel } from './viewmodel';
+import { weaponParts } from './weaponModels';
+import { TorchLights, aimSun, buildWorld, skyLight, snowfall } from './world';
+import type { Session } from '../client/session';
+import level from '../world/level.json';
+
+const TEAM_COLOURS = ['#7fa8dc', '#d2553f'];
+let key = 0;
+
+export function Scene({ assets }: { assets: Assets }) {
+  const { gl, scene, camera, size } = useThree();
+  const quality = useGame((s) => s.settings.quality);
+  const world = useMemo(() => buildWorld(assets), [assets]);
+  const kit = useMemo(() => ({ parts: weaponParts(assets), models: new Models(assets) }), [assets]);
+  const sun = useMemo(() => skyLight(quality === 'high' ? 2048 : quality === 'medium' ? 1536 : 1024), [quality]);
+  const snow = useMemo(() => snowfall(quality === 'high' ? 2600 : quality === 'medium' ? 1400 : 500), [quality]);
+  const torches = useMemo(() => new TorchLights(), []);
+  const live = useRef({ session: null as Session | null, rigs: new Map<number, { rig: Rig; house: string; step: number }>(), fx: null as Fx | null, vm: null as ViewModel | null, hurt: 0, shake: 0, steps: 0, hudT: 0, frames: 0, fpsT: 0, fps: 0, reloading: false, lastPhase: -1, dead: 0, group: new THREE.Group() });
+
+  useEffect(() => {
+    scene.environment = assets.env; scene.environmentIntensity = 0.75;
+    scene.fog = new THREE.FogExp2(FOG, 0.0135);
+    camera.rotation.order = 'YXZ';
+    scene.add(live.current.group, camera);
+    const l = live.current;
+    return () => { l.group.removeFromParent(); };
+  }, [assets, scene, camera]);
+
+  // Compile every shader up front so the first shot does not hitch.
+  useEffect(() => {
+    let on = true;
+    const warm = new THREE.Group();
+    const rigs = Array.from({ length: VARIANTS * 2 }, (_, i) => new Rig(kit.models.fighter(i % 2 ? 'ashmark' : 'varrow', i >> 1), kit.parts)), vm = new ViewModel(kit.parts, kit.models, 'varrow'), fx = new Fx(kit.parts, true, []);
+    warm.add(...rigs.map((r) => r.root), vm.root, fx.root); warm.position.y = -50; scene.add(warm);
+    gl.compileAsync(scene, camera).catch(() => {}).finally(() => { warm.removeFromParent(); if (on) useGame.getState().set({ ready: true }); });
+    return () => { on = false; };
+  }, [gl, scene, camera, kit]);
+
+  useFrame((_, raw) => {
+    const dt = Math.min(raw, 0.1), g = useGame.getState(), l = live.current, s = rt.session, input = rt.input, cam = camera as THREE.PerspectiveCamera;
+    globals.uTime.value += dt;
+    (snow.material as THREE.ShaderMaterial).uniforms.uScale.value = size.height;
+    if (s !== l.session) begin(s);
+    if (!s || !input) { // menu: a slow drift across the yard towards the keep
+      const t = globals.uTime.value * 0.035;
+      cam.position.set(Math.sin(t) * 6.5 + 1, 2.5 + Math.sin(t * 1.7) * 0.5, 15.5 + Math.cos(t * 0.8) * 1.6); cam.lookAt(Math.sin(t * 0.6) * 1.5, 4.7, -14);
+      fov(cam, 52); aimSun(sun, 0, 2); torches.update(cam.position.x, cam.position.z - 8, globals.uTime.value);
+      fps(raw); return;
+    }
+
+    input.frame(dt);
+    s.frame(dt, input);
+    const snap = s.snap, me = snap?.me, b = s.view;
+    if (!snap || !me) return;
+    const alive = snap.players.find((p) => p.id === s.me)?.alive ?? false, load = held(b, me.loadout), w = stats(load);
+
+    // ---- other fighters
+    const seen = new Set<number>();
+    const teams = MODES[s.mode].teams;
+    for (const p of s.others) {
+      seen.add(p.id);
+      const house = teams ? (p.team === 0 ? 'varrow' : 'ashmark') : p.id % 2 ? 'ashmark' : 'varrow';
+      let r = l.rigs.get(p.id);
+      if (r && r.house !== house) { r.rig.dispose(); r = undefined; }
+      if (!r) { r = { rig: new Rig(kit.models.fighter(house, p.id % VARIANTS), kit.parts), house, step: 0 }; l.rigs.set(p.id, r); l.group.add(r.rig.root); }
+      r.rig.update(p, dt, Math.hypot(p.x - b.x, p.z - b.z) / input.zoom);
+      // Bodies do not block each other, so never draw one from the inside.
+      r.rig.root.visible = Math.hypot(p.x - b.x, p.z - b.z) > 0.6 || Math.abs(p.y - b.y) > 1.8;
+      const v = Math.hypot(p.vx, p.vz);
+      if (p.alive && p.grounded && p.stance === 0 && (r.step += v * dt) > 1.9) { r.step = 0; sound.step([p.x, p.y, p.z], v > 5); }
+    }
+    for (const [id, r] of l.rigs) if (!seen.has(id)) { r.rig.dispose(); l.rigs.delete(id); }
+
+    // ---- camera
+    l.dead = alive ? 0 : Math.min(1, l.dead + dt * 1.8);
+    l.shake *= Math.exp(-7 * dt); l.hurt *= Math.exp(-1.7 * dt);
+    const shake = l.shake * 0.02, t = globals.uTime.value;
+    const speed = Math.hypot(b.vx, b.vz), roll = b.stance === 2 ? 0.055 : 0;
+    cam.position.set(b.x, b.y + THREE.MathUtils.lerp(b.eye, 0.35, l.dead * l.dead), b.z);
+    cam.rotation.set(input.pitch * (1 - l.dead * 0.6) + Math.sin(t * 61) * shake, input.yaw + Math.sin(t * 53) * shake, roll + l.dead * 1.1 + Math.sin(t * 47) * shake);
+    if (b.grounded && alive && b.stance !== 2 && (l.steps += speed * dt) > (speed > 5 ? 2.1 : 1.7)) { l.steps = 0; if (speed > 1) sound.step(undefined, speed > 5); }
+    const zoom = 1 + (w.zoom - 1) * b.ads;
+    input.zoom = zoom;
+    const wide = g.settings.fov + (speed > 5.4 ? 4 : 0);
+    fov(cam, (2 * Math.atan(Math.tan((wide * Math.PI) / 360) / zoom) * 180) / Math.PI);
+    cam.updateMatrixWorld();
+    sound.listen(b.x, b.z, input.yaw);
+
+    const scoped = load.optic === 'longGlass' && b.ads > 0.85;
+    b.yaw = input.yaw; b.pitch = input.pitch;
+    l.vm!.update(b, load, dt, alive && !scoped);
+    const reloading = b.reloadT > 0;
+    if (reloading && !l.reloading && w.type !== 'bow') sound.reload(w.reload);
+    l.reloading = reloading;
+
+    l.fx!.update(dt, snap.arrows, snap.points, snap.keg, (team) => (team < 0 ? '#c9c4b8' : TEAM_COLOURS[team]));
+    aimSun(sun, b.x - Math.sin(input.yaw) * 7, b.z - Math.cos(input.yaw) * 7);
+    torches.update(b.x - Math.sin(input.yaw) * 3, b.z - Math.cos(input.yaw) * 3, t);
+    grade.hurt(Math.min(1, l.hurt + (alive ? Math.max(0, 0.75 - me.hp / 60) : 0.8)));
+    markers(s, cam, me.loadout ? snap.players.find((p) => p.id === s.me)!.team : 0);
+    fps(raw);
+
+    if ((l.hudT += dt) > 0.05) {
+      l.hudT = 0;
+      const mv = speed / 4.1, hud: Hud = {
+        hp: Math.ceil(me.hp), alive, respawn: Math.ceil(me.respawn), shield: me.shield > 0,
+        mag: b.mag[b.slot], reserve: b.reserve[b.slot], weapon: w.name, other: WEAPONS[(b.slot === 0 ? me.loadout.secondary : me.loadout.primary).id].name, melee: w.type === 'melee',
+        reloading: reloading ? Math.round((1 - b.reloadT / w.reload) * 20) / 20 : 0, charge: Math.round(b.charge * 20) / 20,
+        spread: Math.round((w.type === 'bow' ? 0.03 * (1.1 - b.charge) : w.hip * (1 - b.ads) + w.bloom * b.heat + 0.012 * mv + (b.grounded ? 0 : 0.05)) * 200) / 200, ads: Math.round(b.ads * 5) / 5, scoped,
+        phase: snap.phase, timer: Math.max(0, Math.ceil(snap.timer)), scores: snap.scores, round: snap.round, myTeam: snap.players.find((p) => p.id === s.me)!.team, attackers: snap.attackers, keg: snap.keg.site,
+        points: snap.points.map((p) => ({ id: p.id, owner: p.owner, progress: Math.round(p.progress * 50) / 50, by: p.by })), use: Math.round(me.use * 50) / 50, can: me.can, me: s.me, ping: s.ping, fps: l.fps,
+      };
+      g.patchHud(hud);
+      if (g.roster !== s.roster) g.set({ roster: s.roster });
+    }
+  }, -1);
+
+  /** Build or tear down everything that belongs to one match. */
+  function begin(s: Session | null) {
+    const l = live.current;
+    l.session = s;
+    for (const r of l.rigs.values()) r.rig.dispose();
+    l.rigs.clear(); l.fx?.root.removeFromParent(); l.vm?.root.removeFromParent();
+    l.fx = l.vm = null; l.hurt = l.shake = 0; grade.hurt(0);
+    if (rt.markers) rt.markers.replaceChildren();
+    if (!s) return;
+    const m = MODES[s.mode];
+    l.fx = new Fx(kit.parts, m.kind === 'search', m.kind === 'domination' ? (Object.entries(pointsOf())).map(([id, [x, z]]) => ({ id, x, z, owner: -1, progress: 0, by: -1 })) : []);
+    l.vm = new ViewModel(kit.parts, kit.models, 'varrow');
+    l.group.add(l.fx.root); camera.add(l.vm.root);
+    s.onFire = (f) => fired(s, f);
+    s.onEvent = (e) => event(s, e);
+  }
+
+  /** Our own weapon: shown immediately, without waiting for the server. */
+  function fired(s: Session, f: Fire) {
+    const l = live.current, input = rt.input!, me = s.snap?.me; if (!me) return;
+    const load = held(s.view, me.loadout), big = load.id === 'musket' || load.id === 'longrifle';
+    if (f.kind === 'swing') { sound.whoosh(f.cleave); return; }
+    if (f.kind === 'melee') return;
+    if (f.kind === 'arrow') { sound.twang(); input.kick(...f.kick); l.vm!.fire(false); return; }
+    const w = stats(load), d = direction(input.yaw + f.spread[0], input.pitch + f.spread[1]), o = camera.position, t = rayWorld(o.x, o.y, o.z, ...d, 120), h = [o.x + d[0] * t, o.y + d[1] * t, o.z + d[2] * t] as const;
+    const at = l.vm!.muzzle(new THREE.Vector3());
+    if (!w.quiet) l.fx!.muzzle(at, d, big);
+    l.fx!.tracer(at, h);
+    if (t < 119) l.fx!.impact(h, [o.x, o.y, o.z], false);
+    sound.shot(load.id, w.quiet);
+    l.vm!.fire(big); l.shake = Math.max(l.shake, big ? 0.6 : 0.12);
+    input.kick(...f.kick);
+  }
+
+  function event(s: Session, e: MatchEvent) {
+    const l = live.current, g = useGame.getState(), other = (id: number) => s.others.find((p) => p.id === id), spot = (id: number): [number, number, number] | undefined => { const p = other(id); return p && [p.x, p.y + 1, p.z]; };
+    switch (e.e) {
+      case 'shot': {
+        if (e.id === s.me) { if (e.flesh) l.fx?.impact(e.h, e.o, true); break; }
+        const r = l.rigs.get(e.id), at = r ? r.rig.muzzle(new THREE.Vector3()) : new THREE.Vector3(...e.o), dir = new THREE.Vector3(...e.h).sub(at).normalize();
+        r?.rig.kick();
+        if (!e.quiet) l.fx?.muzzle(at, [dir.x, dir.y, dir.z], e.w !== 'repeater');
+        l.fx?.tracer(at, e.h); l.fx?.impact(e.h, e.o, e.flesh);
+        sound.shot(e.w, e.quiet, e.o); if (!e.flesh) sound.dirt(e.h); break;
+      }
+      case 'swing': if (e.id !== s.me) sound.whoosh(e.cleave, spot(e.id)); break;
+      case 'loose': if (e.id !== s.me) sound.twang(e.o); break;
+      case 'stick': if (!e.flesh) l.fx?.stick(e.h); else l.fx?.impact(e.h, e.h, true); sound.thud(e.h, 0.25); break;
+      case 'hit':
+        if (e.by === s.me) { sound.marker(e.head); hitmark(e.head); sound.clang(spot(e.to), 0.12); }
+        if (e.to === s.me) { l.hurt = Math.min(1, l.hurt + e.dmg / 70); l.shake = Math.min(1.4, l.shake + e.dmg / 60); sound.hurt(); arrowTo(e.from); }
+        break;
+      case 'kill': {
+        const row = (id: number) => s.roster.find((r) => r.id === id), by = row(e.by), to = row(e.to), entry: FeedRow = { key: ++key, by: by?.name ?? '', to: to?.name ?? '?', weapon: e.by ? WEAPONS[e.w].name : 'Powder keg', head: e.head, byTeam: by?.team ?? -1, toTeam: to?.team ?? -1, mine: e.by === s.me || e.to === s.me };
+        g.set({ feed: [...g.feed.slice(-4), entry], ...(e.by === s.me ? { banner: { key: ++key, title: e.head ? 'Headshot' : 'Slain', sub: to?.name } } : {}) });
+        if (e.by === s.me) sound.killed(); break;
+      }
+      case 'capture': g.set({ banner: { key: ++key, title: `${TEAM_NAMES[e.team]} holds ${POINT_NAMES[e.p]}` } }); sound.horn(); break;
+      case 'plant': g.set({ banner: { key: ++key, title: `Keg planted at ${e.site}`, sub: 'The fuse is burning' } }); sound.horn(); break;
+      case 'defuse': g.set({ banner: { key: ++key, title: 'Keg defused' } }); break;
+      case 'explode': if (s.snap) l.fx?.explode(s.snap.keg.x, s.snap.keg.z); l.shake = 2.2; sound.boom(); break;
+      case 'phase': {
+        const team = s.roster.find((r) => r.id === s.me)?.team;
+        if (e.phase === PHASE.live) { sound.horn(); g.set({ banner: { key: ++key, title: MODES[s.mode].kind === 'search' ? `Round ${s.snap?.round ?? 1}` : 'To arms' } }); }
+        if (e.phase === PHASE.roundEnd) g.set({ banner: { key: ++key, title: e.winner === team ? 'Round won' : 'Round lost', sub: e.reason } });
+        if (e.phase === PHASE.over) finish(s, e.winner);
+        break;
+      }
+    }
+  }
+
+  /** Offline results count towards the guest career; online ones are recorded by the server. */
+  function finish(s: Session, winner: number | null) {
+    sound.horn();
+    if (s.online) return;
+    const g = useGame.getState(), r = s.roster.find((q) => q.id === s.me), me = 'match' in s ? (s as { match: import('../sim/match').Match }).match.byId(s.me) : undefined;
+    if (!r || !me || g.account) return;
+    const c = g.career;
+    g.set({ career: { xp: c.xp + me.xp, kills: c.kills + me.kills, deaths: c.deaths + me.deaths, headshots: c.headshots + me.headshots, matches: c.matches + 1, wins: c.wins + (winner === me.team ? 1 : 0) } });
+    persist();
+  }
+
+  function fps(dt: number) {
+    const l = live.current; l.frames++; l.fpsT += dt;
+    if (l.fpsT >= 1) { l.fps = Math.round(l.frames / l.fpsT); l.frames = l.fpsT = 0; }
+  }
+
+  return (
+    <>
+      <primitive object={world} /><primitive object={snow} /><primitive object={sun} /><primitive object={sun.target} />
+      {torches.lights.map((t, i) => <primitive key={i} object={t} />)}
+    </>
+  );
+}
+
+const POINT_NAMES: Record<string, string> = { A: 'the Smithy', B: 'the Hearth', C: 'the Stables' };
+const pointsOf = () => level.points as unknown as Record<string, [number, number]>;
+
+function fov(cam: THREE.PerspectiveCamera, v: number) { if (Math.abs(cam.fov - v) > 0.01) { cam.fov = v; cam.updateProjectionMatrix(); } }
+
+// ---- HUD pieces that move every frame bypass React and write to the DOM directly.
+export const live2d = { hit: null as HTMLElement | null, compass: null as HTMLElement | null };
+function hitmark(head: boolean) {
+  const el = live2d.hit; if (!el) return;
+  el.style.color = head ? '#ff6a4d' : '#fff';
+  el.getAnimations().forEach((a) => a.cancel());
+  el.animate([{ opacity: 1, transform: 'translate(-50%,-50%) scale(1.35)' }, { opacity: 0, transform: 'translate(-50%,-50%) scale(0.95)' }], { duration: head ? 320 : 220, easing: 'ease-out' });
+}
+function arrowTo([x, z]: [number, number]) {
+  const el = live2d.compass, b = rt.session?.view; if (!el || !b) return;
+  const a = Math.atan2(-(x - b.x), -(z - b.z)) - b.yaw;
+  el.animate([{ opacity: 0.95 }, { opacity: 0 }], { duration: 1100 });
+  el.style.transform = `translate(-50%,-50%) rotate(${-a}rad)`;
+}
+const pv = new THREE.Vector3();
+function markers(s: Session, cam: THREE.Camera, team: number) {
+  const box = rt.markers; if (!box || !s.snap) return;
+  const list: { id: string; x: number; y: number; z: number; text: string; cls: string }[] = [], col = (t: number) => (t < 0 ? 'none' : t === team ? 'ours' : 'theirs');
+  for (const p of s.snap.points) list.push({ id: p.id, x: p.x, y: 2.7, z: p.z, text: p.id, cls: `point ${col(p.owner)}` });
+  if (MODES[s.mode].kind === 'search') { if (s.snap.keg.site) list.push({ id: 'keg', x: s.snap.keg.x, y: 1.2, z: s.snap.keg.z, text: '!', cls: 'point theirs' }); else for (const [k, [x, z]] of Object.entries(level.sites)) list.push({ id: k, x, y: 2.7, z, text: k, cls: 'point none' }); }
+  if (MODES[s.mode].teams) for (const p of s.others) if (p.alive && p.team === team) list.push({ id: `m${p.id}`, x: p.x, y: p.y + p.eye + 0.5, z: p.z, text: '', cls: 'mate' });
+  while (box.children.length < list.length) box.appendChild(document.createElement('div'));
+  for (let i = 0; i < box.children.length; i++) {
+    const el = box.children[i] as HTMLElement, m = list[i];
+    if (!m) { el.style.display = 'none'; continue; }
+    pv.set(m.x, m.y, m.z).project(cam);
+    const behind = pv.z > 1;
+    if (behind && m.cls === 'mate') { el.style.display = 'none'; continue; }
+    let x = behind ? -Math.sign(pv.x) * 0.92 : pv.x, y = behind ? -0.2 : pv.y;
+    if (m.cls !== 'mate') { x = Math.max(-0.92, Math.min(0.92, x)); y = Math.max(-0.7, Math.min(0.74, y)); }
+    el.style.display = ''; if (el.className !== m.cls) el.className = m.cls; if (el.textContent !== m.text) el.textContent = m.text;
+    el.style.transform = `translate(${((x + 1) / 2) * innerWidth}px, ${((1 - y) / 2) * innerHeight}px) translate(-50%,-50%)`;
+  }
+}

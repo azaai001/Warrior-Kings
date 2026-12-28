@@ -1,0 +1,97 @@
+import { Btn } from '../sim/player';
+import { useGame } from './store';
+
+const KEYS: Record<string, number> = {
+  Space: Btn.jump, KeyC: Btn.crouch, ControlLeft: Btn.crouch, ShiftLeft: Btn.sprint, ShiftRight: Btn.sprint, KeyR: Btn.reload, KeyF: Btn.use, KeyE: Btn.use, Digit1: Btn.slot1, Digit2: Btn.slot2,
+};
+const MOVE_KEYS: Record<string, [number, number]> = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+
+/** Keyboard, mouse, gamepad and touch folded into one intent. */
+export class Input {
+  yaw = 0; pitch = 0;
+  /** Reduced while aiming so the same hand movement covers the same screen distance. */
+  zoom = 1;
+  touch = { mx: 0, mz: 0, b: 0 };
+  private keys = new Set<string>();
+  private mouse = 0;
+  private latched = 0;
+  private recoil = 0;
+  private slot = 1;
+  private pad = { mx: 0, mz: 0, b: 0 };
+  private off: (() => void)[] = [];
+
+  constructor(private canvas: HTMLElement) {
+    const on = <K extends keyof WindowEventMap>(t: EventTarget, k: K, f: (e: WindowEventMap[K]) => void) => { t.addEventListener(k, f as EventListener); this.off.push(() => t.removeEventListener(k, f as EventListener)); };
+    on(window, 'keydown', (e) => {
+      const s = useGame.getState();
+      if (s.screen !== 'playing' || (e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (e.code === 'Tab') { e.preventDefault(); s.set({ scoreboard: true }); }
+      if (s.menuOpen) return;
+      if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab' || e.ctrlKey) e.preventDefault();
+      if (!e.repeat) this.latch(KEYS[e.code] ?? 0);
+      this.keys.add(e.code);
+    });
+    on(window, 'keyup', (e) => { this.keys.delete(e.code); if (e.code === 'Tab') useGame.getState().set({ scoreboard: false }); });
+    on(window, 'blur', () => this.clear());
+    on(window, 'mousemove', (e) => { if (this.locked) this.look(e.movementX, e.movementY); });
+    on(canvas, 'mousedown', (e) => {
+      const s = useGame.getState();
+      if (s.screen !== 'playing' || s.menuOpen) return;
+      if (!this.locked) { this.lock(); return; }
+      const b = e.button === 0 ? Btn.fire : e.button === 2 ? Btn.aim : 0;
+      this.mouse |= b; this.latch(b);
+    });
+    on(window, 'mouseup', (e) => { this.mouse &= ~(e.button === 0 ? Btn.fire : e.button === 2 ? Btn.aim : 0); });
+    on(canvas, 'wheel', (e) => { if (Math.abs(e.deltaY) > 4) this.swap(); });
+    on(canvas, 'contextmenu', (e) => e.preventDefault());
+    const change = () => { if (!this.locked && useGame.getState().screen === 'playing') { this.clear(); useGame.getState().set({ menuOpen: true }); } };
+    document.addEventListener('pointerlockchange', change);
+    this.off.push(() => document.removeEventListener('pointerlockchange', change));
+  }
+
+  get locked() { return document.pointerLockElement === this.canvas; }
+  lock() {
+    if (matchMedia('(pointer: coarse)').matches) return;
+    // Browsers refuse re-locking for about a second after Escape; the next click tries again.
+    try { void Promise.resolve(this.canvas.requestPointerLock()).catch(() => {}); } catch { /* unsupported */ }
+  }
+  clear() { this.keys.clear(); this.mouse = 0; this.latched = 0; this.touch.b = 0; this.touch.mx = this.touch.mz = 0; }
+  /** Remember short taps so a press between two ticks is never lost. */
+  latch(b: number) { this.latched |= b; if (b & Btn.slot1) this.slot = 1; if (b & Btn.slot2) this.slot = 2; }
+  swap() { this.latch(this.slot === 1 ? Btn.slot2 : Btn.slot1); }
+
+  look(dx: number, dy: number) {
+    const { sensitivity, invertY } = useGame.getState().settings, k = (0.0021 * sensitivity) / this.zoom;
+    this.yaw -= dx * k;
+    this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * k * (invertY ? -1 : 1)));
+    if (dy > 0) this.recoil = Math.max(0, this.recoil - dy * k); // pulling down counts as recovery
+  }
+
+  kick(v: number, h: number) { this.pitch = Math.min(1.5, this.pitch + v); this.yaw += h; this.recoil += v * 0.6; }
+
+  frame(dt: number) {
+    if (!(this.buttons() & Btn.fire) && this.recoil > 0) { const r = Math.min(this.recoil, (this.recoil * 9 + 0.02) * dt); this.pitch -= r; this.recoil -= r; }
+    const p = navigator.getGamepads?.()[0];
+    this.pad.mx = this.pad.mz = this.pad.b = 0;
+    if (!p) return;
+    const dz = (v: number) => (Math.abs(v) < 0.14 ? 0 : v), held = (i: number) => p.buttons[i]?.pressed;
+    this.pad.mx = dz(p.axes[0]); this.pad.mz = -dz(p.axes[1]);
+    this.look(dz(p.axes[2]) ** 3 * 1400 * dt, dz(p.axes[3]) ** 3 * 1000 * dt);
+    for (const [i, b] of [[0, Btn.jump], [1, Btn.crouch], [2, Btn.reload | Btn.use], [6, Btn.aim], [7, Btn.fire], [10, Btn.sprint]]) if (held(i)) this.pad.b |= b;
+    if (held(3) && !this.padSwap) this.swap();
+    this.padSwap = !!held(3);
+  }
+  private padSwap = false;
+
+  private buttons() { let b = this.mouse | this.touch.b | this.pad.b; for (const k of this.keys) b |= KEYS[k] ?? 0; return b; }
+
+  /** Consume the current intent for one simulation tick. */
+  sample() {
+    let mx = this.touch.mx + this.pad.mx, mz = this.touch.mz + this.pad.mz;
+    for (const k of this.keys) { const m = MOVE_KEYS[k]; if (m) { mx += m[0]; mz += m[1]; } }
+    const b = this.buttons() | this.latched;
+    this.latched = 0;
+    return { mx: Math.max(-1, Math.min(1, mx)), mz: Math.max(-1, Math.min(1, mz)), yaw: this.yaw, pitch: this.pitch, b };
+  }
+  dispose() { this.off.forEach((f) => f()); }
+}

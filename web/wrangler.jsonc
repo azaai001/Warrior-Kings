@@ -1,0 +1,7 @@
+// The website on Cloudflare: static files only. The match server is a separate Node program and runs elsewhere.
+{
+  "name": "warrior-kings",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./out", "not_found_handling": "404-page" },
+  "routes": [{ "pattern": "beninwarriorkings.com", "custom_domain": true }]
+}
