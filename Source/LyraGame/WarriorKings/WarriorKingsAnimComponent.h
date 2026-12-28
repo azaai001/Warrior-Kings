@@ -19,6 +19,7 @@ public:
 	UWarriorKingsAnimComponent();
 
 	bool LoadWarrior(USceneComponent* Parent, const FVector& RelativeLocation);
+	/** Ground speed in cm/s. Picks idle, walk, run or sprint and sets how fast the legs turn over. */
 	void SetLocomotion(float Speed);
 	void SetEquippedWeapon(EWarriorKingsWeapon Weapon);
 	void PlayAttack();
@@ -30,6 +31,7 @@ public:
 	FVector GetMuzzleWorldLocation() const;
 	FVector GetArrowWorldLocation() const;
 	bool IsLoaded() const { return bLoaded; }
+	bool IsAttacking() const { return bAttacking; }
 	bool HasCeremonialEben() const { return EbenMesh != nullptr; }
 	bool HasRangedWeapons() const { return RifleMesh != nullptr && BowMesh != nullptr; }
 	EWarriorKingsWeapon GetEquippedWeapon() const { return EquippedWeapon; }
@@ -37,8 +39,20 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:
+	/** One playing clip. Newer layers fade in over older ones, so an interrupted fade never jumps. */
+	struct FPoseLayer
+	{
+		int32 Clip = INDEX_NONE;
+		float Time = 0.0f;
+		float Alpha = 1.0f;
+		float FadeTime = 0.0f;
+		bool bStride = false;
+	};
+
 	void ApplyPose();
 	void ChooseClip();
+	void StartClip(int32 Clip, bool bStride, float FadeTime);
+	void AdvanceLayers(float DeltaTime);
 	void RefreshBladeVisibility();
 	UProceduralMeshComponent* CreatePart(USceneComponent* Parent, const FVector& RelativeLocation);
 
@@ -64,14 +78,17 @@ private:
 	TObjectPtr<USceneComponent> MeshParent;
 
 	FVector MeshRelativeLocation = FVector::ZeroVector;
-	FString CurrentClip = TEXT("Sword_Idle");
-	float ClipTime = 0.0f;
+	TArray<FPoseLayer> Layers;
+	// Blended bone matrices for this frame, shared by every part.
+	TArray<float> Palette;
+	// Where the stride is, 0 to 1. All walk, run and sprint clips share it, so switching between them keeps the same foot forward.
+	float StridePhase = 0.0f;
 	float Speed = 0.0f;
-	float PlayRate = 1.0f;
 	bool bAttacking = false;
 	bool bLoaded = false;
 	bool bCeremonialHeld = false;
 	bool bWarriorHidden = false;
+	bool bBodyWasHidden = false;
 	bool bRifleShotPending = false;
 	bool bBowReleasePending = false;
 	bool bRifleShotArmed = false;

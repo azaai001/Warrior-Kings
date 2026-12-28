@@ -282,32 +282,50 @@ namespace WarriorAnim
 		}
 	}
 
-	static const FClip* FindClip(const FString& Name)
+	struct FGait
 	{
-		for (const FClip& Clip : GAsset.Clips)
+		const TCHAR* Name;
+		// Used up to this speed, in cm/s.
+		float MaxSpeed;
+		// Speed at which the feet of this clip stay put on the ground at normal playback. Measured from the baked clips.
+		float GroundSpeed;
+	};
+
+	static const FGait Gaits[] = {
+		{ TEXT("Walk"), 200.0f, 98.0f },
+		{ TEXT("Run"), 590.0f, 452.0f },
+		{ TEXT("Sprint"), TNumericLimits<float>::Max(), 626.0f }
+	};
+
+	constexpr float IdleSpeed = 20.0f;
+	constexpr float MinPlayRate = 0.6f;
+	constexpr float MaxPlayRate = 1.6f;
+	constexpr float StrideFade = 0.18f;
+	constexpr float IdleFade = 0.15f;
+	constexpr float AttackFade = 0.08f;
+
+	static const FGait& GaitFor(float Speed)
+	{
+		for (const FGait& Gait : Gaits)
 		{
-			if (Clip.Name == Name)
+			if (Speed <= Gait.MaxSpeed)
 			{
-				return &Clip;
+				return Gait;
 			}
 		}
-		return GAsset.Clips.Num() > 0 ? &GAsset.Clips[0] : nullptr;
+		return Gaits[UE_ARRAY_COUNT(Gaits) - 1];
 	}
 
-	static FVector TransformPoint(const float* Matrix, const FVector& Point)
+	static int32 FindClip(const FString& Name)
 	{
-		return FVector(
-			Matrix[0] * Point.X + Matrix[1] * Point.Y + Matrix[2] * Point.Z + Matrix[3],
-			Matrix[4] * Point.X + Matrix[5] * Point.Y + Matrix[6] * Point.Z + Matrix[7],
-			Matrix[8] * Point.X + Matrix[9] * Point.Y + Matrix[10] * Point.Z + Matrix[11]);
+		return GAsset.Clips.IndexOfByPredicate([&Name](const FClip& Clip) { return Clip.Name == Name; });
 	}
 
-	static FVector TransformNormal(const float* Matrix, const FVector& Normal)
+	/** Looping clips repeat their first frame at the end. Playing that frame too would freeze the legs once per stride. */
+	static float ClipDuration(const FClip& Clip)
 	{
-		return FVector(
-			Matrix[0] * Normal.X + Matrix[1] * Normal.Y + Matrix[2] * Normal.Z,
-			Matrix[4] * Normal.X + Matrix[5] * Normal.Y + Matrix[6] * Normal.Z,
-			Matrix[8] * Normal.X + Matrix[9] * Normal.Y + Matrix[10] * Normal.Z).GetSafeNormal();
+		const int32 Frames = Clip.bLoop ? Clip.FrameCount - 1 : Clip.FrameCount;
+		return static_cast<float>(FMath::Max(Frames, 1)) / FMath::Max(Clip.Fps, 1.0f);
 	}
 }
 
@@ -343,6 +361,7 @@ bool UWarriorKingsAnimComponent::LoadWarrior(USceneComponent* Parent, const FVec
 	}
 
 	bLoaded = true;
+	ChooseClip();
 	ApplyPose();
 	if (BodyMesh == nullptr || BodyMesh->GetNumSections() == 0 || SwordMesh == nullptr || SwordMesh->GetNumSections() == 0)
 	{
@@ -384,7 +403,6 @@ bool UWarriorKingsAnimComponent::LoadWarrior(USceneComponent* Parent, const FVec
 	{
 		WarriorAnim::ApplyMaterial(EbenMesh, GetOwner(), WarriorAnim::LoadTexture(TEXT("Eben.png"), WarriorAnim::GEbenTexture));
 	}
-	bMaterialsApplied = true;
 	RefreshBladeVisibility();
 	return true;
 }
@@ -397,32 +415,25 @@ void UWarriorKingsAnimComponent::SetLocomotion(float InSpeed)
 void UWarriorKingsAnimComponent::SetEquippedWeapon(EWarriorKingsWeapon Weapon)
 {
 	EquippedWeapon = Weapon;
-	if (!bAttacking)
-	{
-		ChooseClip();
-	}
+	ChooseClip();
 	RefreshBladeVisibility();
 }
 
 void UWarriorKingsAnimComponent::PlayAttack()
 {
 	bAttacking = true;
-	ClipTime = 0.0f;
-	PlayRate = 1.0f;
 	bRifleShotArmed = EquippedWeapon == EWarriorKingsWeapon::Rifle;
 	bBowReleaseArmed = EquippedWeapon == EWarriorKingsWeapon::Bow;
+	const TCHAR* Name = TEXT("Sword_Attack");
 	if (EquippedWeapon == EWarriorKingsWeapon::Rifle)
 	{
-		CurrentClip = TEXT("Rifle_Fire");
+		Name = TEXT("Rifle_Fire");
 	}
 	else if (EquippedWeapon == EWarriorKingsWeapon::Bow)
 	{
-		CurrentClip = TEXT("Bow_Shoot");
+		Name = TEXT("Bow_Shoot");
 	}
-	else
-	{
-		CurrentClip = TEXT("Sword_Attack");
-	}
+	StartClip(WarriorAnim::FindClip(Name), false, WarriorAnim::AttackFade);
 }
 
 bool UWarriorKingsAnimComponent::ConsumeRifleShot()
@@ -486,11 +497,26 @@ void UWarriorKingsAnimComponent::RefreshBladeVisibility()
 	const bool bShowRifle = !bWarriorHidden && !bCeremonialHeld && EquippedWeapon == EWarriorKingsWeapon::Rifle;
 	const bool bShowBow = !bWarriorHidden && !bCeremonialHeld && EquippedWeapon == EWarriorKingsWeapon::Bow;
 	const bool bShowEben = !bWarriorHidden && bCeremonialHeld && EbenMesh != nullptr;
-	if (SwordMesh) { SwordMesh->SetHiddenInGame(!bShowAda); }
-	if (RifleMesh) { RifleMesh->SetHiddenInGame(!bShowRifle); }
-	if (BowMesh) { BowMesh->SetHiddenInGame(!bShowBow); }
-	if (ArrowMesh) { ArrowMesh->SetHiddenInGame(!bShowBow); }
-	if (EbenMesh) { EbenMesh->SetHiddenInGame(!bShowEben); }
+	bool bNewlyShown = BodyMesh != nullptr && !BodyMesh->bHiddenInGame && bBodyWasHidden;
+	bBodyWasHidden = BodyMesh != nullptr && BodyMesh->bHiddenInGame;
+	const auto Show = [&bNewlyShown](UProceduralMeshComponent* Mesh, bool bShow)
+	{
+		if (Mesh != nullptr)
+		{
+			bNewlyShown |= bShow && Mesh->bHiddenInGame;
+			Mesh->SetHiddenInGame(!bShow);
+		}
+	};
+	Show(SwordMesh, bShowAda);
+	Show(RifleMesh, bShowRifle);
+	Show(BowMesh, bShowBow);
+	Show(ArrowMesh, bShowBow);
+	Show(EbenMesh, bShowEben);
+	if (bLoaded && bNewlyShown)
+	{
+		// Hidden parts are not skinned, so bring this one up to date before it is drawn.
+		ApplyPose();
+	}
 }
 
 void UWarriorKingsAnimComponent::ChooseClip()
@@ -499,28 +525,63 @@ void UWarriorKingsAnimComponent::ChooseClip()
 	{
 		return;
 	}
-	PlayRate = 1.0f;
-	if (EquippedWeapon == EWarriorKingsWeapon::Rifle)
+	const bool bStride = Speed > WarriorAnim::IdleSpeed;
+	const TCHAR* Gait = WarriorAnim::GaitFor(Speed).Name;
+	FString Name;
+	if (EquippedWeapon == EWarriorKingsWeapon::Ada)
 	{
-		CurrentClip = Speed > 20.0f ? TEXT("Rifle_Walk") : TEXT("Rifle_Idle");
-		PlayRate = Speed > 450.0f ? 1.45f : 1.0f;
-	}
-	else if (EquippedWeapon == EWarriorKingsWeapon::Bow)
-	{
-		CurrentClip = Speed > 20.0f ? TEXT("Bow_Walk") : TEXT("Bow_Idle");
-		PlayRate = Speed > 450.0f ? 1.45f : 1.0f;
-	}
-	else if (Speed > 450.0f)
-	{
-		CurrentClip = TEXT("Run");
-	}
-	else if (Speed > 20.0f)
-	{
-		CurrentClip = TEXT("Walk");
+		Name = bStride ? Gait : TEXT("Sword_Idle");
 	}
 	else
 	{
-		CurrentClip = TEXT("Sword_Idle");
+		Name = FString(EquippedWeapon == EWarriorKingsWeapon::Rifle ? TEXT("Rifle_") : TEXT("Bow_")) + (bStride ? Gait : TEXT("Idle"));
+	}
+	const int32 Clip = WarriorAnim::FindClip(Name);
+	if (Layers.Num() == 0 || Layers.Last().Clip != Clip)
+	{
+		StartClip(Clip, bStride, bStride ? WarriorAnim::StrideFade : WarriorAnim::IdleFade);
+	}
+}
+
+void UWarriorKingsAnimComponent::StartClip(int32 Clip, bool bStride, float FadeTime)
+{
+	if (!WarriorAnim::GAsset.Clips.IsValidIndex(Clip))
+	{
+		// A missing clip shows the first one, so a wrong file is visible instead of freezing the warrior.
+		Clip = 0;
+	}
+	FPoseLayer Layer;
+	Layer.Clip = Clip;
+	Layer.bStride = bStride;
+	Layer.FadeTime = FadeTime;
+	Layer.Alpha = Layers.Num() == 0 ? 1.0f : 0.0f;
+	Layers.Add(Layer);
+	if (Layers.Num() > 4)
+	{
+		Layers.RemoveAt(0);
+	}
+}
+
+void UWarriorKingsAnimComponent::AdvanceLayers(float DeltaTime)
+{
+	const WarriorAnim::FGait& Gait = WarriorAnim::GaitFor(Speed);
+	const float PlayRate = FMath::Clamp(Speed / Gait.GroundSpeed, WarriorAnim::MinPlayRate, WarriorAnim::MaxPlayRate);
+	for (int32 Index = Layers.Num() - 1; Index >= 0; --Index)
+	{
+		FPoseLayer& Layer = Layers[Index];
+		Layer.Time += DeltaTime;
+		Layer.Alpha = Layer.FadeTime > 0.0f ? FMath::Min(1.0f, Layer.Alpha + DeltaTime / Layer.FadeTime) : 1.0f;
+		if (Layer.Alpha >= 1.0f && Index > 0)
+		{
+			// Fully faded in: nothing below can be seen any more.
+			Layers.RemoveAt(0, Index);
+			break;
+		}
+	}
+	const FPoseLayer& Top = Layers.Last();
+	if (Top.bStride)
+	{
+		StridePhase = FMath::Frac(StridePhase + DeltaTime * PlayRate / WarriorAnim::ClipDuration(WarriorAnim::GAsset.Clips[Top.Clip]));
 	}
 }
 
@@ -532,67 +593,76 @@ void UWarriorKingsAnimComponent::TickComponent(float DeltaTime, ELevelTick TickT
 		return;
 	}
 
-	const FString Previous = CurrentClip;
 	ChooseClip();
-	if (CurrentClip != Previous)
+	const float PreviousTime = Layers.Last().Time;
+	AdvanceLayers(DeltaTime);
+	if (bAttacking)
 	{
-		ClipTime = 0.0f;
-	}
-	const float PreviousTime = ClipTime;
-	ClipTime += DeltaTime * PlayRate;
-	if (bAttacking && bRifleShotArmed && PreviousTime < 0.67f && ClipTime >= 0.67f)
-	{
-		bRifleShotPending = true;
-		bRifleShotArmed = false;
-	}
-	if (bAttacking && bBowReleaseArmed && PreviousTime < 1.29f && ClipTime >= 1.29f)
-	{
-		bBowReleasePending = true;
-		bBowReleaseArmed = false;
+		const float AttackTime = Layers.Last().Time;
+		if (bRifleShotArmed && PreviousTime < 0.67f && AttackTime >= 0.67f)
+		{
+			bRifleShotPending = true;
+			bRifleShotArmed = false;
+		}
+		if (bBowReleaseArmed && PreviousTime < 1.29f && AttackTime >= 1.29f)
+		{
+			bBowReleasePending = true;
+			bBowReleaseArmed = false;
+		}
+		if (AttackTime >= WarriorAnim::ClipDuration(WarriorAnim::GAsset.Clips[Layers.Last().Clip]))
+		{
+			bAttacking = false;
+			ChooseClip();
+		}
 	}
 	ApplyPose();
 }
 
 void UWarriorKingsAnimComponent::ApplyPose()
 {
-	const WarriorAnim::FClip* Clip = WarriorAnim::FindClip(CurrentClip);
-	if (Clip == nullptr || Clip->FrameCount <= 0 || BodyMesh == nullptr || SwordMesh == nullptr)
+	if (Layers.Num() == 0 || BodyMesh == nullptr || SwordMesh == nullptr)
 	{
 		return;
 	}
 
-	const float Duration = static_cast<float>(Clip->FrameCount) / FMath::Max(Clip->Fps, 1.0f);
-	if (bAttacking && ClipTime >= Duration)
+	// Blend whole bone matrices once per frame, then skin each visible vertex from the result.
+	const int32 PaletteSize = WarriorAnim::GAsset.BoneCount * 16;
+	Palette.SetNumUninitialized(PaletteSize);
+	bool bFirst = true;
+	for (const FPoseLayer& Layer : Layers)
 	{
-		bAttacking = false;
-		ChooseClip();
-		ClipTime = 0.0f;
-		return ApplyPose();
-	}
+		const WarriorAnim::FClip& Clip = WarriorAnim::GAsset.Clips[Layer.Clip];
+		if (Clip.FrameCount <= 0)
+		{
+			continue;
+		}
+		const float Duration = WarriorAnim::ClipDuration(Clip);
+		float SampleTime = FMath::Min(Layer.Time, Duration);
+		if (Layer.bStride)
+		{
+			SampleTime = StridePhase * Duration;
+		}
+		else if (Clip.bLoop)
+		{
+			SampleTime = FMath::Fmod(Layer.Time, Duration);
+		}
+		const float FrameFloat = SampleTime * Clip.Fps;
+		const int32 FrameA = FMath::Clamp(FMath::FloorToInt(FrameFloat), 0, Clip.FrameCount - 1);
+		const int32 FrameB = FMath::Min(FrameA + 1, Clip.FrameCount - 1);
+		const float Alpha = FMath::Clamp(FrameFloat - static_cast<float>(FrameA), 0.0f, 1.0f);
+		const float Weight = bFirst ? 1.0f : FMath::SmoothStep(0.0f, 1.0f, Layer.Alpha);
+		bFirst = false;
 
-	float SampleTime = ClipTime;
-	if (Clip->bLoop && Duration > 0.0f)
-	{
-		SampleTime = FMath::Fmod(ClipTime, Duration);
-	}
-	else
-	{
-		SampleTime = FMath::Min(ClipTime, Duration);
-	}
-
-	const float FrameFloat = SampleTime * Clip->Fps;
-	const int32 FrameA = FMath::Clamp(FMath::FloorToInt(FrameFloat), 0, Clip->FrameCount - 1);
-	const int32 FrameB = Clip->bLoop ? (FrameA + 1) % Clip->FrameCount : FMath::Min(FrameA + 1, Clip->FrameCount - 1);
-	const float Alpha = FMath::Clamp(FrameFloat - static_cast<float>(FrameA), 0.0f, 1.0f);
-
-	HeadRelativeLocation = FMath::Lerp(Clip->Heads[FrameA], Clip->Heads[FrameB], Alpha);
-	if (Clip->Muzzles.IsValidIndex(FrameA) && Clip->Muzzles.IsValidIndex(FrameB))
-	{
-		MuzzleRelativeLocation = FMath::Lerp(Clip->Muzzles[FrameA], Clip->Muzzles[FrameB], Alpha);
-	}
-	if (Clip->Arrows.IsValidIndex(FrameA) && Clip->Arrows.IsValidIndex(FrameB))
-	{
-		ArrowRelativeLocation = FMath::Lerp(Clip->Arrows[FrameA], Clip->Arrows[FrameB], Alpha);
+		const float* MatrixA = Clip.Matrices.GetData() + FrameA * PaletteSize;
+		const float* MatrixB = Clip.Matrices.GetData() + FrameB * PaletteSize;
+		for (int32 Index = 0; Index < PaletteSize; ++Index)
+		{
+			const float Value = MatrixA[Index] + (MatrixB[Index] - MatrixA[Index]) * Alpha;
+			Palette[Index] = Weight >= 1.0f ? Value : Palette[Index] + (Value - Palette[Index]) * Weight;
+		}
+		HeadRelativeLocation = FMath::Lerp(HeadRelativeLocation, FMath::Lerp(Clip.Heads[FrameA], Clip.Heads[FrameB], Alpha), Weight);
+		MuzzleRelativeLocation = FMath::Lerp(MuzzleRelativeLocation, FMath::Lerp(Clip.Muzzles[FrameA], Clip.Muzzles[FrameB], Alpha), Weight);
+		ArrowRelativeLocation = FMath::Lerp(ArrowRelativeLocation, FMath::Lerp(Clip.Arrows[FrameA], Clip.Arrows[FrameB], Alpha), Weight);
 	}
 
 	const bool bLegacyEben = WarriorAnim::GAsset.Meshes.Num() == 3;
@@ -613,7 +683,8 @@ void UWarriorKingsAnimComponent::ApplyPose()
 
 	for (int32 MeshIndex = 0; MeshIndex < WarriorAnim::GAsset.Meshes.Num() && MeshIndex < 6; ++MeshIndex)
 	{
-		if (Targets[MeshIndex] == nullptr)
+		// Skinning is the main cost, so leave out parts nobody can see. Every part is still built once, when it is loaded.
+		if (Targets[MeshIndex] == nullptr || (Targets[MeshIndex]->bHiddenInGame && Targets[MeshIndex]->GetNumSections() > 0))
 		{
 			continue;
 		}
@@ -637,31 +708,27 @@ void UWarriorKingsAnimComponent::ApplyPose()
 		for (int32 VertexIndex = 0; VertexIndex < Source.Vertices.Num(); ++VertexIndex)
 		{
 			const WarriorAnim::FVertex& Vertex = Source.Vertices[VertexIndex];
-			FVector Position = FVector::ZeroVector;
-			FVector Normal = FVector::ZeroVector;
+			const FVector3f Point(Vertex.Position);
+			const FVector3f Direction(Vertex.Normal);
+			FVector3f Position = FVector3f::ZeroVector;
+			FVector3f Normal = FVector3f::ZeroVector;
 			for (int32 Influence = 0; Influence < 4; ++Influence)
 			{
 				const float Weight = Vertex.Weights[Influence];
-				if (Weight <= 0.0f)
+				if (Weight <= 0.0f || Vertex.Bones[Influence] >= WarriorAnim::GAsset.BoneCount)
 				{
 					continue;
 				}
-				const int32 Bone = Vertex.Bones[Influence];
-				if (!Clip->Matrices.IsValidIndex((FrameA * WarriorAnim::GAsset.BoneCount + Bone) * 16 + 15))
-				{
-					continue;
-				}
-				const float* MatrixA = Clip->Matrices.GetData() + (FrameA * WarriorAnim::GAsset.BoneCount + Bone) * 16;
-				const float* MatrixB = Clip->Matrices.GetData() + (FrameB * WarriorAnim::GAsset.BoneCount + Bone) * 16;
-				const FVector PosA = WarriorAnim::TransformPoint(MatrixA, Vertex.Position);
-				const FVector PosB = WarriorAnim::TransformPoint(MatrixB, Vertex.Position);
-				const FVector NrmA = WarriorAnim::TransformNormal(MatrixA, Vertex.Normal);
-				const FVector NrmB = WarriorAnim::TransformNormal(MatrixB, Vertex.Normal);
-				Position += FMath::Lerp(PosA, PosB, Alpha) * Weight;
-				Normal += FMath::Lerp(NrmA, NrmB, Alpha) * Weight;
+				const float* M = Palette.GetData() + Vertex.Bones[Influence] * 16;
+				Position.X += Weight * (M[0] * Point.X + M[1] * Point.Y + M[2] * Point.Z + M[3]);
+				Position.Y += Weight * (M[4] * Point.X + M[5] * Point.Y + M[6] * Point.Z + M[7]);
+				Position.Z += Weight * (M[8] * Point.X + M[9] * Point.Y + M[10] * Point.Z + M[11]);
+				Normal.X += Weight * (M[0] * Direction.X + M[1] * Direction.Y + M[2] * Direction.Z);
+				Normal.Y += Weight * (M[4] * Direction.X + M[5] * Direction.Y + M[6] * Direction.Z);
+				Normal.Z += Weight * (M[8] * Direction.X + M[9] * Direction.Y + M[10] * Direction.Z);
 			}
-			Positions[VertexIndex] = Position;
-			Normals[VertexIndex] = Normal.GetSafeNormal();
+			Positions[VertexIndex] = FVector(Position);
+			Normals[VertexIndex] = FVector(Normal.GetSafeNormal());
 		}
 
 		if (Targets[MeshIndex]->GetNumSections() == 0)

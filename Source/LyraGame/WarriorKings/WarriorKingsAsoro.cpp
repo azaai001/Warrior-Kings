@@ -26,6 +26,29 @@
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WarriorKingsAsoro)
 
+namespace WarriorSprint
+{
+	// Speeds in cm/s: 100 is one metre per second.
+	constexpr float JogSpeed = 500.0f;
+	constexpr float SprintSpeed = 720.0f;
+	constexpr float SprintSpeedRanged = 670.0f;
+	constexpr float TacticalSpeed = 850.0f;
+	constexpr float TacticalSpeedRanged = 800.0f;
+
+	constexpr float DoubleTapTime = 0.3f;
+	// Tactical sprint with the rifle or bow lasts this long. With the ada it has no limit.
+	constexpr float StaminaSeconds = 4.0f;
+	constexpr float StaminaRestSeconds = 1.0f;
+	constexpr float StaminaRefillSeconds = 5.0f;
+	constexpr float StaminaToStart = 1.0f;
+	// How long the rifle or bow needs to come up after a sprint.
+	constexpr float SprintOutSeconds = 0.2f;
+
+	constexpr float SprintWiden = 6.0f;
+	constexpr float TacticalWiden = 10.0f;
+	constexpr float ViewEaseSpeed = 7.0f;
+}
+
 AWarriorKingsAsoro::AWarriorKingsAsoro()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -33,8 +56,11 @@ AWarriorKingsAsoro::AWarriorKingsAsoro()
 	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
 	bUseControllerRotationYaw = false;
 	GetCharacterMovement()->bOrientRotationToMovement = true;
-	GetCharacterMovement()->RotationRate = FRotator(0.0f, 540.0f, 0.0f);
-	GetCharacterMovement()->MaxWalkSpeed = 620.0f;
+	GetCharacterMovement()->RotationRate = FRotator(0.0f, 1080.0f, 0.0f);
+	GetCharacterMovement()->MaxWalkSpeed = WarriorSprint::JogSpeed;
+	GetCharacterMovement()->MaxAcceleration = 5000.0f;
+	GetCharacterMovement()->BrakingDecelerationWalking = 4500.0f;
+	GetCharacterMovement()->GroundFriction = 10.0f;
 	GetCharacterMovement()->JumpZVelocity = 520.0f;
 
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
@@ -65,6 +91,8 @@ AWarriorKingsAsoro::AWarriorKingsAsoro()
 void AWarriorKingsAsoro::BeginPlay()
 {
 	Super::BeginPlay();
+	TacticalStamina = WarriorSprint::StaminaSeconds;
+	BaseFieldOfView = FollowCamera->FieldOfView;
 	BuildArmor();
 	ApplyMaskVisual();
 }
@@ -128,6 +156,11 @@ void AWarriorKingsAsoro::Tick(float DeltaSeconds)
 	{
 		PollControls(DeltaSeconds);
 	}
+	else
+	{
+		StopSprint();
+	}
+	UpdateSprintView(DeltaSeconds);
 }
 
 void AWarriorKingsAsoro::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -138,6 +171,7 @@ void AWarriorKingsAsoro::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 void AWarriorKingsAsoro::SetCombatEnabled(bool bEnabled)
 {
 	bCombatEnabled = bEnabled;
+	bFireQueued = false;
 }
 
 void AWarriorKingsAsoro::ReceiveStrikeDamage(float Damage)
@@ -187,6 +221,11 @@ FString AWarriorKingsAsoro::GetStatusLine() const
 	if (IsVanished())
 	{
 		Line += TEXT("   Vanished");
+	}
+	if (EquippedWeapon != EWarriorKingsWeapon::Ada && TacticalStamina < WarriorSprint::StaminaSeconds)
+	{
+		// In steps of ten, so the on-screen text is not rebuilt every frame.
+		Line += FString::Printf(TEXT("   Stamina %d%%"), FMath::RoundToInt(TacticalStamina / WarriorSprint::StaminaSeconds * 10.0f) * 10);
 	}
 	return Line;
 }
@@ -265,6 +304,7 @@ void AWarriorKingsAsoro::SelectWeapon(EWarriorKingsWeapon Weapon)
 		return;
 	}
 	EquippedWeapon = Weapon;
+	bFireQueued = false;
 	if (WarriorAnim != nullptr)
 	{
 		WarriorAnim->SetEquippedWeapon(Weapon);
@@ -291,6 +331,14 @@ void AWarriorKingsAsoro::TryUseWeapon()
 	}
 	if (WeaponCooldown > 0.0f || IsDefeated() || !bCombatEnabled)
 	{
+		return;
+	}
+
+	if (SprintOutRemaining > 0.0f)
+	{
+		// Fired out of a sprint: stop sprinting now and shoot as soon as the weapon is up.
+		bFireQueued = true;
+		StopSprint();
 		return;
 	}
 
@@ -412,6 +460,7 @@ void AWarriorKingsAsoro::TryBladeStrike()
 		return;
 	}
 
+	StopSprint();
 	BladeCooldown = 0.42f;
 	StrikeFlash = 0.16f;
 	if (WarriorAnim != nullptr && WarriorAnim->IsLoaded())
@@ -743,7 +792,9 @@ void AWarriorKingsAsoro::PollControls(float DeltaSeconds)
 
 	const float Forward = (PC->IsInputKeyDown(EKeys::W) ? 1.0f : 0.0f) - (PC->IsInputKeyDown(EKeys::S) ? 1.0f : 0.0f);
 	const float Right = (PC->IsInputKeyDown(EKeys::D) ? 1.0f : 0.0f) - (PC->IsInputKeyDown(EKeys::A) ? 1.0f : 0.0f);
-	if (!FMath::IsNearlyZero(Forward) || !FMath::IsNearlyZero(Right))
+	const bool bMoving = !FMath::IsNearlyZero(Forward) || !FMath::IsNearlyZero(Right);
+	UpdateSprint(DeltaSeconds, PC, bMoving);
+	if (bMoving)
 	{
 		const FRotator Yaw(0.0f, PC->GetControlRotation().Yaw, 0.0f);
 		AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::X), Forward);
@@ -776,8 +827,9 @@ void AWarriorKingsAsoro::PollControls(float DeltaSeconds)
 	{
 		CycleWeapon(-1);
 	}
-	if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) || (bFireQueued && SprintOutRemaining <= 0.0f))
 	{
+		bFireQueued = false;
 		TryUseWeapon();
 	}
 	if (PC->WasInputKeyJustPressed(EKeys::E))
@@ -796,6 +848,92 @@ void AWarriorKingsAsoro::PollControls(float DeltaSeconds)
 	{
 		Jump();
 	}
+}
+
+bool AWarriorKingsAsoro::IsAttackPlaying() const
+{
+	return WarriorAnim != nullptr && WarriorAnim->IsLoaded() ? WarriorAnim->IsAttacking() : BladeCooldown > 0.0f;
+}
+
+void AWarriorKingsAsoro::UpdateSprint(float DeltaSeconds, const APlayerController* PC, bool bMoving)
+{
+	SprintOutRemaining = FMath::Max(0.0f, SprintOutRemaining - DeltaSeconds);
+
+	const bool bRanged = EquippedWeapon != EWarriorKingsWeapon::Ada;
+	const bool bShift = PC->IsInputKeyDown(EKeys::LeftShift);
+	const float Now = static_cast<float>(GetWorld()->GetTimeSeconds());
+	if (PC->WasInputKeyJustPressed(EKeys::LeftShift))
+	{
+		// Counted from the last release, so a quick re-tap in the middle of a sprint works as well as a double tap.
+		const bool bDoubleTap = LastSprintHeld >= 0.0f && Now - LastSprintHeld <= WarriorSprint::DoubleTapTime;
+		bTacticalHeld = bDoubleTap && (!bRanged || TacticalStamina >= WarriorSprint::StaminaToStart);
+	}
+	if (bShift)
+	{
+		LastSprintHeld = Now;
+	}
+
+	// An attack ends the sprint. Holding Shift picks up a normal sprint again once the attack is over.
+	const bool bAttackBusy = bFireQueued || IsAttackPlaying();
+	if (!bShift || bAttackBusy || (bRanged && TacticalStamina <= 0.0f))
+	{
+		bTacticalHeld = false;
+	}
+	bSprinting = bShift && bMoving && !bAttackBusy;
+	bTacticalSprint = bSprinting && bTacticalHeld;
+	if (bSprinting)
+	{
+		SprintOutRemaining = WarriorSprint::SprintOutSeconds;
+	}
+
+	if (bTacticalSprint && bRanged)
+	{
+		TacticalStamina = FMath::Max(0.0f, TacticalStamina - DeltaSeconds);
+		StaminaRestRemaining = WarriorSprint::StaminaRestSeconds;
+	}
+	else
+	{
+		StaminaRestRemaining = FMath::Max(0.0f, StaminaRestRemaining - DeltaSeconds);
+		if (StaminaRestRemaining <= 0.0f)
+		{
+			TacticalStamina = FMath::Min(WarriorSprint::StaminaSeconds, TacticalStamina + DeltaSeconds * WarriorSprint::StaminaSeconds / WarriorSprint::StaminaRefillSeconds);
+		}
+	}
+	UpdateSpeed();
+}
+
+void AWarriorKingsAsoro::StopSprint()
+{
+	bSprinting = false;
+	bTacticalSprint = false;
+	bTacticalHeld = false;
+	UpdateSpeed();
+}
+
+void AWarriorKingsAsoro::UpdateSpeed()
+{
+	const bool bRanged = EquippedWeapon != EWarriorKingsWeapon::Ada;
+	float MaxSpeed = WarriorSprint::JogSpeed;
+	if (bTacticalSprint)
+	{
+		MaxSpeed = bRanged ? WarriorSprint::TacticalSpeedRanged : WarriorSprint::TacticalSpeed;
+	}
+	else if (bSprinting)
+	{
+		MaxSpeed = bRanged ? WarriorSprint::SprintSpeedRanged : WarriorSprint::SprintSpeed;
+	}
+	GetCharacterMovement()->MaxWalkSpeed = MaxSpeed;
+}
+
+void AWarriorKingsAsoro::UpdateSprintView(float DeltaSeconds)
+{
+	// Only widen once he is really moving, so sprinting into a wall does nothing.
+	float Widen = 0.0f;
+	if (bSprinting && GetVelocity().Size2D() > WarriorSprint::JogSpeed)
+	{
+		Widen = bTacticalSprint ? WarriorSprint::TacticalWiden : WarriorSprint::SprintWiden;
+	}
+	FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, BaseFieldOfView + Widen, DeltaSeconds, WarriorSprint::ViewEaseSpeed));
 }
 
 UWarriorKingsWorldSubsystem* AWarriorKingsAsoro::GetSlice() const

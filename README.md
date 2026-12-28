@@ -6,7 +6,7 @@ The first playable slice opens on a Warrior-Kings title. You play as Asoro and d
 
 Package and stream the game with the existing Windows scripts in `PIXEL_STREAMING.md`. The packaged program is still `LyraGame`, and the Pixel Streaming plugin is unchanged.
 
-Controls in the slice: WASD to move, mouse to look, left mouse to use the equipped weapon, 1 for the ada, 2 for the rifle, 3 for the bow, mouse wheel to cycle weapons, E to pick up a mask, Q to vanish while holding a mask, F to pause enemy firing for 5 seconds while holding the Idia mask, H to sound the war horn, Enter to advance the title and treaty scene, and R to stand again after the defence ends. The current weapon is shown on screen. The war horn rallies a small group of Benin warriors to fight beside Asoro. It then needs 12 seconds before it can be sounded again.
+Controls in the slice: WASD to move, hold Left Shift to sprint, double-tap and hold Left Shift for a tactical sprint, mouse to look, left mouse to use the equipped weapon, 1 for the ada, 2 for the rifle, 3 for the bow, mouse wheel to cycle weapons, E to pick up a mask, Q to vanish while holding a mask, F to pause enemy firing for 5 seconds while holding the Idia mask, H to sound the war horn, Enter to advance the title and treaty scene, and R to stand again after the defence ends. The current weapon is shown on screen. The war horn rallies a small group of Benin warriors to fight beside Asoro. It then needs 12 seconds before it can be sounded again.
 
 This slice has not been compiled or play-tested in this repository yet. Packaging on the Windows PC is the first real build.
 

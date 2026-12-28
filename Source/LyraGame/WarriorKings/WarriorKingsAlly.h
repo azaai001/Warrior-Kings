@@ -42,8 +42,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UWarriorKingsAnimComponent> WarriorAnim;
 
-	FVector LastLocation = FVector::ZeroVector;
-
+	float MoveSpeed = 0.0f;
 	float AttackCooldown = 0.0f;
 	bool bRallied = false;
 	bool bShotPending = false;

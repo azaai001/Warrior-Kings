@@ -18,6 +18,13 @@
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(WarriorKingsAlly)
 
+namespace WarriorAllyMove
+{
+	// In cm/s, and cm/s gained each second.
+	constexpr float SprintSpeed = 650.0f;
+	constexpr float Acceleration = 2600.0f;
+}
+
 AWarriorKingsAlly::AWarriorKingsAlly()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -52,7 +59,6 @@ void AWarriorKingsAlly::BuildArmor()
 	WarriorAnim->RegisterComponent();
 	if (WarriorAnim->LoadWarrior(GetRootComponent(), FVector::ZeroVector))
 	{
-		LastLocation = GetActorLocation();
 		return;
 	}
 	WarriorAnim->DestroyComponent();
@@ -111,12 +117,6 @@ void AWarriorKingsAlly::Rally()
 void AWarriorKingsAlly::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (WarriorAnim != nullptr && WarriorAnim->IsLoaded() && DeltaSeconds > 0.0f)
-	{
-		const float Speed = FVector::Dist2D(GetActorLocation(), LastLocation) / DeltaSeconds;
-		WarriorAnim->SetLocomotion(bRallied ? Speed : 0.0f);
-		LastLocation = GetActorLocation();
-	}
 	if (WarriorAnim != nullptr && WarriorAnim->IsLoaded())
 	{
 		if (WarriorAnim->ConsumeRifleShot() && PendingTarget.IsValid())
@@ -129,28 +129,32 @@ void AWarriorKingsAlly::Tick(float DeltaSeconds)
 		}
 	}
 
-	if (!bRallied)
+	AttackCooldown = FMath::Max(0.0f, AttackCooldown - DeltaSeconds);
+	const bool bAttacking = WarriorAnim != nullptr && WarriorAnim->IsLoaded() && WarriorAnim->IsAttacking();
+	AWarriorKingsInvader* Target = bRallied ? FindTarget() : nullptr;
+	FVector ToTarget = FVector::ZeroVector;
+	bool bInReach = false;
+	if (Target != nullptr)
 	{
-		return;
+		ToTarget = Target->GetActorLocation() - GetActorLocation();
+		ToTarget.Z = 0.0f;
+		bInReach = ToTarget.Size() <= (Weapon == EWarriorKingsWeapon::Ada ? 160.0f : 1100.0f);
 	}
 
-	AttackCooldown = FMath::Max(0.0f, AttackCooldown - DeltaSeconds);
-	AWarriorKingsInvader* Target = FindTarget();
+	// Sprint to the enemy, but finish a strike or shot before setting off again.
+	const bool bRun = Target != nullptr && !bInReach && !bAttacking;
+	MoveSpeed = bRun ? FMath::Min(MoveSpeed + WarriorAllyMove::Acceleration * DeltaSeconds, WarriorAllyMove::SprintSpeed) : 0.0f;
+	if (WarriorAnim != nullptr && WarriorAnim->IsLoaded())
+	{
+		WarriorAnim->SetLocomotion(MoveSpeed);
+	}
 	if (Target == nullptr)
 	{
 		return;
 	}
-
-	FVector ToTarget = Target->GetActorLocation() - GetActorLocation();
-	ToTarget.Z = 0.0f;
-	const float Distance = ToTarget.Size();
-	const float StopDistance = Weapon == EWarriorKingsWeapon::Ada ? 160.0f : 1100.0f;
-	if (Distance > StopDistance)
+	if (!bInReach)
 	{
-		const FVector Step = ToTarget.GetSafeNormal() * 340.0f * DeltaSeconds;
-		FVector Next = GetActorLocation() + Step;
-		Next.Z = GetActorLocation().Z;
-		SetActorLocation(Next);
+		SetActorLocation(GetActorLocation() + ToTarget.GetSafeNormal() * MoveSpeed * DeltaSeconds);
 		SetActorRotation(ToTarget.Rotation());
 		return;
 	}

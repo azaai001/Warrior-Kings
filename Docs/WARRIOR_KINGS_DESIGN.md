@@ -125,11 +125,26 @@ Asoro and the allied Benin warriors use the owner-approved rigged model `warrior
 
 The rigged model was generated from the owner's character and then given an upright stance, a 25-bone skeleton, and animation clips. It is not the Unreal Engine 5 mannequin skeleton. The fighting version of that rig is `warrior_rigged_weapons`. It keeps the same body and ada, and adds a rifle, a bow, and a nocked arrow. The source file is stored at `Content/WarriorKings/Source/warrior_rigged_weapons.glb`.
 
-The animation clips come from the Quaternius Universal Animation Library, which is licensed under CC0 1.0. The clips used here are Sword_Idle, Walk, Run, Sword_Attack, Rifle_Idle, Rifle_Walk, Rifle_Fire, Bow_Idle, Bow_Walk, and Bow_Shoot. The license text supplied with the animations is stored at `Content/WarriorKings/Source/LICENSE-UAL.txt`.
+The animation clips come from the Quaternius Universal Animation Library, which is licensed under CC0 1.0. The clips used here are Sword_Idle, Walk, Run, Sprint, Sword_Attack, Rifle_Idle, Rifle_Walk, Rifle_Run, Rifle_Sprint, Rifle_Fire, Bow_Idle, Bow_Walk, Bow_Run, Bow_Sprint, and Bow_Shoot. The run and sprint clips come from the library's Jog_Fwd_Loop and Sprint_Loop. The license text supplied with the animations is stored at `Content/WarriorKings/Source/LICENSE-UAL.txt`.
 
 The game does not import the FBX in the Unreal Editor. A prepared runtime file, `Content/WarriorKings/Runtime/Warrior.anim`, stores the bind mesh, skin weights, and baked bone poses. The body texture is brightened and stored as `WarriorBody.png`. The ada uses `WarriorAda.png`. The rifle, bow, and nocked arrow use `WarriorRifle.png`, `WarriorBow.png`, and `WarriorArrow.png`. The held eben is baked into the same animation file and uses `Eben.png`. The flying arrow uses `Arrow.obj` and `Arrow.png`. Packaging stages those files with the Windows build. When the slice starts, the game loads them, skins the mesh on the CPU, and plays the clips. If that load fails, the earlier static warrior is used. If that also fails, the blockout remains.
 
-Asoro starts with the ada. He can switch to the rifle or the bow during the defence. Only the equipped weapon is shown. The ada uses the sword clips. The rifle and bow use their own idle, walk, and attack clips. When Asoro runs with a ranged weapon, the ranged walk clip plays faster so the weapon stays in hand. The rifle shot leaves at 0.67 seconds, and the bow releases the arrow at 1.29 seconds. The nocked arrow stays hidden except while the bow is drawn. Two allied warriors carry rifles and one carries a bow. The Idia mask follows Asoro's head bone. The figures have no Unreal animation blueprint. The motion comes from the baked clips.
+Asoro starts with the ada. He can switch to the rifle or the bow during the defence. Only the equipped weapon is shown. The ada uses the sword clips. The rifle and bow use their own idle, walk, run, sprint, and attack clips. Their run and sprint clips share the legs of the ada clips, and the hands are fixed to the weapon. The rifle shot leaves at 0.67 seconds, and the bow releases the arrow at 1.29 seconds. The nocked arrow stays hidden except while the bow is drawn. Two allied warriors carry rifles and one carries a bow. The Idia mask follows Asoro's head bone. The figures have no Unreal animation blueprint. The motion comes from the baked clips.
+
+### Movement speeds
+
+| Pace | Ada | Rifle or bow |
+| --- | --- | --- |
+| Normal | 500 cm/s | 500 cm/s |
+| Sprint | 720 cm/s | 670 cm/s |
+| Tactical sprint | 850 cm/s | 800 cm/s |
+| Allied warriors | 650 cm/s | 650 cm/s |
+
+The camera widens by 6 degrees in a sprint and 10 in a tactical sprint, and eases back afterwards.
+
+Each walk, run, and sprint clip plays at the warrior's real speed divided by the speed at which that clip's feet stay put on the ground: 98 cm/s for walk, 452 for run, and 626 for sprint. The rate stays between 0.6 and 1.6. Clips share one stride position and fade into each other, so the same foot stays forward when the pace changes. Attack clips always play at their normal rate. Parts that are hidden, such as the weapons he is not holding, are not skinned.
+
+`Content/WarriorKings/Source/bake_sprint.py` makes the run and sprint clips and adds them to `Warrior.anim`. It shortens the library's long strides, so the legs turn over quickly at these speeds, and it straightens the forward lean of the sprint. If the stride lengths there change, measure the ground speeds in `WarriorKingsAnimComponent.cpp` again.
 
 ## Masks and combat
 
@@ -153,6 +168,9 @@ Vanish lasts 3 seconds and then needs a short rest. The Idia pause also needs a 
 ## Controls in the slice
 
 - **W A S D** move. **Mouse** looks. **Left mouse** uses the equipped weapon.
+- **Left Shift**, held while moving, sprints.
+- **Left Shift**, tapped twice and held, starts a tactical sprint, the fastest pace. A quick re-tap during a sprint does the same. With the ada it has no limit. With the rifle or bow it lasts about 4 seconds, then drops to a normal sprint. Stamina starts to return after 1 second and is full 5 seconds later. The status line shows it while it is below full.
+- Attacking ends the sprint. The ada strikes at once. The rifle and bow need 0.2 seconds to come up first. If Shift is still held, a normal sprint resumes after the attack.
 - **1** selects the ada. **2** selects the rifle. **3** selects the bow. The **mouse wheel** cycles those weapons. The current weapon is shown on screen.
 - **E** picks up a mask when standing close to it.
 - **Q** vanishes, if a mask is held.

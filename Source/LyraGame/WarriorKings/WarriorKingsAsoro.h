@@ -7,6 +7,7 @@
 #include "WarriorKingsTypes.h"
 #include "WarriorKingsAsoro.generated.h"
 
+class APlayerController;
 class UCameraComponent;
 class UProceduralMeshComponent;
 class USpringArmComponent;
@@ -54,6 +55,11 @@ private:
 	void ApplyMaskVisual();
 	void SetPlaceholderVisible(bool bVisible);
 	void PollControls(float DeltaSeconds);
+	void UpdateSprint(float DeltaSeconds, const APlayerController* PC, bool bMoving);
+	void StopSprint();
+	void UpdateSpeed();
+	void UpdateSprintView(float DeltaSeconds);
+	bool IsAttackPlaying() const;
 	void ResolveWeaponEvents();
 	void FireRifle();
 	void ReleaseArrow();
@@ -116,6 +122,17 @@ private:
 	EWarriorKingsWeapon EquippedWeapon = EWarriorKingsWeapon::Ada;
 	float WeaponCooldown = 0.0f;
 	float MuzzleFlashRemaining = 0.0f;
+
+	bool bSprinting = false;
+	bool bTacticalSprint = false;
+	// The second tap of a double tap is being held.
+	bool bTacticalHeld = false;
+	bool bFireQueued = false;
+	float LastSprintHeld = -1.0f;
+	float SprintOutRemaining = 0.0f;
+	float TacticalStamina = 0.0f;
+	float StaminaRestRemaining = 0.0f;
+	float BaseFieldOfView = 90.0f;
 
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> MuzzleFlash;

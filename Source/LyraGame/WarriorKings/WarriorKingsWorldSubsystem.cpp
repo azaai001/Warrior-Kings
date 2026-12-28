@@ -295,7 +295,7 @@ void UWarriorKingsWorldSubsystem::ShowBriefing()
 		TEXT("Ologbosere and the city's warriors stand with the kingdom. This defence is yours to fight.\n\n")
 		TEXT("A small first force will come to the south gate. A much stronger second force will follow, with a cannon.\n\n")
 		TEXT("Pick up the Warrior Kings mask inside the gate, and the Idia mask at the palace. Either mask strengthens the blade and lets you vanish from gun and cannon fire. Only the Idia mask can pause enemy firing, for 5 seconds.\n\n")
-		TEXT("WASD move, mouse look, left mouse strike, E pick up, Q vanish, F Idia pause, H war horn.");
+		TEXT("WASD move, hold Left Shift to sprint, double-tap and hold for a faster sprint, mouse look, left mouse strike, E pick up, Q vanish, F Idia pause, H war horn.");
 
 	TSharedRef<SWidget> Panel =
 		SNew(SOverlay)
@@ -777,7 +777,7 @@ FString UWarriorKingsWorldSubsystem::BuildHudText() const
 	{
 		Text += FString::Printf(TEXT("\nWar horn ready in %.0fs"), SignalCooldown);
 	}
-	Text += TEXT("\nE mask   Q vanish   F Idia pause   H war horn   Left mouse blade");
+	Text += TEXT("\nShift sprint   E mask   Q vanish   F Idia pause   H war horn   Left mouse blade");
 	if (Phase == EWarriorKingsPhase::BetweenWaves)
 	{
 		Text += TEXT("\nThe stronger second wave is coming. The Idia mask is at the palace.");
