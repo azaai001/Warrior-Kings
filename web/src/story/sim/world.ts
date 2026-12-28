@@ -45,7 +45,11 @@ export interface Gear { horn: boolean; mask: 'none' | 'warrior' | 'idia' }
 export interface Input { strafe: number; forward: number; yaw: number; pitch: number; sprint: boolean; attack: boolean; aim: boolean; press: string[]; choice?: number }
 export const still = (yaw = 0): Input => ({ strafe: 0, forward: 0, yaw, pitch: 0, sprint: false, attack: false, aim: false, press: [] });
 
-export type Sfx = { type: 'swing' | 'hit' | 'shot' | 'hurt' | 'fall' | 'boom' | 'cannon' | 'horn' | 'vanish' | 'pause' | 'pickup' | 'clang' | 'done' | 'dodge' | 'reload'; at?: [number, number, number]; to?: [number, number, number]; big?: boolean; auto?: boolean };
+/** What a shot ended in, so it looks and sounds right. */
+export type Into = 'flesh' | 'metal' | 'wall' | 'air';
+/** A blow that landed on a person: where, which way it was going, and how hard. */
+export interface Wound { id: number; dir: [number, number, number]; blade: boolean; head: boolean; power: number; killed: boolean }
+export type Sfx = { type: 'swing' | 'hit' | 'wound' | 'shot' | 'hurt' | 'fall' | 'boom' | 'cannon' | 'horn' | 'vanish' | 'pause' | 'pickup' | 'clang' | 'done' | 'dodge' | 'reload'; at?: [number, number, number]; to?: [number, number, number]; big?: boolean; auto?: boolean; into?: Into; left?: number; near?: boolean; wound?: Wound };
 
 const HP: Record<Kind, number> = { hero: 100, rival: 62, champion: 340, redcoat: 55, officer: 120, cannon: 170, ally: 130, npc: 1 };
 export const VANISH = 3, PAUSE = 5, SWING = 0.62, SWING_HIT = 0.24;
@@ -232,7 +236,7 @@ export class World {
     if (spread) { dx += (this.rnd() - 0.5) * spread; dy += (this.rnd() - 0.5) * spread * 0.6; dz += (this.rnd() - 0.5) * spread; const n = Math.hypot(dx, dy, dz) || 1; dx /= n; dy /= n; dz /= n; }
     return { x: c.x + dx * c.back, y: c.y + dy * c.back, z: c.z + dz * c.back, dx, dy, dz };
   }
-  private cast(r: { x: number; y: number; z: number; dx: number; dy: number; dz: number }, max: number): { t: number; a: Actor | null; head: boolean } {
+  private cast(r: { x: number; y: number; z: number; dx: number; dy: number; dz: number }, max: number): { t: number; a: Actor | null; head: boolean; into: Into } {
     let t = max, hit: Actor | null = null, head = false;
     const wall = clear(this.map, r.x, r.z, r.x + r.dx * max, r.z + r.dz * max, 1.4 + Math.max(0, r.dy) * 8); if (wall < 1) t = wall * max;
     if (r.dy < 0) t = Math.min(t, -r.y / r.dy);
@@ -240,13 +244,14 @@ export class World {
       const R = a.kind === 'cannon' ? 0.95 : 0.42, H = a.kind === 'cannon' ? 1.2 : 1.86, along = (a.x - r.x) * r.dx + (a.z - r.z) * r.dz, flat = r.dx * r.dx + r.dz * r.dz, q = along / flat; if (q < 0 || q > t) continue;
       const off = Math.hypot(r.x + r.dx * q - a.x, r.z + r.dz * q - a.z), y = r.y + r.dy * q; if (off < R && y > 0 && y < H) { t = q; hit = a; head = a.kind !== 'cannon' && y > 1.55; }
     }
-    return { t, a: hit, head };
+    return { t, a: hit, head, into: hit ? (hit.kind === 'cannon' ? 'metal' : 'flesh') : t < max ? 'wall' : 'air' };
   }
   private shoot(auto: boolean) {
     const r = this.ray(auto ? (this.aim > 0.45 ? 0.012 : 0.038) : 0), c = this.cast(r, auto ? ASSAULT.range : 90), h = this.hero;
-    this.sfx.push({ type: 'shot', at: [h.x, 1.45, h.z], to: [r.x + r.dx * c.t, r.y + r.dy * c.t, r.z + r.dz * c.t], big: !auto, auto });
+    const to: [number, number, number] = [r.x + r.dx * c.t, r.y + r.dy * c.t, r.z + r.dz * c.t];
+    this.sfx.push({ type: 'shot', at: [h.x, 1.45, h.z], to, big: !auto, auto, into: c.into, left: auto ? this.mag : undefined });
     if (!auto) this.sfx.push({ type: 'reload' });
-    if (c.a) this.damage(c.a, auto ? (c.head ? ASSAULT.head : ASSAULT.damage) : c.head ? 150 : 72, h);
+    if (c.a) this.damage(c.a, auto ? (c.head ? ASSAULT.head : ASSAULT.damage) : c.head ? 150 : 72, h, false, { at: to, dir: [r.dx, r.dy, r.dz], head: c.head });
   }
 
   private blow() {
@@ -270,7 +275,7 @@ export class World {
     if (hits) this.sfx.push({ type: 'hit', at: [from.x, 1.2, from.z] });
   }
 
-  damage(a: Actor, n: number, from?: Actor, ball = false) {
+  damage(a: Actor, n: number, from?: Actor, ball = false, shot?: { at: [number, number, number]; dir: [number, number, number]; head: boolean }) {
     if (a.hp <= 0) return;
     if (a === this.hero) { if (this.dodge > 0.05 || this.chapter.ghost || (ball && this.vanish)) return; this.safe = 0; this.sfx.push({ type: 'hurt' }); if (a.act !== 'swing') { a.act = 'hit'; a.t = 0; } }
     else if (a.kind !== 'cannon') {
@@ -278,6 +283,10 @@ export class World {
       if (a.kind !== 'champion' || n > 60) { a.act = 'hit'; a.t = 0; }
     } else this.sfx.push({ type: 'clang', at: [a.x, 0.8, a.z] });
     a.hp -= n;
+    if (from && a.kind !== 'cannon') {
+      const dx = a.x - from.x, dz = a.z - from.z, l = Math.hypot(dx, dz) || 1;
+      this.sfx.push({ type: 'wound', at: shot?.at ?? [a.x, 1.28, a.z], wound: { id: a.id, dir: shot?.dir ?? [dx / l, 0, dz / l], blade: !ball && !shot, head: !!shot?.head, power: n, killed: a.hp <= 0 } });
+    }
     if (a.hp > 0) return;
     a.hp = 0; a.act = 'dead'; a.t = 0; a.vx = a.vz = 0; if (this.boss === a) this.boss = null;
     this.sfx.push({ type: a.kind === 'cannon' ? 'boom' : 'fall', at: [a.x, 0.8, a.z] });
@@ -352,7 +361,7 @@ export class World {
   private allyShot(a: Actor, foe: Actor) {
     const d = Math.hypot(foe.x - a.x, foe.z - a.z), open = clear(this.map, a.x, a.z, foe.x, foe.z) >= 1, run = Math.hypot(foe.vx, foe.vz);
     const p = open ? Math.max(0.12, (a.weapon === 'assault' ? 0.7 : 0.78) - run * 0.1 - d * 0.012) : 0, hit = this.rnd() < p, miss = hit ? 0 : 0.7 + this.rnd();
-    this.sfx.push({ type: 'shot', at: [a.x - Math.sin(a.yaw) * 0.9, 1.42, a.z - Math.cos(a.yaw) * 0.9], to: [foe.x + Math.cos(a.yaw) * miss, 1.25, foe.z - Math.sin(a.yaw) * miss], auto: a.weapon === 'assault' });
+    this.sfx.push({ type: 'shot', at: [a.x - Math.sin(a.yaw) * 0.9, 1.42, a.z - Math.cos(a.yaw) * 0.9], to: [foe.x + Math.cos(a.yaw) * miss, 1.25, foe.z - Math.sin(a.yaw) * miss], auto: a.weapon === 'assault', into: hit ? 'flesh' : 'air', near: !hit && foe === this.hero });
     if (hit) this.damage(foe, a.kind === 'ally' ? (a.weapon === 'assault' ? 11 : 26) : 13, a, true);
   }
 

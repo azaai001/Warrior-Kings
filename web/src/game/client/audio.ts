@@ -30,13 +30,18 @@ class Sound {
   volume(v: number) { if (this.ctx) this.out.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
   listen(x: number, z: number, yaw: number) { this.ear = { x, z, yaw }; }
 
+  private near: 'street' | 'open' | 'room' | null = null; private wet = 0;
+  /** Where the story is being heard: earth walls answer a shot at once, open forest only rolls. Null for the arena. */
+  around(s: 'street' | 'open' | 'room' | null) { this.near = s; }
+
   private place(at?: [number, number, number]): { node: AudioNode; far: number } | null {
     if (!this.ctx || this.ctx.state !== 'running') return null;
     if (!at) return { node: this.out, far: 0 };
     const dx = at[0] - this.ear.x, dz = at[2] - this.ear.z, d = Math.hypot(dx, dz), g = this.ctx.createGain(), p = this.ctx.createStereoPanner();
     g.gain.value = 1 / (1 + d * 0.14);
     p.pan.value = d < 0.5 ? 0 : Math.max(-0.85, Math.min(0.85, (dx * Math.cos(this.ear.yaw) - dz * Math.sin(this.ear.yaw)) / d));
-    g.connect(p).connect(this.out);
+    if (this.near) { const air = this.ctx.createBiquadFilter(); air.type = 'lowpass'; air.frequency.value = 900 + 17000 * Math.exp(-d / 24); g.connect(air).connect(p).connect(this.out); } // distance takes the edge off
+    else g.connect(p).connect(this.out);
     return { node: g, far: Math.min(1, d / 40) };
   }
   private burst(to: AudioNode, o: { f: number; f1?: number; q?: number; type?: BiquadFilterType; gain: number; time: number; delay?: number }) {
@@ -60,17 +65,41 @@ class Sound {
     this.tone(p.node, 170, 42, 0.75 * k * big, 0.14 * big);
     if (!quiet) this.burst(p.node, { f: 900, f1: 110, gain: 0.2 * big, time: 0.6 * big, delay: 0.04 }); // echo off the walls
   }
-  /** Short, hard crack of the story's old assault rifle. */
-  carbine(at?: [number, number, number]) {
-    const p = this.place(at); if (!p) return;
-    const dull = 1 - p.far * 0.75;
-    this.burst(p.node, { f: 6200 * dull, f1: 380, gain: 0.52, time: 0.07 });
-    this.tone(p.node, 240, 70, 0.42, 0.08);
-    this.burst(p.node, { f: 1400, f1: 180, gain: 0.12, time: 0.22, delay: 0.03 });
+  /** The story's guns. No two shots are the same, far ones arrive late and dull, and the place answers. `left`: rounds in the magazine. */
+  gun(auto: boolean, at?: [number, number, number], left?: number) {
+    const p = this.place(at); if (!p) return; const R = Math.random, v = 0.92 + R() * 0.16, k = 0.88 + R() * 0.24, late = p.far * 0.115, size = auto ? 0.62 : 1.25;
+    this.burst(p.node, { f: 7600 * v, f1: 1500, type: 'highpass', gain: 0.24 * k * (1 - p.far * 0.7), time: 0.028, delay: late }); // crack
+    this.burst(p.node, { f: 5200 * v, f1: 240, gain: 0.72 * k * size, time: 0.06 + 0.1 * size, delay: late }); // blast
+    this.tone(p.node, 195 * v * (auto ? 1.2 : 0.9), 40, 0.7 * k * size, 0.07 + 0.11 * size, 'sine', late); // punch
+    if (auto && !p.far) this.burst(p.node, { f: 2900 * v, q: 5, type: 'bandpass', gain: 0.1, time: 0.03, delay: 0.034 }); // bolt
+    if (left !== undefined && left < 6) this.tone(p.node, 2300 + (6 - left) * 190, 2200 + (6 - left) * 190, 0.045, 0.07, 'triangle', 0.02); // the magazine rings as it empties
+    const walls = this.near === 'street' ? [[0.085, 0.17], [0.16, 0.1], [0.27, 0.05]] : this.near === 'open' ? [[0.34, 0.05]] : [[0.03, 0.2]];
+    for (const [d, g] of walls) this.burst(p.node, { f: 1500 * v, f1: 260, gain: g * size, time: 0.13, delay: late + d * (0.9 + R() * 0.2) });
+    this.burst(p.node, { f: 800, f1: 90, gain: 0.13 * size, time: (this.near === 'open' ? 1.5 : 0.65) * (auto ? 0.6 : 1), delay: late + 0.05 });
   }
+  /** Steel or lead into a body: heavier for harder blows, sharper for a head, wetter for a blade, final for a kill. */
+  flesh(at: [number, number, number], o: { blade: boolean; head: boolean; power: number; killed: boolean }) {
+    const p = this.place(at); if (!p || p.node.context.currentTime - this.wet < 0.02) return; this.wet = p.node.context.currentTime;
+    const R = Math.random, v = 0.85 + R() * 0.3, h = Math.min(1, o.power / 80), g = 0.75 + R() * 0.35, late = o.blade ? 0 : p.far * 0.06 + 0.02;
+    if (o.blade) { this.burst(p.node, { f: 3400 * v, f1: 900, q: 1.4, type: 'bandpass', gain: 0.42 * g, time: 0.1 + h * 0.05 }); this.burst(p.node, { f: 5200 * v, type: 'highpass', f1: 3000, gain: 0.1 * g, time: 0.07 }); } // the cut
+    else this.burst(p.node, { f: 2300 * v, f1: 300, gain: 0.55 * g, time: 0.05, delay: late }); // the slap
+    this.tone(p.node, (135 - h * 35) * v, 42, (0.4 + h * 0.35) * g, 0.1 + h * 0.06, 'sine', late);
+    for (let i = 0, n = 2 + Math.floor(R() * 2) + +o.blade; i < n; i++) this.burst(p.node, { f: (500 + R() * 700) * v, f1: 190, q: 5, type: 'bandpass', gain: (o.blade ? 0.36 : 0.25) * g * (1 - i * 0.2), time: 0.045 + R() * 0.04, delay: late + 0.025 + i * (0.024 + R() * 0.02) }); // wet
+    if (o.head) { this.burst(p.node, { f: 3000 * v, q: 2.5, type: 'bandpass', gain: 0.5 * g, time: 0.025, delay: late }); this.tone(p.node, 880 * v, 380, 0.16, 0.05, 'triangle', late); } // bone
+    if (o.killed) { this.tone(p.node, 78 * v, 32, 0.55, 0.26, 'sine', late + 0.03); this.burst(p.node, { f: 420, f1: 120, gain: 0.3, time: 0.2, delay: late + 0.05 }); }
+  }
+  /** A bullet into earth, or off metal. */
+  strike(at: [number, number, number], metal: boolean) {
+    const p = this.place(at); if (!p) return; const v = 0.85 + Math.random() * 0.3; this.burst(p.node, { f: (metal ? 4200 : 1500) * v, f1: 350, gain: 0.3, time: 0.07, type: 'bandpass', delay: 0.03 });
+    if (metal || Math.random() < 0.22) this.tone(p.node, 2600 * v, 900 * v, metal ? 0.12 : 0.05, 0.3, 'triangle', 0.04); // whining away
+  }
+  /** One that just missed you. */
+  whiz() { const p = this.place(); if (p) this.burst(p.node, { f: 3800 + Math.random() * 1400, f1: 900, q: 6, type: 'bandpass', gain: 0.34, time: 0.16 }); }
   clang(at?: [number, number, number], v = 0.2) { const p = this.place(at); if (!p) return; for (const [f, t] of [[2350, 0.18], [3820, 0.11], [5410, 0.07]]) this.tone(p.node, f * (0.95 + Math.random() * 0.1), f * 0.98, v / 2, t, 'triangle'); this.burst(p.node, { f: 5000, type: 'highpass', f1: 6000, gain: v * 0.6, time: 0.03 }); }
   thud(at?: [number, number, number], v = 0.4) { const p = this.place(at); if (!p) return; this.tone(p.node, 130, 50, v, 0.12); this.burst(p.node, { f: 700, gain: v * 0.6, time: 0.08 }); }
   dirt(at: [number, number, number]) { const p = this.place(at); if (p) this.burst(p.node, { f: 1800, f1: 400, gain: 0.12, time: 0.07, type: 'bandpass' }); }
+  /** A blade through the air: quicker and higher for a light one. */
+  swing(at?: [number, number, number], heavy = false) { const p = this.place(at); if (!p) return; const v = (heavy ? 0.7 : 1) * (0.85 + Math.random() * 0.3); this.burst(p.node, { f: 800 * v, f1: 2700 * v, q: 1.7, type: 'bandpass', gain: 0.26 + Math.random() * 0.1, time: 0.2 / v, delay: 0.02 }); this.burst(p.node, { f: 5200 * v, q: 8, type: 'bandpass', gain: 0.05, time: 0.16 / v, delay: 0.05 }); }
   whoosh(heavy: boolean, at?: [number, number, number]) { const p = this.place(at); if (p) this.burst(p.node, { f: heavy ? 500 : 900, f1: heavy ? 1500 : 2600, q: 1.6, type: 'bandpass', gain: 0.3, time: heavy ? 0.36 : 0.2, delay: heavy ? 0.22 : 0.03 }); }
   twang(at?: [number, number, number]) { const p = this.place(at); if (!p) return; this.tone(p.node, 190, 95, 0.35, 0.2, 'triangle'); this.burst(p.node, { f: 2400, f1: 900, gain: 0.15, time: 0.12, type: 'bandpass' }); }
   step(at?: [number, number, number], run = false) { const p = this.place(at); if (!p) return; this.burst(p.node, { f: 420 + Math.random() * 200, f1: 140, gain: at ? 0.16 : run ? 0.09 : 0.055, time: 0.09 }); if (run) this.burst(p.node, { f: 5200, type: 'bandpass', q: 4, gain: 0.018, time: 0.05 }); }

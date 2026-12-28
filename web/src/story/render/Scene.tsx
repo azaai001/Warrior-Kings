@@ -14,6 +14,7 @@ import { ASSAULT, rig, still, World, type Chapter, type Item, type SkyName } fro
 import { isFolk } from '../sim/town';
 import { useStory, type Hud } from '../store';
 import { Body, Wardrobe, loadStory, type StoryAssets } from './cast';
+import { Blood, goreClock } from './gore';
 import { bakeLight, bakeNothing, flicker, litAll } from './bake';
 import { buildPlace, jar, type Place } from './city';
 import { Batch, SKIES, at, calm, clock, drift, lathe, paint, skyDome } from './paint';
@@ -34,6 +35,7 @@ const r1 = (x: number, y: number) => { const s = Math.sin(x * 12.9 + y * 78.2) *
 
 /** Everything that changes during play and is not a person: pickups, smoke, cannon, rings. */
 class Effects {
+  readonly blood = new Blood(() => useGame.getState().settings.quality === 'low');
   root = new THREE.Group(); private items = new Map<Item, THREE.Object3D>(); private cannons = new Map<number, THREE.Group>(); private puffs; private tracers; private rings; private lights; private marker; private aura; private n = 0;
   private solid = paint({ size: 0.12, hue: 0.25, tone: 0.4 }); private glow = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, color: new THREE.Color(1.7, 1.5, 1.2) });
   constructor(private w: Wardrobe) {
@@ -43,7 +45,7 @@ class Effects {
     const ring = strokeRing(1, '#ffffff'); this.rings = pool(5, () => new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: '#ff4a1c', transparent: true, opacity: 0.8, depthWrite: false }))); this.lights = pool(2, () => Object.assign(new THREE.PointLight('#ffb060', 0, 16, 1.6), { life: 0 })); this.lights.forEach((l) => { l.visible = true; });
     this.marker = new THREE.Mesh(strokeRing(1, '#ffc040'), this.glow); this.marker.visible = false;
     this.aura = new THREE.Mesh(strokeRing(1.1, '#ffffff'), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false })); this.aura.visible = false; { const c = this.aura.geometry.attributes.color, k = new THREE.Color(), s = ['#c87a30', '#8e3a1c', '#3a5a9a', '#e8a030', '#c02a1c', '#5a2a8a']; for (let i = 0; i < c.count; i++) { k.set(s[Math.floor(i / 24) % 6]); c.setXYZ(i, k.r, k.g, k.b); } }
-    this.root.add(...this.puffs, ...this.tracers, ...this.rings, ...this.lights, this.marker, this.aura);
+    this.root.add(...this.puffs, ...this.tracers, ...this.rings, ...this.lights, this.marker, this.aura, this.blood.root);
   }
   burst(p: [number, number, number], n: number, color: string, r: number, speed: number, life: number, up = 0.6, glow = 0) { for (let i = 0; i < n; i++) { const m = this.puffs[this.n++ % this.puffs.length], a = Math.random() * 6.3, k = Math.random() * speed; m.visible = true; m.position.set(p[0] + (Math.random() - 0.5) * r, p[1] + (Math.random() - 0.5) * r * 0.5, p[2] + (Math.random() - 0.5) * r); m.v.set(Math.cos(a) * k, up * speed * Math.random(), Math.sin(a) * k); m.life = m.max = life * (0.6 + Math.random() * 0.6); m.r = r * (0.35 + Math.random() * 0.4); m.grow = 2.2; m.material.rotation = a; m.material.color.set(color).multiplyScalar(glow ? 1 + glow * 1.6 : 0.8); } }
   flash(p: [number, number, number], power: number) { const l = this.lights[this.n++ % 2]; l.position.set(p[0], p[1] + 0.3, p[2]); l.intensity = power; l.life = 0.12; }
@@ -68,6 +70,7 @@ class Effects {
   }
   private cannon() { const b = new Batch(); b.add(new THREE.CylinderGeometry(0.11, 0.17, 1.9, 18), '#a8762e', at(0, 0.92, -0.55, Math.PI / 2 - 0.06, 0, 0)); for (const z of [-1.45, -0.9, 0, 0.35]) b.add(new THREE.TorusGeometry(z < -1 ? 0.13 : 0.16, 0.022, 7, 22), '#c8923c', at(0, 0.92 - z * 0.06, z)); b.box(0.24, 0.2, 2.2, '#3a2a20', 0, 0.58, 0.75, 0, 0.22); for (const s of [-1, 1]) { b.add(new THREE.TorusGeometry(0.56, 0.055, 8, 30), '#4a3020', at(s * 0.55, 0.6, 0, 0, Math.PI / 2)).add(new THREE.TorusGeometry(0.6, 0.02, 6, 30), '#2a2a30', at(s * 0.55, 0.6, 0, 0, Math.PI / 2)); for (let k = 0; k < 6; k++) b.box(0.05, 1.08, 0.05, '#4a3020', s * 0.55, 0.6, 0, 0, k * 0.524); b.add(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 12), '#2a2a30', at(s * 0.55, 0.6, 0, 0, 0, Math.PI / 2)); } b.box(1.1, 0.1, 0.1, '#3a2a20', 0, 0.6, 0); const g = new THREE.Group(); g.add(b.mesh(this.solid)); return g; }
   update(w: World, dt: number) {
+    this.blood.update(dt);
     for (const [i, o] of this.items) if (!w.items.includes(i)) { o.removeFromParent(); this.items.delete(i); }
     for (const i of w.items) if (!this.items.has(i)) { const o = this.model(i); this.items.set(i, o); this.root.add(o); }
     const guns = w.actors.filter((a) => a.kind === 'cannon'), ids = new Set(guns.map((g) => g.id)); for (const [id, o] of this.cannons) if (!ids.has(id)) { o.removeFromParent(); this.cannons.delete(id); }
@@ -94,13 +97,13 @@ function Stage({ assets }: { assets: StoryAssets }) {
   useEffect(() => { const s = st.current; scene.environment = assets.env; scene.fog = new THREE.FogExp2('#000', 0.006); scene.add(dome.mesh, sun, sun.target, fill, s.people, fx.root); camera.rotation.order = 'YXZ'; return () => { for (const o of [dome.mesh, sun, sun.target, fill, s.people, fx.root]) o.removeFromParent(); }; }, [assets, scene, camera, dome, sun, fill, fx]);
   useEffect(() => {
     const s = st.current, c = screen === 'playing' ? CHAPTERS[chapter] : TITLE; if (screen === 'end') return;
-    const w = (s.world = new World(c)); for (const b of s.bodies.values()) b.dispose(); s.bodies.clear(); s.sky = ''; s.last = ''; s.fade = 1; s.t = 0;
+    const w = (s.world = new World(c)); for (const b of s.bodies.values()) b.dispose(); s.bodies.clear(); fx.blood.clear(); s.sky = ''; s.last = ''; s.fade = 1; s.t = 0;
     if (s.room !== !!c.room) { s.place?.dispose(); s.place = buildPlace(!!c.room, assets.eben.clone()); s.baked = ''; s.room = !!c.room; scene.add(s.place.root); }
     if (ctl.input) { ctl.input.yaw = c.start[2]; ctl.input.pitch = -0.08; ctl.input.clear(); } w.turn = null;
     let on = true; const ready = () => { if (on) useStory.getState().set({ ready: true }); }; const id = setTimeout(() => { gl.compileAsync(scene, camera).then(ready, ready); }, 60);
     if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { story: { w, st: s, useStory, ctl, camera, gl, scene, setFrameloop, advance, skip(beat: number, extra = 0) { let n = 0, k = 0; for (; n < 60000 && !w.finished && (w.beat < beat || k < extra); n++) { if (w.beat >= beat) k++; w.step(1 / 60, pilot(w, n)); if (w.fallen) w.retry(); } w.sfx = []; s.t = 0; if (ctl.input) ctl.input.yaw = w.hero.yaw; w.turn = null; return `beat ${w.beat} ${w.current?.type}`; } } });
     return () => { on = false; clearTimeout(id); };
-  }, [run, screen, chapter, assets, scene, camera, gl]);
+  }, [run, screen, chapter, assets, scene, camera, gl, fx]);
 
   useFrame((_, raw) => {
     const s = st.current, w = s.world, g = useStory.getState(), cam = camera as THREE.PerspectiveCamera; if (!w || !s.place) return;
@@ -113,7 +116,7 @@ function Stage({ assets }: { assets: StoryAssets }) {
       const h = hud(w), k = JSON.stringify(h, (q, v) => (q === 'choice' ? !!v : v)); if (k !== s.last) { s.last = k; g.set({ hud: h }); }
     } else if (!playing) { s.acc = Math.min(0.1, s.acc + dt); while (s.acc >= 1 / 60) { s.acc -= 1 / 60; w.step(1 / 60, still(w.hero.yaw)); } }
     if (paused) return;
-    noises(w, fx, s); score(w, s, dt, playing);
+    goreClock(dt); sound.around(w.chapter.room ? 'room' : w.hero.z > 46 ? 'open' : 'street'); noises(w, fx, s); score(w, s, dt, playing);
 
     // Sky, light and place
     if (s.sky !== w.sky) { s.sky = w.sky; const k = SKIES[w.sky]; dome.set(k); sun.color.set(k.sun); sun.intensity = k.sunPower; fill.color.set(k.fill); fill.intensity = k.ambient * 0.95; scene.environmentIntensity = k.ambient * 0.5; (scene.fog as THREE.FogExp2).color.set(k.fog); (scene.fog as THREE.FogExp2).density = k.fogDensity; gl.toneMappingExposure = k.exposure; }
@@ -123,7 +126,7 @@ function Stage({ assets }: { assets: StoryAssets }) {
     for (const [id, b] of s.bodies) if (!w.actors.some((a) => a.id === id && a.look === b.a.look)) { b.dispose(); s.bodies.delete(id); }
     const folk = w.actors.filter((a) => isFolk(a)).map((a) => ({ a, d: Math.hypot(a.x - h.x, a.z - h.z) })).sort((p, q) => p.d - q.d);
     const shown = new Set(folk.filter((p, i) => i < (quality === 'low' ? 7 : 12) && p.d < 34).map((p) => p.a.id));
-    for (const a of w.actors) { if (a.kind === 'cannon' || (a === h && w.chapter.ghost)) continue; let b = s.bodies.get(a.id); if (!b) { b = new Body(wardrobe, a); s.bodies.set(a.id, b); s.people.add(b.root); } const folkBody = isFolk(a); if (folkBody && !shown.has(a.id)) { b.root.visible = false; continue; } b.root.visible = true; if (a === h) { b.wear(w.gear.mask); b.update(dt, w.vanish > 0 ? 1 : 0); } else b.update(dt); }
+    for (const a of w.actors) { if (a.kind === 'cannon' || (a === h && w.chapter.ghost)) continue; let b = s.bodies.get(a.id); if (!b) { b = new Body(wardrobe, a); s.bodies.set(a.id, b); s.people.add(b.root); } const folkBody = isFolk(a); if (folkBody && !shown.has(a.id)) { b.root.visible = false; continue; } b.root.visible = true; if (a === h) { b.wear(w.gear.mask); b.update(dt, w.vanish > 0 ? 1 : 0); } else b.update(dt); const pool = b.rest(); if (pool) fx.blood.stain(pool.x, pool.z, 0.5 + Math.random() * 0.25, 5, 40); }
     fx.update(w, dt);
 
     // Camera: directed in scenes, over the shoulder in play
@@ -147,11 +150,25 @@ function Stage({ assets }: { assets: StoryAssets }) {
   return null;
 }
 
-function noises(w: World, fx: Effects, s: { shake: number; step: number }) {
+const DIR = new THREE.Vector3(), OUT = new THREE.Vector3(), HIT = new THREE.Vector3();
+/** Blood, marks and sound for one blow that landed on a person. */
+function wound(w: World, fx: Effects, s: { shake: number; bodies: Map<number, Body> }, e: World['sfx'][number]) {
+  if (!e.wound || !e.at) return; const { id, blade, head, power, killed, dir } = e.wound, body = s.bodies.get(id), me = id === w.hero.id, big = Math.min(1, power / 80);
+  sound.flesh(e.at, { blade, head, power, killed }); if (!body) return;
+  DIR.set(...dir).normalize(); HIT.set(...e.at); if (!e.wound.head && blade) HIT.y += (Math.random() - 0.5) * 0.4;
+  if (body.a.look === 'champion') sound.clang(e.at, 0.1);
+  const p = body.strike({ at: HIT, dir: DIR, blade, power }), at: [number, number, number] = [p.x, p.y, p.z], n = (blade ? 28 : 9) + Math.round(big * 12) + (killed ? 8 : 0);
+  fx.burst(at, killed || head ? 5 : 3, '#5a0808', 0.1 + big * 0.1, 1.5, 0.4, 0.4);
+  if (me) { fx.blood.spray(p, DIR, 5, 1.6, 0.6); return; }
+  if (blade) { OUT.set(-DIR.z, 0.35, DIR.x).multiplyScalar(Math.random() < 0.5 ? 1 : -1); OUT.y = 0.35; OUT.addScaledVector(DIR, 0.5); fx.blood.spray(p, OUT, n, 3.6, 0.45); const by = w.actors.find((a) => a.weapon !== 'none' && a.act === 'swing' && Math.hypot(a.x - body.a.x, a.z - body.a.z) < 3.4 && a.id !== id); if (by) s.bodies.get(by.id)?.bloody(); }
+  else { fx.blood.spray(p, OUT.copy(DIR).negate(), Math.ceil(n * 0.4), 2, 0.55); fx.blood.spray(p.addScaledVector(DIR, 0.3), DIR, Math.ceil(n * 0.6), 4.4, 0.3); }
+}
+function noises(w: World, fx: Effects, s: { shake: number; step: number; bodies: Map<number, Body> }) {
   for (const e of w.sfx) switch (e.type) {
-    case 'swing': sound.whoosh(false, e.at); break; case 'dodge': sound.whoosh(true); break;
-    case 'hit': sound.clang(e.at, 0.16); sound.thud(e.at, 0.35); if (e.at) fx.burst([e.at[0], e.at[1], e.at[2]], 5, '#ffb040', 0.12, 3.5, 0.22, 0.9, 1); if (!e.at || Math.hypot(e.at[0] - w.hero.x, e.at[2] - w.hero.z) < 3) s.shake = Math.max(s.shake, 0.5); break;
-    case 'shot': if (e.auto) sound.carbine(e.at); else sound.shot(e.big ? 'musket' : 'longrifle', false, e.at); if (e.at && e.to) { fx.burst(e.at, e.auto ? 3 : 4, e.auto ? '#ffe0a0' : '#cfc6bc', e.auto ? 0.22 : 0.4, e.auto ? 1.6 : 1.2, e.auto ? 0.18 : 1.1, 0.6, e.auto ? 1.4 : 0); fx.flash(e.at, e.auto ? 16 : 22); fx.trace(e.at, e.to); fx.burst(e.to, e.auto ? 4 : 3, '#c8b8a0', 0.1, 2.4, 0.16, 0.7, 0.4); } if (e.big) s.shake = 0.8; else if (e.auto) s.shake = Math.max(s.shake, 0.28); break;
+    case 'swing': sound.swing(e.at, w.hero.weapon === 'eben'); break; case 'dodge': sound.whoosh(true); break;
+    case 'wound': wound(w, fx, s, e); break;
+    case 'hit': if (!e.at || Math.hypot(e.at[0] - w.hero.x, e.at[2] - w.hero.z) < 3) s.shake = Math.max(s.shake, 0.5); break;
+    case 'shot': sound.gun(!!e.auto, e.at, e.left); if (e.near) sound.whiz(); if (e.at && e.to) { fx.burst(e.at, e.auto ? 3 : 4, e.auto ? '#ffe0a0' : '#cfc6bc', e.auto ? 0.22 : 0.4, e.auto ? 1.6 : 1.2, e.auto ? 0.18 : 1.1, 0.6, e.auto ? 1.4 : 0); fx.flash(e.at, e.auto ? 16 : 22); fx.trace(e.at, e.to); if (e.into === 'wall') { fx.burst(e.to, e.auto ? 4 : 7, '#b8805a', 0.16, 2.6, 0.45, 0.8); sound.strike(e.to, false); } else if (e.into === 'metal') { fx.burst(e.to, 6, '#ffb040', 0.08, 4, 0.2, 0.9, 1); sound.strike(e.to, true); } } if (e.big) s.shake = 0.8; else if (e.auto) s.shake = Math.max(s.shake, 0.28); break;
     case 'reload': sound.reload(e.auto ? ASSAULT.reload : 2.3); break; case 'hurt': sound.hurt(); s.shake = 1; break; case 'fall': sound.thud(e.at, 0.5); if (e.at) fx.burst([e.at[0], 0.2, e.at[2]], 6, '#a8623a', 0.6, 1.5, 0.9); break;
     case 'cannon': sound.boom(); if (e.at) { fx.burst([e.at[0], 1.1, e.at[2] - 1.5], 9, '#d8d0c8', 0.9, 2.6, 1.8); fx.flash(e.at, 90); } break;
     case 'boom': sound.boom(); if (e.at) { fx.burst(e.at, 14, '#7a3a20', 1.1, 5, 1.2, 1.5); fx.burst(e.at, 8, '#ff7a20', 0.8, 3, 0.4, 1, 1); fx.flash(e.at, 120); s.shake = Math.max(s.shake, 3 / (1 + 0.12 * Math.hypot(e.at[0] - w.hero.x, e.at[2] - w.hero.z))); } break;
@@ -185,7 +202,7 @@ function marks(w: World, cam: THREE.Camera, el: HTMLElement) {
 
 function Loader() {
   const gl = useThree((s) => s.gl), quality = useGame((s) => s.settings.quality), [assets, setAssets] = useState<StoryAssets | null>(null);
-  useEffect(() => { let on = true; const input = (ctl.input = new StoryInput(gl.domElement)); loadStory(gl, (p) => useStory.getState().set({ loaded: p })).then((a) => { if (on) setAssets(a); }).catch((e) => { console.error(e); useStory.getState().set({ error: 'Some game files failed to load. Reload the page to try again.' }); }); return () => { on = false; input.dispose(); if (ctl.input === input) ctl.input = null; }; }, [gl]);
+  useEffect(() => { let on = true; const input = (ctl.input = new StoryInput(gl.domElement)); loadStory(gl, (p) => useStory.getState().set({ loaded: p })).then((a) => { if (on) setAssets(a); }).catch((e) => { console.error(e); useStory.getState().set({ error: 'Some game files failed to load. Reload the page to try again.' }); }); return () => { on = false; sound.around(null); input.dispose(); if (ctl.input === input) ctl.input = null; }; }, [gl]);
   if (!assets) return null;
   return <><Stage assets={assets} />{quality === 'low' ? <EffectComposer multisampling={0}><Vignette offset={0.25} darkness={0.55} /><ToneMapping mode={ToneMappingMode.ACES_FILMIC} /></EffectComposer> : <EffectComposer multisampling={0}><Bloom intensity={0.5} luminanceThreshold={0.95} luminanceSmoothing={0.3} mipmapBlur /><Vignette offset={0.25} darkness={0.55} /><ToneMapping mode={ToneMappingMode.ACES_FILMIC} /><SMAA /></EffectComposer>}<Governor /></>;
 }

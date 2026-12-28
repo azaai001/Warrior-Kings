@@ -131,3 +131,29 @@ describe('the assault rifle', () => {
     expect(gunner.act).toBe('idle');
   });
 });
+
+describe('wounds', () => {
+  const invasion = CHAPTERS.find((c) => c.id === 'invasion')!;
+  const field = (weapon: 'ada' | 'rifle' | 'assault') => { const w = new World({ ...invasion, cast: [], beats: [{ type: 'hold', seconds: 999, task: '', from: [[0, 200]], crowd: 0 }] }); w.move(0, 0, 0); w.hero.weapon = weapon; return w; };
+  const wounds = (w: World) => w.sfx.filter((s) => s.type === 'wound');
+
+  for (const gun of ['rifle', 'assault'] as const) it(`the ${gun} marks the body it hits, at the point it hits`, () => {
+    const w = field(gun), foe = w.add('officer', 'officer', 0.55, -10, 'none'); foe.hp = foe.max = 400;
+    w.step(1 / 60, { ...still(0), attack: true, aim: true });
+    const [hit] = wounds(w), shot = w.sfx.find((s) => s.type === 'shot')!;
+    expect(shot.into).toBe('flesh'); expect(hit.wound!.id).toBe(foe.id); expect(hit.wound!.blade).toBe(false); expect(hit.wound!.killed).toBe(false);
+    expect(Math.hypot(hit.at![0] - foe.x, hit.at![2] - foe.z)).toBeLessThan(0.9); expect(hit.wound!.dir[2]).toBeLessThan(-0.9);
+  });
+
+  it('a blade cuts everyone it reaches, and says when it kills', () => {
+    const w = field('ada'); const a = w.add('rival', 'rival', -0.5, -1.4, 'none'), b = w.add('rival', 'rival', 0.5, -1.4, 'none'); a.hp = 5; a.cool = b.cool = 9;
+    const got: ReturnType<typeof wounds> = []; for (let k = 0; k < 30; k++) { w.sfx = []; w.step(1 / 60, { ...still(0), attack: k === 0 }); got.push(...wounds(w)); }
+    expect(got.map((s) => s.wound!.id).sort()).toEqual([a.id, b.id].sort()); expect(got.every((s) => s.wound!.blade)).toBe(true);
+    expect(got.find((s) => s.wound!.id === a.id)!.wound!.killed).toBe(true);
+  });
+
+  it('a miss, or a cannon, does not bleed', () => {
+    const w = field('rifle'); w.step(1 / 60, { ...still(0), attack: true, aim: true }); expect(wounds(w)).toHaveLength(0); expect(w.sfx.find((s) => s.type === 'shot')!.into).not.toBe('flesh');
+    const gun = w.add('cannon', 'cannon', 0, -9, 'none'); w.sfx = []; w.damage(gun, 20, w.hero); expect(wounds(w)).toHaveLength(0);
+  });
+});

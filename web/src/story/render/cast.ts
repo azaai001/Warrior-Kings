@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SWING, type Actor, type Weapon } from '../sim/world';
 import { assaultRifle } from './arms';
+import { woundable, Wounds, type Strike } from './gore';
 import { lit, litAll } from './bake';
 import { at, drift, lathe } from './paint';
 import { face, idiaMask, warMask } from './sculpt';
@@ -148,16 +149,16 @@ export class Wardrobe {
     const body = this.find(a.warrior.scene, 'Warrior'), box = (body.geometry.computeBoundingBox(), body.geometry.boundingBox!), neck = box.min.y + (box.max.y - box.min.y) * 0.815;
     this.skin = (m) => { m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHead;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvHead = step(${neck.toFixed(4)}, position.y);`); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHead;').replace('#include <map_fragment>', `#include <map_fragment>
         { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.4, 0.5, 0.1)); diffuseColor.rgb = mix(c, l * vec3(1.05, 0.53, 0.3), vHead * smoothstep(1.5, 2.6, c.r / (c.g + 0.004)) * 0.85); }`); }; m.customProgramCacheKey = () => 'warrior-skin'; return m; };
-    this.skin(body.material as THREE.MeshStandardMaterial);
+    this.skin(body.material as THREE.MeshStandardMaterial); woundable(body.material as THREE.Material); for (const h of a.heads.values()) (Array.isArray(h.material) ? h.material : [h.material]).forEach(woundable);
     const rep = (t: THREE.Texture, r: number) => { const c = t.clone(); c.repeat.set(r, r); return c; }, two = { vertexColors: true, side: THREE.DoubleSide } as const;
-    this.mats = [new THREE.MeshStandardMaterial({ ...two, roughness: 0.92, normalMap: rep(a.hide, 5), normalScale: new THREE.Vector2(0.45, 0.45) }), new THREE.MeshStandardMaterial({ ...two, roughness: 0.42, normalMap: rep(a.beads, 9), normalScale: new THREE.Vector2(1.8, 1.8), aoMap: rep(a.beadsArm, 9) }), new THREE.MeshStandardMaterial({ ...two, roughness: 0.55 }), new THREE.MeshStandardMaterial({ ...two, roughness: 0.32, metalness: 0.85 }), new THREE.MeshStandardMaterial({ ...two, roughness: 0.55, normalMap: rep(a.hide, 3) })];
+    this.mats = [new THREE.MeshStandardMaterial({ ...two, roughness: 0.92, normalMap: rep(a.hide, 5), normalScale: new THREE.Vector2(0.45, 0.45) }), new THREE.MeshStandardMaterial({ ...two, roughness: 0.42, normalMap: rep(a.beads, 9), normalScale: new THREE.Vector2(1.8, 1.8), aoMap: rep(a.beadsArm, 9) }), new THREE.MeshStandardMaterial({ ...two, roughness: 0.55 }), new THREE.MeshStandardMaterial({ ...two, roughness: 0.32, metalness: 0.85 }), new THREE.MeshStandardMaterial({ ...two, roughness: 0.55, normalMap: rep(a.hide, 3) })]; this.mats.forEach(woundable);
     this.gold = new THREE.MeshStandardMaterial({ color: '#e0a63a', metalness: 0.95, roughness: 0.27, side: THREE.DoubleSide, envMapIntensity: 1.6 }); this.bronze = new THREE.MeshStandardMaterial({ color: '#8e5628', metalness: 0.9, roughness: 0.38, side: THREE.DoubleSide, envMapIntensity: 1.4 }); lit(this.gold); lit(this.bronze);
   }
   find(root: THREE.Object3D, name: string) { let m: THREE.SkinnedMesh | undefined; root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh && (o.userData.name ?? o.name) === name) m = o as THREE.SkinnedMesh; }); if (!m) throw new Error(`warrior.glb has no ${name}`); return m; }
   outfit(look: string) { return OUTFITS[look]; }
   costume(look: string) { let g = this.cut.get(look); if (!g) { const t = new Tailor(this.bones); OUTFITS[look].make(t, OUTFITS[look].skin); this.cut.set(look, (g = t.build())); } return { geometry: g, materials: this.mats }; }
   trim() { let g = this.cut.get('trim'); if (!g) { const t = new Tailor(this.bones); for (let i = 0; i < 5; i++) t.rigid('coral', new THREE.TorusGeometry(0.135 - i * 0.008, 0.0125, 8, 36), CORAL, B.neck, at(0, 1.51 + i * 0.02, -0.06, Math.PI / 2 - 0.12)); for (let i = 0; i < 4; i++) { const h = new THREE.TorusGeometry(0.17 + i * 0.03, 0.0105, 7, 40, Math.PI); t.rigid('coral', h, i % 2 ? '#e8862a' : CORAL, B.s3, at(0, 1.5, 0.045 + i * 0.006, 0.22, 0, Math.PI, [1, 1.05, 1])); } for (const s of [1, -1]) for (let i = 0; i < 4; i++) t.rigid('coral', new THREE.TorusGeometry(0.075, 0.0105, 7, 24), CORAL, s > 0 ? B.fL : B.fR, at(s * (0.411 - i * 0.003), 0.985 + i * 0.022, -0.035, Math.PI / 2 - 0.2)); this.cut.set('trim', (g = t.build())); } return { geometry: g, materials: this.mats }; }
-  tint(src: THREE.MeshStandardMaterial, color: string) { const k = color; let m = this.tints.get(k); if (!m) { const c = this.skin(src.clone()); c.color.set(color); this.tints.set(k, (m = c)); } return m; }
+  tint(src: THREE.MeshStandardMaterial, color: string) { const k = color; let m = this.tints.get(k); if (!m) { const c = woundable(this.skin(src.clone())); c.color.set(color); this.tints.set(k, (m = c)); } return m; }
 }
 
 type Clip = 'Idle' | 'Walk' | 'Run' | 'Sword_Idle' | 'Sword_Attack' | 'Rifle_Idle' | 'Rifle_Walk' | 'Rifle_Fire';
@@ -185,7 +186,7 @@ export class Body {
     if (a.look === 'drummer') { const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.28, 12), new THREE.MeshStandardMaterial({ color: '#6a3a1c', roughness: 0.7 })); drum.rotation.z = Math.PI / 2; drum.position.set(0.28, 0.95, 0.16); this.pin(drum, B.hips, main.skeleton); }
     if (a.look === 'smithy') { const tool = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.34, 7), new THREE.MeshStandardMaterial({ color: '#8e5628', metalness: 0.7, roughness: 0.4 })); tool.position.set(-0.44, 0.78, 0.02); this.pin(tool, B.hR, main.skeleton); }
     if (['folk', 'buyer', 'porter', 'elderfolk', 'smithy', 'drummer', 'marketer'].includes(a.look)) { const k = 0.94 + (a.id % 5) * 0.018; f.scale.x *= k; f.scale.z *= k; f.scale.y *= 0.98 + (a.id % 3) * 0.015; }
-    this.head = main.skeleton.bones[w.bones.indexOf(B.head)];
+    this.head = main.skeleton.bones[w.bones.indexOf(B.head)]; this.hurts = new Wounds(f, main.skeleton, w.bones);
     if (o) for (const [n, side] of [[B.uL, 1], [B.uR, -1]] as const) this.arms.push([main.skeleton.bones[w.bones.indexOf(n)], side]);
     this.mixer = new THREE.AnimationMixer(f); for (const c of w.a.warrior.animations) { const q = this.mixer.clipAction(c); this.acts.set(c.name, q); }
     f.traverse((q) => { q.castShadow = q.receiveShadow = true; q.frustumCulled = false; });
@@ -201,6 +202,12 @@ export class Body {
     const q = this.acts.get(n); if (!q) return; q.timeScale = speed;
     if (this.now === n) return; const old = this.acts.get(this.now); this.now = n; q.reset(); q.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); q.clampWhenFinished = once; q.setEffectiveWeight(1).play(); if (old) q.crossFadeFrom(old, fade, false); else q.fadeIn(0);
   }
+  private hurts: Wounds; private jolt = new THREE.Vector2(); private pooled = false;
+  /** A blow lands: mark the body, rock it back, and say where the blood starts. */
+  strike(s: Strike) { const k = Math.min(0.34, 0.1 + s.power * 0.0035) / (this.a.kind === 'champion' ? 2.5 : 1), y = -(this.yaw + Math.PI), c = Math.cos(y), n = Math.sin(y); this.jolt.set((s.dir.x * c + s.dir.z * n) * k, (-s.dir.x * n + s.dir.z * c) * k); return this.hurts.strike(s); }
+  bloody() { this.hurts.bloody(this.gear[this.a.weapon]); }
+  /** Once, when a wounded body has come to rest: where its blood gathers. */
+  rest(): THREE.Vector3 | null { if (this.pooled || this.a.act !== 'dead' || this.tip < 0.93 || !this.hurts.any) return null; this.pooled = true; return this.figure.localToWorld(new THREE.Vector3(0, 1.15, 0)); }
   private age = 0; private head?: THREE.Object3D;
   /** Breathing drifts in pace and heads wander, so a still crowd never moves in step. */
   private live(dt: number, still: boolean) {
@@ -232,6 +239,7 @@ export class Body {
     this.tip += ((a.act === 'dead' ? 1 : 0) - this.tip) * Math.min(1, dt * (a.act === 'dead' ? 3.4 : 12)); if (a.act !== 'dead') this.mixer.update(dt); else if (this.tip < 0.6) this.mixer.update(dt * 0.4);
     const k = this.tip * this.tip * (3 - 2 * this.tip), side = a.id % 2 ? 1 : -1;
     this.root.position.set(a.x, 0.12 * k, a.z); this.root.rotation.set(0, this.yaw + Math.PI, 0); this.figure.rotation.set(-side * k * 1.5, 0, a.act === 'hit' ? Math.sin(Math.min(1, a.t * 5) * Math.PI) * 0.13 * side : 0); if (a.act === 'dead' && a.t > 7 && a.kind !== 'hero') this.root.position.y = 0.12 - (a.t - 7) * 0.25;
+    this.jolt.multiplyScalar(Math.exp(-7 * dt)); this.figure.rotation.x += this.jolt.y; this.figure.rotation.z -= this.jolt.x; if (this.hurts.any && a.hp >= a.max) this.hurts.heal(); if (a.act !== 'dead') this.pooled = false; this.hurts.update(dt);
     this.live(dt, a.act === 'idle' && v < 0.3);
     if (a.act !== 'dead' && (a.weapon === 'none' || a.weapon === 'eben')) this.relax(a.look === 'emotan' || a.look === 'idia' || a.look === 'buyer' ? 0.2 : 0.13);
     if (a.act !== 'dead' && (a.gesture ?? 0) > 0.08) this.gesture(a.gesture);
@@ -242,5 +250,5 @@ export class Body {
   private shade(v: number) {
     if (v === this.veil) return; this.veil = v; this.figure.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (v > 0) { m.userData.solid ??= m.material; this.ghost ??= new THREE.MeshStandardMaterial({ color: '#c8783a', emissive: '#3a1c60', emissiveIntensity: 0.7, transparent: true, opacity: 0.24, roughness: 0.2, metalness: 0.4, depthWrite: false }); m.material = this.ghost; m.castShadow = false; } else if (m.userData.solid) { m.material = m.userData.solid; m.castShadow = true; } });
   }
-  dispose() { this.mixer.stopAllAction(); this.root.removeFromParent(); this.figure.traverse((o) => { const s = (o as THREE.SkinnedMesh).skeleton; s?.dispose(); }); }
+  dispose() { this.hurts.dispose(); this.mixer.stopAllAction(); this.root.removeFromParent(); this.figure.traverse((o) => { const s = (o as THREE.SkinnedMesh).skeleton; s?.dispose(); }); }
 }
