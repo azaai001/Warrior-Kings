@@ -72,6 +72,15 @@ class Sound {
   thud(at?: [number, number, number], v = 0.4) { const p = this.place(at); if (!p) return; this.tone(p.node, 130, 50, v, 0.12); this.burst(p.node, { f: 700, gain: v * 0.6, time: 0.08 }); }
   dirt(at: [number, number, number]) { const p = this.place(at); if (p) this.burst(p.node, { f: 1800, f1: 400, gain: 0.12, time: 0.07, type: 'bandpass' }); }
   whoosh(heavy: boolean, at?: [number, number, number]) { const p = this.place(at); if (p) this.burst(p.node, { f: heavy ? 500 : 900, f1: heavy ? 1500 : 2600, q: 1.6, type: 'bandpass', gain: 0.3, time: heavy ? 0.36 : 0.2, delay: heavy ? 0.22 : 0.03 }); }
+  /** Ada cuts: a light slash, a reverse cross, or a heavier cleave. */
+  slash(kind: 'slash' | 'cross' | 'cleave' | 'heavy' | 'counter' = 'slash', at?: [number, number, number]) {
+    const p = this.place(at); if (!p) return;
+    const heavy = kind === 'cleave' || kind === 'heavy', mid = kind === 'cross' || kind === 'counter';
+    this.burst(p.node, { f: heavy ? 420 : mid ? 780 : 980, f1: heavy ? 1400 : 2800, q: 1.8, type: 'bandpass', gain: heavy ? 0.38 : 0.28, time: heavy ? 0.32 : 0.16, delay: 0.02 });
+    this.tone(p.node, heavy ? 180 : 260, heavy ? 70 : 140, heavy ? 0.16 : 0.08, heavy ? 0.18 : 0.09, 'triangle');
+  }
+  spark(at?: [number, number, number], big = false) { const p = this.place(at); if (!p) return; this.clang(at, big ? 0.22 : 0.12); this.burst(p.node, { f: 4800, type: 'highpass', f1: 7000, gain: big ? 0.18 : 0.1, time: 0.04 }); }
+  dust(at?: [number, number, number]) { const p = this.place(at); if (p) this.burst(p.node, { f: 900, f1: 220, gain: 0.14, time: 0.12, type: 'bandpass' }); }
   twang(at?: [number, number, number]) { const p = this.place(at); if (!p) return; this.tone(p.node, 190, 95, 0.35, 0.2, 'triangle'); this.burst(p.node, { f: 2400, f1: 900, gain: 0.15, time: 0.12, type: 'bandpass' }); }
   step(at?: [number, number, number], run = false) { const p = this.place(at); if (!p) return; this.burst(p.node, { f: 420 + Math.random() * 200, f1: 140, gain: at ? 0.16 : run ? 0.09 : 0.055, time: 0.09 }); if (run) this.burst(p.node, { f: 5200, type: 'bandpass', q: 4, gain: 0.018, time: 0.05 }); }
   reload(time: number) { const p = this.place(); if (!p) return; for (const [d, f] of [[0.12, 1700], [time * 0.55, 1200], [time * 0.9, 2300]]) { this.burst(p.node, { f, q: 3, type: 'bandpass', gain: 0.26, time: 0.045, delay: d }); this.tone(p.node, f * 1.3, f, 0.04, 0.05, 'square', d); } }

@@ -1,3 +1,6 @@
+import { rig as cameraRig, combatBlend, lockTarget, type RigOpts } from './camera';
+import { BUFFER, CHAIN, COMBO, COUNTER, COUNTER_WINDOW, DODGE_IFRAME, DODGE_RECOVER, DODGE_TIME, HEAVY, HOLD_HEAVY, magnet, nextCombo, strikeDamage, type Strike, type StrikeKind } from './combat';
+import { accelRate, approach, moveSpeed, turnRate, turnToward } from './move';
 import { CITY, Paths, ROOM, clear, slide, type Map2D, type Vec } from './place';
 import { Town, isFolk } from './town';
 
@@ -11,10 +14,11 @@ export interface Actor {
   x: number; z: number; yaw: number; vx: number; vz: number;
   hp: number; max: number; weapon: Weapon;
   /** What the body is doing, and for how long. */
-  act: 'idle' | 'swing' | 'aim' | 'fire' | 'hit' | 'dead'; t: number;
+  act: 'idle' | 'swing' | 'aim' | 'fire' | 'hit' | 'dead' | 'wind' | 'dodge'; t: number;
   cool: number; struck: boolean; aimAt: number; burst: number;
   /** Ambient gesture, 0 to 1. Combat does not use it. */
   gesture: number;
+  combo: number; strike: StrikeKind | ''; tell: number;
 }
 export interface Shell { x: number; z: number; t: number; total: number; from: Vec }
 export interface Item { id: string; at: Vec; look: string; label: string; say?: Line[]; done?: (w: World) => void }
@@ -45,10 +49,12 @@ export interface Gear { horn: boolean; mask: 'none' | 'warrior' | 'idia' }
 export interface Input { strafe: number; forward: number; yaw: number; pitch: number; sprint: boolean; attack: boolean; aim: boolean; press: string[]; choice?: number }
 export const still = (yaw = 0): Input => ({ strafe: 0, forward: 0, yaw, pitch: 0, sprint: false, attack: false, aim: false, press: [] });
 
-export type Sfx = { type: 'swing' | 'hit' | 'shot' | 'hurt' | 'fall' | 'boom' | 'cannon' | 'horn' | 'vanish' | 'pause' | 'pickup' | 'clang' | 'done' | 'dodge' | 'reload'; at?: [number, number, number]; to?: [number, number, number]; big?: boolean; auto?: boolean };
+export type Sfx = { type: 'swing' | 'hit' | 'shot' | 'hurt' | 'fall' | 'boom' | 'cannon' | 'horn' | 'vanish' | 'pause' | 'pickup' | 'clang' | 'done' | 'dodge' | 'reload' | 'slash' | 'cleave' | 'spark' | 'dust' | 'windup'; at?: [number, number, number]; to?: [number, number, number]; big?: boolean; auto?: boolean; kind?: StrikeKind };
 
 const HP: Record<Kind, number> = { hero: 100, rival: 62, champion: 340, redcoat: 55, officer: 120, cannon: 170, ally: 130, npc: 1 };
-export const VANISH = 3, PAUSE = 5, SWING = 0.62, SWING_HIT = 0.24;
+export const VANISH = 3, PAUSE = 5;
+export { SWING, SWING_HIT, COMBO, HEAVY, COUNTER, DODGE_TIME, DODGE_IFRAME } from './combat';
+export { cameraClear, combatBlend, fieldOfView, followRate, lockTarget, spring } from './camera';
 /** Old assault rifle: faster and lighter than the single-shot rifle, with a box magazine. */
 export const ASSAULT = { mag: 24, reserve: 72, interval: 0.095, reload: 1.85, damage: 16, head: 30, range: 78 };
 const REST = { vanish: 10, pause: 20, horn: 12 };
@@ -57,10 +63,8 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export const facing = (dx: number, dz: number) => Math.atan2(-dx, -dz);
 
 /** Third-person camera: over the right shoulder, closer when aiming. Shared so shots land where the crosshair points. */
-export function rig(x: number, z: number, yaw: number, pitch: number, aim: number, map: Map2D = CITY) {
-  const s = Math.sin(yaw), c = Math.cos(yaw), side = 0.5 + 0.22 * aim, back = (3.6 - 1.75 * aim) * Math.cos(pitch), up = 1.78 - 0.08 * aim - Math.sin(pitch) * (3.6 - 1.75 * aim);
-  const px = x + c * side, pz = z - s * side, k = Math.max(0.12, clear(map, px, pz, px + s * back, pz + c * back, 1.7) * (clear(map, px, pz, px + s * back, pz + c * back, 1.7) < 1 ? 0.88 : 1));
-  return { x: px + s * back * k, y: Math.max(0.35, 1.78 + (up - 1.78) * k), z: pz + c * back * k, back: back * k };
+export function rig(x: number, z: number, yaw: number, pitch: number, aim: number, map: Map2D = CITY, opts?: RigOpts) {
+  return cameraRig(x, z, yaw, pitch, aim, map, opts);
 }
 
 export class World {
@@ -70,8 +74,10 @@ export class World {
   lines: Line[] | null = null; line = 0; choice: Choice[] | null = null; tell: { text: string[]; shot: Shot } | null = null;
   items: Item[] = []; private after: (() => void) | null = null;
   gear: Gear; flags: Record<string, number>; sky: SkyName; arms: Weapon[];
-  vanish = 0; vanishRest = 0; pause = 0; pauseRest = 0; hornRest = 0; dodge = 0; dodgeRest = 0; private dx = 0; private dz = 0;
+  vanish = 0; vanishRest = 0; pause = 0; pauseRest = 0; hornRest = 0; dodge = 0; dodgeRest = 0; recover = 0; private dx = 0; private dz = 0;
   aim = 0; ammo = 1; mag = ASSAULT.mag; reserve = ASSAULT.reserve; reload = 0; fireWait = 0; kick = 0; safe = 0;
+  combo = 0; chain = 0; buffer = 0; heavyBuf = 0; atkHold = 0; heldAttack = false; hitstop = 0; lock = 0; combat = 0; sprinting = 0; tactical = 0; counter = 0;
+  strike: Strike = COMBO[0];
   wave = 0; hold = 0; private spawnT = 0; finished = false; fallen = false; prompt: { label: string; id: string } | null = null; boss: Actor | null = null;
   sfx: Sfx[] = []; toast = '';
   town: Town | null = null;
@@ -90,7 +96,7 @@ export class World {
   }
 
   add(kind: Kind, look: string, x: number, z: number, weapon: Weapon): Actor {
-    const a: Actor = { id: this.ids++, kind, look, x, z, yaw: 0, vx: 0, vz: 0, hp: HP[kind], max: HP[kind], weapon, act: 'idle', t: 0, cool: 0.6 + this.rnd() * 1.4, struck: false, aimAt: 0, burst: 0, gesture: 0 };
+    const a: Actor = { id: this.ids++, kind, look, x, z, yaw: 0, vx: 0, vz: 0, hp: HP[kind], max: HP[kind], weapon, act: 'idle', t: 0, cool: 0.6 + this.rnd() * 1.4, struck: false, aimAt: 0, burst: 0, gesture: 0, combo: 0, strike: '', tell: 0 };
     if (kind !== 'cannon' && kind !== 'npc') slide(this.map, a, 0.4);
     this.actors.push(a); return a;
   }
@@ -150,7 +156,7 @@ export class World {
     this.fallen = false; this.boss = null; this.shells = []; this.mag = ASSAULT.mag; this.reserve = ASSAULT.reserve; this.ammo = 1; this.reload = 0; this.fireWait = 0; this.kick = 0;
     this.actors = this.actors.filter((a) => !this.hostile(a));
     for (const a of this.actors) if (a.kind === 'ally') { a.hp = a.max; a.act = 'idle'; a.x = this.back.x + (a.id % 5) - 2; a.z = this.back.z - 1.5; }
-    Object.assign(this.hero, { hp: 100, act: 'idle', t: 0, ...this.back }); this.turn = this.yaw = this.back.yaw; this.vanish = this.pause = this.vanishRest = this.pauseRest = this.dodge = 0;
+    Object.assign(this.hero, { hp: 100, act: 'idle', t: 0, combo: 0, strike: '', tell: 0, ...this.back }); this.turn = this.yaw = this.back.yaw; this.vanish = this.pause = this.vanishRest = this.pauseRest = this.dodge = this.recover = this.combo = this.chain = this.buffer = this.heavyBuf = this.atkHold = this.hitstop = this.lock = this.counter = 0; this.heldAttack = false;
     const b = this.current; this.wave = 0;
     if (b?.type === 'fight') this.spawn(b.waves[0]); else if (b?.type === 'hold') { this.hold = b.seconds; this.spawnT = 0; } else if (b?.type === 'find') this.items = [...b.items];
   }
@@ -167,15 +173,19 @@ export class World {
     }
     if (this.fallen) { this.hero.t += dt; return; }
     this.yaw = i.yaw; this.pitch = i.pitch;
-    this.timers(dt); this.player(dt, i);
-    for (const a of this.actors) if (a !== this.hero && a.kind !== 'npc') this.think(a, dt); else if (a.kind === 'npc' && !isFolk(a)) { a.t += dt; const d = Math.hypot(this.hero.x - a.x, this.hero.z - a.z); if (d < 5 && !this.chapter.ghost && a.look !== 'delegate') a.yaw += wrap(facing(this.hero.x - a.x, this.hero.z - a.z) - a.yaw) * Math.min(1, dt * 4); }
+    const freeze = this.hitstop > 0 ? 0.12 : 1;
+    this.hitstop = Math.max(0, this.hitstop - dt);
+    this.timers(dt); this.player(dt * freeze, i);
+    for (const a of this.actors) if (a !== this.hero && a.kind !== 'npc') this.think(a, dt * freeze); else if (a.kind === 'npc' && !isFolk(a)) { a.t += dt; const d = Math.hypot(this.hero.x - a.x, this.hero.z - a.z); if (d < 5 && !this.chapter.ghost && a.look !== 'delegate') a.yaw += wrap(facing(this.hero.x - a.x, this.hero.z - a.z) - a.yaw) * Math.min(1, dt * 4); }
     this.crowd(); this.missiles(dt); this.progress(dt, i); this.town?.update(dt, i.press);
     this.actors = this.actors.filter((a) => a.act !== 'dead' || a === this.hero || a.t < 9);
+    const foes = this.foes(); this.combat += (combatBlend(foes.length, this.hero.act === 'swing') - this.combat) * Math.min(1, dt * 4);
+    if (this.lock && !foes.some((a) => a.id === this.lock)) this.lock = 0;
   }
 
   private timers(dt: number) {
     const reloading = this.reload;
-    for (const k of ['vanish', 'vanishRest', 'pause', 'pauseRest', 'hornRest', 'dodge', 'dodgeRest', 'reload', 'fireWait'] as const) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['vanish', 'vanishRest', 'pause', 'pauseRest', 'hornRest', 'dodge', 'dodgeRest', 'recover', 'reload', 'fireWait', 'chain', 'buffer', 'heavyBuf', 'counter'] as const) this[k] = Math.max(0, this[k] - dt);
     this.kick *= Math.max(0, 1 - dt * 8);
     if (this.reload === 0) {
       if (this.hero.weapon === 'rifle') this.ammo = 1;
@@ -187,33 +197,38 @@ export class World {
   private player(dt: number, i: Input) {
     const h = this.hero, s = Math.sin(i.yaw), c = Math.cos(i.yaw);
     let mx = c * i.strafe - s * i.forward, mz = -s * i.strafe - c * i.forward; const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
+    const pressed = i.attack && !this.heldAttack; this.heldAttack = i.attack;
+    if (i.attack) this.atkHold += dt; else this.atkHold = 0;
     for (const p of i.press) {
-      if (p === 'dodge' && !this.dodgeRest && !this.chapter.ghost) { this.dodge = 0.36; this.dodgeRest = 0.85; const d = Math.hypot(mx, mz); this.dx = d > 0.1 ? mx / d : s; this.dz = d > 0.1 ? mz / d : c; h.act = 'idle'; this.sfx.push({ type: 'dodge' }); }
+      if (p === 'dodge' && !this.dodgeRest && !this.chapter.ghost) { this.dodge = DODGE_TIME; this.recover = 0; this.dodgeRest = 0.72; const d = Math.hypot(mx, mz); this.dx = d > 0.1 ? mx / d : s; this.dz = d > 0.1 ? mz / d : c; h.act = 'dodge'; h.t = 0; this.sfx.push({ type: 'dodge' }); this.sfx.push({ type: 'dust', at: [h.x, 0.15, h.z] }); }
+      if (p === 'heavy') this.heavyBuf = BUFFER;
+      if (p === 'lock') { const t = lockTarget(h, this.foes(), i.yaw, this.lock); this.lock = t && this.lock !== t.id ? t.id : 0; }
       if (p.startsWith('slot')) this.equip(this.arms[+p.slice(4) - 1]);
       if (p === 'cycle' || p === 'cycleBack') this.equip(this.arms[(this.arms.indexOf(h.weapon) + (p === 'cycle' ? 1 : this.arms.length - 1)) % this.arms.length]);
       if (p === 'vanish' && this.gear.mask !== 'none' && !this.vanishRest) { this.vanish = VANISH; this.vanishRest = REST.vanish; this.sfx.push({ type: 'vanish' }); }
-      if (p === 'pause' && this.gear.mask === 'idia' && !this.pauseRest) { this.pause = PAUSE; this.pauseRest = REST.pause; for (const a of this.foes()) if (a.act === 'aim') { a.act = 'idle'; a.cool = 0.4; } this.shells = []; this.sfx.push({ type: 'pause' }); }
+      if (p === 'pause' && this.gear.mask === 'idia' && !this.pauseRest) { this.pause = PAUSE; this.pauseRest = REST.pause; for (const a of this.foes()) if (a.act === 'aim' || a.act === 'wind') { a.act = 'idle'; a.cool = 0.4; a.tell = 0; } this.shells = []; this.sfx.push({ type: 'pause' }); }
       if (p === 'horn' && this.gear.horn && !this.hornRest) this.blow();
     }
     const armed = h.weapon === 'ada' || h.weapon === 'eben', ranged = h.weapon === 'rifle' || h.weapon === 'assault', busy = h.act === 'swing';
+    if (pressed && armed) this.buffer = BUFFER;
     this.aim += ((ranged && i.aim ? 1 : 0) - this.aim) * Math.min(1, dt * 10);
-    const speed = this.chapter.ghost ? 2.2 : this.dodge ? 8.6 : busy ? 1.3 : this.aim > 0.5 ? 1.7 : i.sprint ? 7.6 : 3.7;
+    this.sprinting += ((i.sprint ? 1 : 0) - this.sprinting) * Math.min(1, dt * 8);
+    this.tactical += ((i.sprint && this.sprinting > 0.7 && Math.hypot(h.vx, h.vz) > 6.2 ? 1 : 0) - this.tactical) * Math.min(1, dt * 5);
+    const speed = moveSpeed({ ghost: !!this.chapter.ghost, dodge: this.dodge > 0, swing: busy, aim: this.aim, sprint: i.sprint, tactical: this.tactical > 0.55 });
     if (this.dodge) { mx = this.dx; mz = this.dz; }
-    const k = Math.min(1, dt * (this.dodge ? 30 : 11)); h.vx += (mx * speed - h.vx) * k; h.vz += (mz * speed - h.vz) * k;
+    const moving = Math.hypot(mx, mz) > 0.08, rate = accelRate({ dodge: this.dodge > 0, sprint: i.sprint, moving, aim: this.aim > 0.5 });
+    h.vx = approach(h.vx, mx * speed, dt, rate); h.vz = approach(h.vz, mz * speed, dt, rate);
     h.x += h.vx * dt; h.z += h.vz * dt; slide(this.map, h, 0.38);
     h.t += dt;
-    if (ranged && (this.aim > 0.3 || h.act === 'fire')) h.yaw += wrap(i.yaw - h.yaw) * Math.min(1, dt * 16);
-    else if (!busy && Math.hypot(h.vx, h.vz) > 0.4) h.yaw += wrap(facing(h.vx, h.vz) - h.yaw) * Math.min(1, dt * 11);
+    const pace = Math.hypot(h.vx, h.vz), locked = this.lock ? this.foes().find((a) => a.id === this.lock) : null;
+    if (ranged && (this.aim > 0.3 || h.act === 'fire')) h.yaw = turnToward(h.yaw, i.yaw, dt, turnRate({ combat: false, sprint: i.sprint, aiming: true, speed: pace }));
+    else if (locked && this.combat > 0.2) h.yaw = turnToward(h.yaw, facing(locked.x - h.x, locked.z - h.z), dt, 10);
+    else if (!busy && pace > 0.4) h.yaw = turnToward(h.yaw, facing(h.vx, h.vz), dt, turnRate({ combat: this.combat > 0.25, sprint: i.sprint, aiming: false, speed: pace }));
 
-    if (busy) {
-      if (!h.struck && h.t >= SWING_HIT) { h.struck = true; this.cleave(h, (this.gear.mask === 'none' ? 34 : 85) * (h.weapon === 'eben' ? 0.5 : 1), 2.5, 1.15, true); }
-      if (h.t >= SWING) h.act = 'idle';
-    } else if (h.act === 'hit' ? h.t > 0.25 : h.act === 'fire' ? h.t > (h.weapon === 'assault' ? 0.12 : 0.5) : false) h.act = 'idle';
-    if (armed && i.attack && h.act !== 'swing' && !this.dodge) {
-      // Turn towards the enemy the player is most nearly looking at.
-      let best = i.yaw, score = 1.2; for (const a of this.foes()) { const d = Math.hypot(a.x - h.x, a.z - h.z); if (d > 4) continue; const y = facing(a.x - h.x, a.z - h.z), q = Math.abs(wrap(y - i.yaw)) + d * 0.1; if (q < score) { score = q; best = y; } }
-      h.yaw = best; h.act = 'swing'; h.t = 0; h.struck = false; h.vx -= Math.sin(best) * 2.6; h.vz -= Math.cos(best) * 2.6; this.sfx.push({ type: 'swing' });
-    }
+    if (this.dodge === 0 && h.act === 'dodge') { h.act = 'idle'; this.recover = DODGE_RECOVER; this.counter = COUNTER_WINDOW; }
+    if (busy) this.tickStrike(h);
+    else if (h.act === 'hit' ? h.t > 0.25 : h.act === 'fire' ? h.t > (h.weapon === 'assault' ? 0.12 : 0.5) : false) h.act = 'idle';
+    if (armed && !this.dodge) this.melee(h, i, pressed);
     if (h.weapon === 'rifle' && i.attack && this.ammo && !this.reload && !this.dodge) { this.ammo = 0; this.reload = 2.3; h.act = 'fire'; h.t = 0; h.yaw = i.yaw; this.shoot(false); }
     if (h.weapon === 'assault') {
       if (this.mag === 0 && this.reload === 0 && this.reserve > 0) { this.reload = ASSAULT.reload; this.sfx.push({ type: 'reload', auto: true }); }
@@ -223,11 +238,45 @@ export class World {
       }
     }
   }
-  private equip(w?: Weapon) { if (w && w !== this.hero.weapon && this.arms.includes(w) && this.hero.act !== 'swing') { this.hero.weapon = w; this.fireWait = 0; this.sfx.push({ type: 'clang' }); /* a reload does not finish itself in the bag */ this.reload = w === 'rifle' && !this.ammo ? 2.3 : 0; if (this.reload) this.sfx.push({ type: 'reload' }); } }
+  private melee(h: Actor, i: Input, pressed: boolean) {
+    const canHeavy = this.heavyBuf > 0 || (i.attack && this.atkHold >= HOLD_HEAVY && h.act !== 'swing' && this.chain === 0);
+    if (h.act === 'swing') {
+      if (pressed || this.buffer > 0) this.buffer = BUFFER;
+      return;
+    }
+    if ((this.counter > 0 || this.recover > 0) && (pressed || this.buffer > 0 || i.attack)) { this.beginStrike(h, i, COUNTER); return; }
+    if (canHeavy) { this.beginStrike(h, i, HEAVY); return; }
+    if (this.chain > 0 && (pressed || this.buffer > 0 || i.attack)) { this.beginStrike(h, i, COMBO[nextCombo(this.combo)]!); return; }
+    if (pressed || this.buffer > 0 || i.attack) this.beginStrike(h, i, COMBO[0]!);
+  }
+  private beginStrike(h: Actor, i: Input, strike: Strike) {
+    const mark = magnet(h, this.foes(), i.yaw);
+    const yaw = mark ? facing(mark.x - h.x, mark.z - h.z) : i.yaw;
+    h.yaw = yaw; h.act = 'swing'; h.t = 0; h.struck = false; h.strike = strike.kind; h.combo = Math.max(0, strike.combo);
+    this.strike = strike; this.combo = h.combo; this.buffer = 0; this.heavyBuf = 0; this.chain = 0; this.counter = 0; this.recover = 0;
+    const step = strike.step * (mark ? 1 : 0.55);
+    h.vx -= Math.sin(yaw) * step; h.vz -= Math.cos(yaw) * step;
+    if (mark) { const d = Math.hypot(mark.x - h.x, mark.z - h.z); if (d > 1.15 && d < strike.reach + 1.1) { h.x += ((mark.x - h.x) / d) * 0.18; h.z += ((mark.z - h.z) / d) * 0.18; } }
+    this.sfx.push({ type: strike.kind === 'cleave' || strike.kind === 'heavy' ? 'cleave' : 'slash', at: [h.x, 1.2, h.z], kind: strike.kind, big: strike.kind === 'heavy' || strike.kind === 'cleave' });
+  }
+  private tickStrike(h: Actor) {
+    const s = this.strike;
+    if (!h.struck && h.t >= s.hit) {
+      h.struck = true;
+      const hits = this.cleave(h, strikeDamage(s, this.gear.mask, h.weapon), s.reach, s.arc, true, s);
+      if (hits) this.hitstop = Math.max(this.hitstop, s.hitstop);
+    }
+    if (h.t >= s.dur) {
+      h.act = 'idle'; h.strike = '';
+      this.chain = s.combo >= 0 && s.combo < 2 ? CHAIN : s.kind === 'counter' ? CHAIN * 0.7 : 0;
+      if (this.chain && (this.buffer > 0 || this.heldAttack)) this.beginStrike(h, { yaw: this.yaw } as Input, s.kind === 'counter' ? COMBO[0]! : COMBO[nextCombo(s.combo)]!);
+    }
+  }
+  private equip(w?: Weapon) { if (w && w !== this.hero.weapon && this.arms.includes(w) && this.hero.act !== 'swing') { this.hero.weapon = w; this.fireWait = 0; this.combo = this.chain = this.buffer = this.heavyBuf = 0; this.sfx.push({ type: 'clang' }); /* a reload does not finish itself in the bag */ this.reload = w === 'rifle' && !this.ammo ? 2.3 : 0; if (this.reload) this.sfx.push({ type: 'reload' }); } }
 
   /** Where the crosshair points: ray from the camera, starting level with the player. */
   private ray(spread = 0) {
-    const h = this.hero, pitch = this.pitch + this.kick, c = rig(h.x, h.z, this.yaw, pitch, this.aim, this.map), cp = Math.cos(pitch);
+    const h = this.hero, pitch = this.pitch + this.kick, locked = this.lock ? this.foes().find((a) => a.id === this.lock) : null, c = rig(h.x, h.z, this.yaw, pitch, this.aim, this.map, { combat: this.combat, sprint: this.sprinting, lockX: locked?.x, lockZ: locked?.z }), cp = Math.cos(pitch);
     let dx = -Math.sin(this.yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(this.yaw) * cp;
     if (spread) { dx += (this.rnd() - 0.5) * spread; dy += (this.rnd() - 0.5) * spread * 0.6; dz += (this.rnd() - 0.5) * spread; const n = Math.hypot(dx, dy, dz) || 1; dx /= n; dy /= n; dz /= n; }
     return { x: c.x + dx * c.back, y: c.y + dy * c.back, z: c.z + dz * c.back, dx, dy, dz };
@@ -259,23 +308,25 @@ export class World {
     if (this.current?.type === 'horn') this.next();
   }
 
-  private cleave(from: Actor, dmg: number, reach: number, arc: number, hero: boolean) {
+  private cleave(from: Actor, dmg: number, reach: number, arc: number, hero: boolean, strike?: Strike) {
     let hits = 0; const mine = hero || from.kind === 'ally';
     for (const a of this.actors) {
       if (a === from || a.hp <= 0 || a.kind === 'npc' || mine !== this.hostile(a)) continue;
       const d = Math.hypot(a.x - from.x, a.z - from.z), R = a.kind === 'cannon' ? 1 : 0;
       if (d > reach + R || (d > 0.7 && Math.abs(wrap(facing(a.x - from.x, a.z - from.z) - from.yaw)) > arc)) continue;
-      this.damage(a, dmg, from); if (++hits >= (hero ? 4 : 1)) break;
+      this.damage(a, dmg, from, false, strike); if (++hits >= (hero ? 4 : 1)) break;
     }
-    if (hits) this.sfx.push({ type: 'hit', at: [from.x, 1.2, from.z] });
+    if (hits) { this.sfx.push({ type: 'hit', at: [from.x, 1.2, from.z], big: !!strike && (strike.kind === 'cleave' || strike.kind === 'heavy'), kind: strike?.kind }); this.sfx.push({ type: 'spark', at: [from.x - Math.sin(from.yaw) * 1.1, 1.15, from.z - Math.cos(from.yaw) * 1.1], big: !!strike && strike.kind !== 'slash' }); }
+    return hits;
   }
 
-  damage(a: Actor, n: number, from?: Actor, ball = false) {
+  damage(a: Actor, n: number, from?: Actor, ball = false, strike?: Strike) {
     if (a.hp <= 0) return;
-    if (a === this.hero) { if (this.dodge > 0.05 || this.chapter.ghost || (ball && this.vanish)) return; this.safe = 0; this.sfx.push({ type: 'hurt' }); if (a.act !== 'swing') { a.act = 'hit'; a.t = 0; } }
+    if (a === this.hero) { if (this.dodge > DODGE_TIME - DODGE_IFRAME || this.chapter.ghost || (ball && this.vanish)) return; this.safe = 0; this.sfx.push({ type: 'hurt' }); if (a.act !== 'swing') { a.act = 'hit'; a.t = 0; } }
     else if (a.kind !== 'cannon') {
-      if (from) { const d = Math.hypot(a.x - from.x, a.z - from.z) || 1; const k = a.kind === 'champion' ? 0.12 : 0.4; a.x += ((a.x - from.x) / d) * k; a.z += ((a.z - from.z) / d) * k; }
-      if (a.kind !== 'champion' || n > 60) { a.act = 'hit'; a.t = 0; }
+      const knock = strike ? strike.knock : 0.4, stagger = strike ? strike.stagger : a.kind === 'champion' ? 0.3 : 0.45;
+      if (from) { const d = Math.hypot(a.x - from.x, a.z - from.z) || 1; const k = (a.kind === 'champion' ? 0.35 : 1) * knock; a.x += ((a.x - from.x) / d) * k; a.z += ((a.z - from.z) / d) * k; a.vx += ((a.x - from.x) / d) * knock * 2.2; a.vz += ((a.z - from.z) / d) * knock * 2.2; }
+      if (a.kind !== 'champion' || n > 40 || (strike && (strike.kind === 'cleave' || strike.kind === 'heavy'))) { a.act = 'hit'; a.t = 0; a.cool = Math.max(a.cool, stagger); }
     } else this.sfx.push({ type: 'clang', at: [a.x, 0.8, a.z] });
     a.hp -= n;
     if (a.hp > 0) return;
@@ -298,6 +349,7 @@ export class World {
   private think(a: Actor, dt: number) {
     a.t += dt; a.cool = Math.max(0, a.cool - dt);
     if (a.act === 'dead') return;
+    if (this.pause && this.hostile(a) && (a.act === 'wind' || a.act === 'aim' || a.act === 'fire')) { a.act = 'idle'; a.tell = 0; a.burst = 0; }
     const foe = this.target(a), gun = a.weapon === 'rifle' || a.weapon === 'assault', stop = () => { const k = Math.min(1, dt * 9); a.vx -= a.vx * k; a.vz -= a.vz * k; };
     const walk = (x: number, z: number, v: number) => { const [ux, uz] = this.paths.steer(a.x, a.z, x, z), k = Math.min(1, dt * 7); a.vx += (ux * v - a.vx) * k; a.vz += (uz * v - a.vz) * k; a.x += a.vx * dt; a.z += a.vz * dt; slide(this.map, a, 0.38); };
     const look = (x: number, z: number, k = 9) => { a.yaw += wrap(facing(x - a.x, z - a.z) - a.yaw) * Math.min(1, dt * k); };
@@ -306,11 +358,17 @@ export class World {
       if (a.cool === 0 && !this.pause) { a.cool = 6 + this.rnd() * 2; const e = this.rnd() * 1.6, q = this.rnd() * 6.3, T = 1.9; this.shells.push({ x: foe.x + foe.vx * 0.7 + Math.cos(q) * e, z: foe.z + foe.vz * 0.7 + Math.sin(q) * e, t: T, total: T, from: [a.x, a.z] }); a.act = 'fire'; a.t = 0; this.sfx.push({ type: 'cannon', at: [a.x, 1, a.z] }); }
       return;
     }
-    if (a.act === 'hit') { stop(); if (a.t > (a.kind === 'champion' ? 0.3 : 0.45)) a.act = 'idle'; return; }
+    if (a.act === 'hit') { stop(); if (a.t > (a.kind === 'champion' ? 0.34 : 0.48)) a.act = 'idle'; return; }
+    if (a.act === 'wind') {
+      stop(); a.tell = Math.min(1, a.t / (a.kind === 'champion' ? 0.72 : a.kind === 'ally' ? 0.22 : 0.46));
+      if (foe) look(foe.x, foe.z, 11);
+      if (a.t >= (a.kind === 'champion' ? 0.72 : a.kind === 'ally' ? 0.22 : 0.46)) { a.act = 'swing'; a.t = 0; a.struck = false; a.tell = 1; }
+      return;
+    }
     if (a.act === 'swing') {
-      stop(); const hitAt = a.kind === 'champion' ? 0.62 : a.kind === 'ally' ? 0.3 : 0.55; if (foe && a.t < hitAt * 0.8) look(foe.x, foe.z);
+      stop(); const hitAt = a.kind === 'champion' ? 0.38 : a.kind === 'ally' ? 0.26 : 0.32; if (foe && a.t < hitAt * 0.8) look(foe.x, foe.z);
       if (!a.struck && a.t >= hitAt) { a.struck = true; this.sfx.push({ type: 'swing', at: [a.x, 1.2, a.z] }); this.cleave(a, a.kind === 'champion' ? 22 : a.kind === 'ally' ? 22 : 11, a.kind === 'champion' ? 2.7 : 2.2, 0.9, false); }
-      if (a.t > hitAt + 0.5) { a.act = 'idle'; a.cool = a.kind === 'champion' ? 0.7 + this.rnd() * 0.7 : 1.1 + this.rnd() * 1.4; }
+      if (a.t > hitAt + 0.42) { a.act = 'idle'; a.tell = 0; a.cool = a.kind === 'champion' ? 0.7 + this.rnd() * 0.7 : a.kind === 'ally' ? 0.7 + this.rnd() * 0.8 : 1.05 + this.rnd() * 1.2; }
       return;
     }
     if (a.act === 'fire') {
@@ -342,11 +400,11 @@ export class World {
     if (d > reach) {
       // Only two press the player at once; the rest circle.
       const press = foe !== this.hero || this.actors.filter((b) => b !== a && this.hostile(b) && b.hp > 0 && b.weapon === 'ada' && Math.hypot(b.x - foe.x, b.z - foe.z) < d).length < 2;
-      if (press || d > 5) walk(foe.x, foe.z, a.kind === 'ally' ? 4.6 : d > 9 ? 4.4 : a.kind === 'champion' ? 2.6 : 3); else { const q = a.id % 2 ? 1 : -1, ux = (foe.x - a.x) / d, uz = (foe.z - a.z) / d; a.vx += (-uz * q * 1.1 - a.vx) * Math.min(1, dt * 5); a.vz += (ux * q * 1.1 - a.vz) * Math.min(1, dt * 5); a.x += a.vx * dt; a.z += a.vz * dt; slide(this.map, a, 0.38); }
+      if (press || d > 5) walk(foe.x, foe.z, a.kind === 'ally' ? 5.1 : d > 9 ? 4.6 : a.kind === 'champion' ? 2.8 : 3.2); else { const q = a.id % 2 ? 1 : -1, ux = (foe.x - a.x) / d, uz = (foe.z - a.z) / d; a.vx += (-uz * q * 1.35 - a.vx) * Math.min(1, dt * 6); a.vz += (ux * q * 1.35 - a.vz) * Math.min(1, dt * 6); a.x += a.vx * dt; a.z += a.vz * dt; slide(this.map, a, 0.38); }
       look(foe.x, foe.z); return;
     }
     stop(); look(foe.x, foe.z);
-    if (a.cool === 0) { a.act = 'swing'; a.t = 0; a.struck = false; }
+    if (a.cool === 0) { a.act = 'wind'; a.t = 0; a.struck = false; a.tell = 0; this.sfx.push({ type: 'windup', at: [a.x, 1.3, a.z] }); }
   }
 
   private allyShot(a: Actor, foe: Actor) {

@@ -33,8 +33,10 @@ export function Touch({ h, names }: { h: Hud; names: Record<string, string> }) {
     </div>
     {!h.ghost && <>
       {h.arms.length > 0 && <button className={`${ROUND} right-5 bottom-16 size-20 text-base`} onPointerDown={(e) => { aimDown(e); e.currentTarget.setPointerCapture(e.pointerId); attack(true); }} onPointerMove={aimMove} onPointerUp={(e) => { lift(e); attack(false); }} onPointerCancel={(e) => { lift(e); attack(false); }}>{h.reload > 0 ? 'Reload' : 'Attack'}</button>}
+      {(h.weapon === 'ada' || h.weapon === 'eben') && <Tap press="heavy" label="Heavy" cls="right-[7.4rem] bottom-[7.6rem] size-14" />}
       {(h.weapon === 'rifle' || h.weapon === 'assault') && <button className={`${ROUND} right-28 bottom-28 size-14 ${h.aiming ? 'bg-ember text-night' : ''}`} onPointerDown={() => { if (ctl.input) ctl.input.touch.aim = !ctl.input.touch.aim; }}>Aim</button>}
       <Tap press="dodge" label="Dodge" cls="right-28 bottom-10 size-14" />
+      <Tap press="lock" label="Lock" cls="right-[11.4rem] bottom-16 size-12 text-xs" />
       {h.arms.length > 1 && <Tap press="cycle" label={h.weapon === 'assault' ? `${names[h.weapon]} ${h.mag}` : names[h.weapon] || 'Swap'} cls="right-5 bottom-40 size-14" />}
       {h.horn && <Tap press="horn" label={rest('Horn', 0, h.hornRest)} off={h.hornRest > 0} cls="right-24 bottom-46 size-14 short:right-48 short:bottom-10" />}
       {h.mask !== 'none' && <Tap press="vanish" label={rest('Vanish', h.vanish, h.vanishRest)} off={h.vanishRest > 0 && !h.vanish} cls="right-5 bottom-58 size-14 short:right-48 short:bottom-28" />}

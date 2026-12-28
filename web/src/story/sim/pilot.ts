@@ -9,9 +9,9 @@ export function pilot(w: World, n: number): Input {
   if (shell) { i.yaw = facing(h.x - shell.x, h.z - shell.z); i.forward = 1; i.sprint = true; return i; }
   const foe = w.foes().sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
   if (foe) {
-    const d = Math.hypot(foe.x - h.x, foe.z - h.z); go(foe.x, foe.z, 1.5); i.yaw = facing(foe.x - h.x, foe.z - h.z); if (d > 2.2) go(foe.x, foe.z); i.attack = d < 2.4 + (foe.kind === 'cannon' ? 0.8 : 0);
+    const d = Math.hypot(foe.x - h.x, foe.z - h.z); go(foe.x, foe.z, 1.5); i.yaw = facing(foe.x - h.x, foe.z - h.z); if (d > 2.2) go(foe.x, foe.z); i.attack = d < 2.4 + (foe.kind === 'cannon' ? 0.8 : 0); if (d < 2.6 && n % 36 === 0) i.press.push('heavy');
     if (w.gear.horn && !w.hornRest) i.press.push('horn'); if (w.gear.mask === 'idia' && !w.pauseRest) i.press.push('pause'); else if (w.gear.mask !== 'none' && !w.vanishRest && !w.pause) i.press.push('vanish');
-    if (w.actors.some((a) => a.act === 'swing' && !a.struck && w.hostile(a) && a.t > 0.35 && Math.hypot(a.x - h.x, a.z - h.z) < 2.6) && n % 3 === 0) i.press.push('dodge');
+    if (w.actors.some((a) => (a.act === 'wind' || (a.act === 'swing' && !a.struck)) && w.hostile(a) && Math.hypot(a.x - h.x, a.z - h.z) < 2.8) && n % 3 === 0) i.press.push('dodge');
     return i;
   }
   const m = w.marks.sort((a, b) => Math.hypot(a.at[0] - h.x, a.at[1] - h.z) - Math.hypot(b.at[0] - h.x, b.at[1] - h.z))[0];
