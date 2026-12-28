@@ -1,4 +1,5 @@
 import { CITY, Paths, ROOM, clear, slide, type Map2D, type Vec } from './place';
+import { Town, isFolk } from './town';
 
 export type Weapon = 'ada' | 'rifle' | 'assault' | 'eben' | 'none';
 export type Kind = 'hero' | 'rival' | 'champion' | 'redcoat' | 'officer' | 'cannon' | 'ally' | 'npc';
@@ -12,6 +13,8 @@ export interface Actor {
   /** What the body is doing, and for how long. */
   act: 'idle' | 'swing' | 'aim' | 'fire' | 'hit' | 'dead'; t: number;
   cool: number; struck: boolean; aimAt: number; burst: number;
+  /** Ambient gesture, 0 to 1. Combat does not use it. */
+  gesture: number;
 }
 export interface Shell { x: number; z: number; t: number; total: number; from: Vec }
 export interface Item { id: string; at: Vec; look: string; label: string; say?: Line[]; done?: (w: World) => void }
@@ -71,6 +74,9 @@ export class World {
   aim = 0; ammo = 1; mag = ASSAULT.mag; reserve = ASSAULT.reserve; reload = 0; fireWait = 0; kick = 0; safe = 0;
   wave = 0; hold = 0; private spawnT = 0; finished = false; fallen = false; prompt: { label: string; id: string } | null = null; boss: Actor | null = null;
   sfx: Sfx[] = []; toast = '';
+  town: Town | null = null;
+  /** The citizen in the current street exchange, for the camera. */
+  speaker: Actor | null = null;
   private ids = 1; private seed = 7; private back: { x: number; z: number; yaw: number } = { x: 0, z: 0, yaw: 0 }; private yaw = 0; private pitch = 0;
   private rnd = () => ((this.seed = (this.seed * 16807) % 2147483647) / 2147483647);
 
@@ -79,11 +85,12 @@ export class World {
     this.gear = { horn: false, mask: 'none', ...chapter.gear }; this.flags = { ...chapter.flags }; this.sky = chapter.sky; this.arms = [...chapter.arms];
     this.hero = this.add('hero', chapter.hero.look, chapter.start[0], chapter.start[1], this.arms[0]); this.hero.yaw = this.yaw = chapter.start[2]; this.hero.name = chapter.hero.name;
     for (const c of chapter.cast) { const a = this.add('npc', c.look, c.at[0], c.at[1], c.weapon ?? 'none'); a.tag = c.tag; a.name = c.name; a.yaw = c.yaw; }
+    if (!chapter.room && !chapter.ghost) this.town = new Town(this);
     this.next();
   }
 
   add(kind: Kind, look: string, x: number, z: number, weapon: Weapon): Actor {
-    const a: Actor = { id: this.ids++, kind, look, x, z, yaw: 0, vx: 0, vz: 0, hp: HP[kind], max: HP[kind], weapon, act: 'idle', t: 0, cool: 0.6 + this.rnd() * 1.4, struck: false, aimAt: 0, burst: 0 };
+    const a: Actor = { id: this.ids++, kind, look, x, z, yaw: 0, vx: 0, vz: 0, hp: HP[kind], max: HP[kind], weapon, act: 'idle', t: 0, cool: 0.6 + this.rnd() * 1.4, struck: false, aimAt: 0, burst: 0, gesture: 0 };
     if (kind !== 'cannon' && kind !== 'npc') slide(this.map, a, 0.4);
     this.actors.push(a); return a;
   }
@@ -123,7 +130,9 @@ export class World {
     else if (b.type === 'fight') this.spawn(b.waves[0]);
     else if (b.type === 'hold') { this.hold = b.seconds; this.spawnT = 0; }
   }
-  private speak(lines: Line[], then: () => void) { this.lines = lines; this.line = 0; this.after = then; }
+  private speak(lines: Line[], then: () => void) { this.speaker = null; this.lines = lines; this.line = 0; this.after = then; }
+  /** A street exchange. It does not advance the chapter. */
+  speakFolk(who: Actor, lines: Line[]) { this.speak(lines, () => {}); this.speaker = who; }
   private spawn(list: Spawn[]) {
     for (const s of list) for (let i = 0; i < (s.n ?? 1); i++) {
       const k = s.n ?? 1, a = this.add(s.kind, s.kind === 'redcoat' ? `soldier${this.ids % 2 ? 'A' : 'B'}` : s.kind === 'officer' ? 'officer' : s.kind === 'cannon' ? 'cannon' : s.kind, s.at[0] + (i - (k - 1) / 2) * 1.7, s.at[1] + (i % 2) * 1.6, s.kind === 'redcoat' || s.kind === 'officer' ? 'rifle' : s.kind === 'cannon' ? 'none' : 'ada');
@@ -151,12 +160,16 @@ export class World {
     if (this.finished) return;
     if (this.choice && i.choice !== undefined && this.choice[i.choice]) { const c = this.choice[i.choice]; this.choice = null; this.speak(c.reply, () => this.next()); return; }
     if (i.press.includes('next')) { if (this.talking) { this.advance(); return; } }
-    if (this.talking) { for (const a of this.actors) { a.vx = a.vz = 0; if (a.act !== 'dead') { a.act = 'idle'; } a.t += dt; } return; }
+    if (this.talking) {
+      for (const a of this.actors) { if (this.tell && isFolk(a)) continue; a.vx = a.vz = 0; if (a.act !== 'dead') a.act = 'idle'; a.t += dt; }
+      if (this.tell) this.town?.update(dt, []);
+      return;
+    }
     if (this.fallen) { this.hero.t += dt; return; }
     this.yaw = i.yaw; this.pitch = i.pitch;
     this.timers(dt); this.player(dt, i);
-    for (const a of this.actors) if (a !== this.hero && a.kind !== 'npc') this.think(a, dt); else if (a.kind === 'npc') { a.t += dt; const d = Math.hypot(this.hero.x - a.x, this.hero.z - a.z); if (d < 5 && !this.chapter.ghost && a.look !== 'delegate') a.yaw += wrap(facing(this.hero.x - a.x, this.hero.z - a.z) - a.yaw) * Math.min(1, dt * 4); }
-    this.crowd(); this.missiles(dt); this.progress(dt, i);
+    for (const a of this.actors) if (a !== this.hero && a.kind !== 'npc') this.think(a, dt); else if (a.kind === 'npc' && !isFolk(a)) { a.t += dt; const d = Math.hypot(this.hero.x - a.x, this.hero.z - a.z); if (d < 5 && !this.chapter.ghost && a.look !== 'delegate') a.yaw += wrap(facing(this.hero.x - a.x, this.hero.z - a.z) - a.yaw) * Math.min(1, dt * 4); }
+    this.crowd(); this.missiles(dt); this.progress(dt, i); this.town?.update(dt, i.press);
     this.actors = this.actors.filter((a) => a.act !== 'dead' || a === this.hero || a.t < 9);
   }
 
@@ -205,17 +218,17 @@ export class World {
     if (h.weapon === 'assault') {
       if (this.mag === 0 && this.reload === 0 && this.reserve > 0) { this.reload = ASSAULT.reload; this.sfx.push({ type: 'reload', auto: true }); }
       if (i.attack && this.mag && !this.reload && !this.dodge && this.fireWait === 0) {
-        this.mag--; this.fireWait = ASSAULT.interval; h.act = 'fire'; h.t = 0; h.yaw = i.yaw; this.kick = Math.min(0.12, this.kick + 0.018); this.shoot(true);
+        this.mag--; this.fireWait = ASSAULT.interval; h.act = 'fire'; h.t = 0; h.yaw = i.yaw; this.shoot(true); this.kick = Math.min(0.12, this.kick + 0.018);
         if (this.mag === 0 && this.reserve > 0) { this.reload = ASSAULT.reload; this.sfx.push({ type: 'reload', auto: true }); }
       }
     }
   }
-  private equip(w?: Weapon) { if (w && w !== this.hero.weapon && this.arms.includes(w) && this.hero.act !== 'swing') { this.hero.weapon = w; this.reload = 0; this.fireWait = 0; if (w === 'rifle') this.ammo = 1; this.sfx.push({ type: 'clang' }); } }
+  private equip(w?: Weapon) { if (w && w !== this.hero.weapon && this.arms.includes(w) && this.hero.act !== 'swing') { this.hero.weapon = w; this.fireWait = 0; this.sfx.push({ type: 'clang' }); /* a reload does not finish itself in the bag */ this.reload = w === 'rifle' && !this.ammo ? 2.3 : 0; if (this.reload) this.sfx.push({ type: 'reload' }); } }
 
   /** Where the crosshair points: ray from the camera, starting level with the player. */
   private ray(spread = 0) {
-    const h = this.hero, c = rig(h.x, h.z, this.yaw, this.pitch, this.aim, this.map), cp = Math.cos(this.pitch);
-    let dx = -Math.sin(this.yaw) * cp, dy = Math.sin(this.pitch), dz = -Math.cos(this.yaw) * cp;
+    const h = this.hero, pitch = this.pitch + this.kick, c = rig(h.x, h.z, this.yaw, pitch, this.aim, this.map), cp = Math.cos(pitch);
+    let dx = -Math.sin(this.yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(this.yaw) * cp;
     if (spread) { dx += (this.rnd() - 0.5) * spread; dy += (this.rnd() - 0.5) * spread * 0.6; dz += (this.rnd() - 0.5) * spread; const n = Math.hypot(dx, dy, dz) || 1; dx /= n; dy /= n; dz /= n; }
     return { x: c.x + dx * c.back, y: c.y + dy * c.back, z: c.z + dz * c.back, dx, dy, dz };
   }
@@ -301,7 +314,7 @@ export class World {
       return;
     }
     if (a.act === 'fire') {
-      stop();
+      stop(); if (!foe) a.burst = 0;
       if (a.weapon === 'assault' && a.burst > 0 && foe && a.t >= ASSAULT.interval) { a.t = 0; a.burst--; this.allyShot(a, foe); }
       if (a.t > (a.weapon === 'assault' ? 0.12 : 0.55) && a.burst <= 0) a.act = 'idle';
       return;

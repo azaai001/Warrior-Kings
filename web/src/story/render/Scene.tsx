@@ -10,7 +10,8 @@ import { StoryInput, ctl } from '../input';
 import { CHAPTERS } from '../sim/chapters';
 import { pilot } from '../sim/pilot';
 import { VOICES } from '../sim/people';
-import { ASSAULT, rig, World, type Chapter, type Item, type SkyName } from '../sim/world';
+import { ASSAULT, rig, still, World, type Chapter, type Item, type SkyName } from '../sim/world';
+import { isFolk } from '../sim/town';
 import { useStory, type Hud } from '../store';
 import { Body, Wardrobe, loadStory, type StoryAssets } from './cast';
 import { bakeLight, bakeNothing, flicker, litAll } from './bake';
@@ -110,7 +111,7 @@ function Stage({ assets }: { assets: StoryAssets }) {
       if (w.turn !== null) { ctl.input.yaw = w.turn; w.turn = null; }
       if (w.finished) { g.finish(w.chapter.id); if (document.pointerLockElement) document.exitPointerLock(); return; }
       const h = hud(w), k = JSON.stringify(h, (q, v) => (q === 'choice' ? !!v : v)); if (k !== s.last) { s.last = k; g.set({ hud: h }); }
-    } else if (!playing) w.hero.t += dt;
+    } else if (!playing) { s.acc = Math.min(0.1, s.acc + dt); while (s.acc >= 1 / 60) { s.acc -= 1 / 60; w.step(1 / 60, still(w.hero.yaw)); } }
     if (paused) return;
     noises(w, fx, s); score(w, s, dt, playing);
 
@@ -120,7 +121,9 @@ function Stage({ assets }: { assets: StoryAssets }) {
 
     // People
     for (const [id, b] of s.bodies) if (!w.actors.some((a) => a.id === id && a.look === b.a.look)) { b.dispose(); s.bodies.delete(id); }
-    for (const a of w.actors) { if (a.kind === 'cannon' || (a === h && w.chapter.ghost)) continue; let b = s.bodies.get(a.id); if (!b) { b = new Body(wardrobe, a); s.bodies.set(a.id, b); s.people.add(b.root); } if (a === h) { b.wear(w.gear.mask); b.update(dt, w.vanish > 0 ? 1 : 0); } else b.update(dt); }
+    const folk = w.actors.filter((a) => isFolk(a)).map((a) => ({ a, d: Math.hypot(a.x - h.x, a.z - h.z) })).sort((p, q) => p.d - q.d);
+    const shown = new Set(folk.filter((p, i) => i < (quality === 'low' ? 7 : 12) && p.d < 34).map((p) => p.a.id));
+    for (const a of w.actors) { if (a.kind === 'cannon' || (a === h && w.chapter.ghost)) continue; let b = s.bodies.get(a.id); if (!b) { b = new Body(wardrobe, a); s.bodies.set(a.id, b); s.people.add(b.root); } const folkBody = isFolk(a); if (folkBody && !shown.has(a.id)) { b.root.visible = false; continue; } b.root.visible = true; if (a === h) { b.wear(w.gear.mask); b.update(dt, w.vanish > 0 ? 1 : 0); } else b.update(dt); }
     fx.update(w, dt);
 
     // Camera: directed in scenes, over the shoulder in play
@@ -129,9 +132,9 @@ function Stage({ assets }: { assets: StoryAssets }) {
     if (!playing) { const k = calm() ? 1 : 1 - Math.exp(-s.t / 9); /* one slow approach that comes to rest */ eye.set(-0.6 - 0.5 * (1 - k), 1.35 + 0.5 * (1 - k), 28.9 + 2.6 * (1 - k)); aim.set(-1.25, 1.5, 24); field = 44; h.yaw = Math.PI + 0.25; }
     else if (w.tell) { const q = w.tell.shot, d = q.drift ?? [0, 0, 0], k = calm() ? 0.5 : 1 - Math.exp(-s.scene / 14); eye.set(q.from[0] + d[0] * k, q.from[1] + d[1] * k, q.from[2] + d[2] * k); aim.set(...q.to); field = 50; }
     else if (w.lines) {
-      const voice = w.lines[Math.min(w.line, w.lines.length - 1)][0], other = w.actors.find((a) => a !== h && (a.tag === voice || a.tag === ALIAS[voice] || a.name === VOICES[voice])) ?? (voice === 'warrior' ? w.actors.filter((a) => a !== h && a.look === 'warrior' && a.hp > 0).sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0] : null) ?? null, heroic = !other;
+      const voice = w.lines[Math.min(w.line, w.lines.length - 1)][0], mate = w.speaker, other = (mate && voice === w.lines[0][0] ? mate : null) ?? w.actors.find((a) => a !== h && !isFolk(a) && (a.tag === voice || a.tag === ALIAS[voice] || a.name === VOICES[voice])) ?? (voice === 'warrior' ? w.actors.filter((a) => a !== h && a.look === 'warrior' && a.hp > 0).sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0] : null) ?? null, heroic = !other;
       if (w.chapter.ghost) { eye.set(h.x, 1.66, h.z); const y = ctl.input?.yaw ?? 0, p = ctl.input?.pitch ?? 0; aim.set(h.x - Math.sin(y) * 4, 1.66 + Math.sin(p) * 4, h.z - Math.cos(y) * 4); }
-      else { const near = w.actors.filter((a) => a.kind === 'npc' && a.hp > 0).sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0], who = other ?? h, to = other ? h : near && Math.hypot(near.x - h.x, near.z - h.z) < 9 ? near : null, fx0 = to ? to.x - who.x : -Math.sin(who.yaw), fz0 = to ? to.z - who.z : -Math.cos(who.yaw), l = Math.hypot(fx0, fz0) || 1, ux = fx0 / l, uz = fz0 / l, side = heroic ? -1 : 1, dist = 2.35; eye.set(who.x + ux * dist - uz * 0.85 * side, 1.66, who.z + uz * dist + ux * 0.85 * side); aim.set(who.x - uz * 0.32 * side, 1.52, who.z + ux * 0.32 * side); who.yaw = Math.atan2(-ux, -uz); field = 36; }
+      else { const near = mate ?? w.actors.filter((a) => a.kind === 'npc' && a.hp > 0 && !isFolk(a)).sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0], who = other ?? h, to = other ? h : near && Math.hypot(near.x - h.x, near.z - h.z) < 9 ? near : null, fx0 = to ? to.x - who.x : -Math.sin(who.yaw), fz0 = to ? to.z - who.z : -Math.cos(who.yaw), l = Math.hypot(fx0, fz0) || 1, ux = fx0 / l, uz = fz0 / l, side = heroic ? -1 : 1, dist = 2.35; eye.set(who.x + ux * dist - uz * 0.85 * side, 1.66, who.z + uz * dist + ux * 0.85 * side); aim.set(who.x - uz * 0.32 * side, 1.52, who.z + ux * 0.32 * side); who.yaw = Math.atan2(-ux, -uz); field = 36; }
     } else if (w.chapter.ghost) { const y = ctl.input?.yaw ?? 0, p = ctl.input?.pitch ?? 0; eye.set(h.x, 1.66, h.z); aim.set(h.x - Math.sin(y) * Math.cos(p), 1.66 + Math.sin(p), h.z - Math.cos(y) * Math.cos(p)); field = 62; }
     else { const y = ctl.input?.yaw ?? 0, p = (ctl.input?.pitch ?? 0) + w.kick, c = rig(h.x, h.z, y, p, w.aim, w.map); eye.set(c.x, c.y, c.z); aim.set(c.x - Math.sin(y) * Math.cos(p), c.y + Math.sin(p), c.z - Math.cos(y) * Math.cos(p)); field = 62 - w.aim * 17 + 7 * THREE.MathUtils.smoothstep(Math.hypot(h.vx, h.vz), 4.5, 7.5) * (calm() ? 0 : 1); if (w.fallen) { eye.y += 1.4 * Math.min(1, h.t); } }
     if (cut || s.t < 0.2 || w.tell || (playing && !w.lines && s.scene > 0.45)) { s.eye.copy(eye); s.look.copy(aim); } else { const k = 1 - Math.exp(-dt * 9); s.eye.lerp(eye, k); s.look.lerp(aim, k); }

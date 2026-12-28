@@ -49,15 +49,18 @@ export const ROOM: Map2D = { boxes: HALL_BOXES.slice(1), circles: [], bounds: { 
 
 export function slide(m: Map2D, p: { x: number; z: number }, r: number) {
   for (let pass = 0; pass < 2; pass++) {
-    for (const [x0, z0, x1, z1] of m.boxes) {
+    let moved = false;
+    for (const b of m.boxes) {
+      const x0 = b[0], z0 = b[1], x1 = b[2], z1 = b[3]; if (p.x <= x0 - r || p.x >= x1 + r || p.z <= z0 - r || p.z >= z1 + r) continue; // most are far away, and a whole town asks every step
       const cx = Math.max(x0, Math.min(p.x, x1)), cz = Math.max(z0, Math.min(p.z, z1)), dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
-      if (d2 >= r * r) continue;
+      if (d2 >= r * r) continue; moved = true;
       if (d2 > 1e-9) { const d = Math.sqrt(d2); p.x += (dx * (r - d)) / d; p.z += (dz * (r - d)) / d; } else {
         const out = [p.x - x0, x1 - p.x, p.z - z0, z1 - p.z], k = out.indexOf(Math.min(...out));
         if (k === 0) p.x = x0 - r; else if (k === 1) p.x = x1 + r; else if (k === 2) p.z = z0 - r; else p.z = z1 + r;
       }
     }
-    for (const [x, z, cr] of m.circles) { const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), min = r + cr; if (d < min && d > 1e-6) { p.x = x + (dx / d) * min; p.z = z + (dz / d) * min; } }
+    for (const c of m.circles) { const x = c[0], z = c[1], min = r + c[2], dx = p.x - x, dz = p.z - z; if (Math.abs(dx) >= min || Math.abs(dz) >= min) continue; const d = Math.hypot(dx, dz); if (d < min && d > 1e-6) { moved = true; p.x = x + (dx / d) * min; p.z = z + (dz / d) * min; } }
+    if (!moved) break;
   }
   p.x = Math.max(m.bounds.x0, Math.min(m.bounds.x1, p.x)); p.z = Math.max(m.bounds.z0, Math.min(m.bounds.z1, p.z));
 }

@@ -109,4 +109,25 @@ describe('the assault rifle', () => {
     for (let k = 0; k < 30; k++) w.step(1 / 60, { ...still(Math.PI), attack: k === 0 });
     expect(400 - foe.hp).toBeGreaterThan(70);
   });
+
+  it('does not skip the single-shot reload by swapping weapons', () => {
+    const w = field(); w.hero.weapon = 'rifle';
+    expect(hold(w, 1)).toBe(1);
+    for (const slot of ['slot1', 'slot2']) w.step(1 / 60, { ...still(0), press: [slot] });
+    expect(w.hero.weapon).toBe('rifle'); expect(hold(w, 60)).toBe(0); expect(hold(w, 120)).toBe(1);
+  });
+
+  it('sends bullets where the kicked camera points', () => {
+    const w = field(); w.hero.weapon = 'assault'; hold(w, 60);
+    const climb = (kick: number) => { w.kick = kick; w.fireWait = 0; w.reload = 0; w.mag = 5; w.sfx = []; w.step(1 / 60, { ...still(0), attack: true, aim: true }); return w.sfx.find((s) => s.type === 'shot')!.to![1]; };
+    expect(climb(0.12)).toBeGreaterThan(climb(0) + 0.5);
+  });
+
+  it('frees an allied gunner whose target dies mid-burst', () => {
+    const w = field(); w.allies(4, 0, 2);
+    const gunner = w.actors.find((a) => a.kind === 'ally' && a.weapon === 'assault')!;
+    gunner.act = 'fire'; gunner.t = 0; gunner.burst = 2;
+    for (let k = 0; k < 30; k++) w.step(1 / 60, still());
+    expect(gunner.act).toBe('idle');
+  });
 });

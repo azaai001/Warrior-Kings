@@ -65,6 +65,7 @@ supabase/          database schema and row security
 - `src/story/sim/chapters.ts` holds the whole script as data: lines, goals, fights and the closing notes on what is history
   and what is invented. Edit the story there.
 - `src/story/sim/world.ts` runs the rules with no graphics, so `tests/story.test.ts` can play every chapter to the end.
+- `src/story/sim/town.ts` runs daily life in the city: who lives there, their routines, and what they say in each chapter.
 - `src/story/sim/people.ts` holds the people and timeline shown under "People and dates".
 - `src/story/render/` draws it: `paint.ts` is the thick-paint look, `city.ts` the city, `cast.ts` the costumes.
 - Add `?debug` to the address for `window.story`; `story.skip(5)` jumps to step 5 of a chapter.
