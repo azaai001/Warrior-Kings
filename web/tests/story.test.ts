@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync } from 'node:fs';
-import { clip, spoken, street } from '../src/story/sim/script';
+import { HERALD } from '../src/game/sim/herald';
+import { clip } from '../src/lib/voice';
+import { spoken, street } from '../src/story/sim/script';
 import { CHAPTERS } from '../src/story/sim/chapters';
 import { VOICES } from '../src/story/sim/people';
 import { CITY, clear, type Vec } from '../src/story/sim/place';
@@ -178,6 +180,6 @@ describe('finding the way', () => {
 });
 
 it('has a recording for every spoken line, and none left over', () => {
-  const need = new Set(CHAPTERS.flatMap((c) => [...spoken(c), ...street(c)]).map(([who, text]) => clip(who, text))), have = new Set(readdirSync(new URL('../public/assets/story/voice', import.meta.url)).map((f) => f.replace('.mp3', '')));
+  const need = new Set([...CHAPTERS.flatMap((c) => [...spoken(c), ...street(c)]), ...HERALD].map(([who, text]) => clip(who, text))), have = new Set(readdirSync(new URL('../public/assets/story/voice', import.meta.url)).map((f) => f.replace('.mp3', '')));
   expect([...need].filter((f) => !have.has(f))).toEqual([]); expect([...have].filter((f) => !need.has(f))).toEqual([]);
 });

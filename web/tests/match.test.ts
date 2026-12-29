@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { groundAt, rayWorld } from '../src/game/sim/collision';
 import { Match, type Player } from '../src/game/sim/match';
-import { MODE_IDS, MODES, PHASE, type ModeId } from '../src/game/sim/modes';
+import { FULL_HP, REGEN, MODE_IDS, MODES, PHASE, type ModeId } from '../src/game/sim/modes';
+import { goalFor, walk } from '../src/game/sim/guide';
 import { findPath } from '../src/game/sim/nav';
 import { Btn, MOVE, copyBody, newBody, stepMove, stepWeapon, type Cmd } from '../src/game/sim/player';
 import { levelFor, xpForLevel } from '../src/game/sim/progression';
@@ -23,13 +24,18 @@ function duel(weapon: WeaponId = 'longrifle', mode: ModeId = 'tdm') {
 const down = -Math.atan2(0.45, 5); // aim at the chest from eye height
 
 describe('weapons', () => {
-  it('a longrifle shot to the body hurts, to the head kills', () => {
+  it('a longrifle shot to the body hurts, two to the head kill', () => {
     const x = duel(); x.m.pushCmd(x.a, cmd(x.a, { pitch: down, b: Btn.fire | Btn.aim })); x.a.body.ads = 1; x.m.step();
-    expect(x.b.hp).toBeCloseTo(28, 5);
+    expect(x.b.hp).toBeCloseTo(FULL_HP - 72, 5);
     const y = duel(); y.a.body.ads = 1; y.m.pushCmd(y.a, cmd(y.a, { pitch: 0.003, b: Btn.fire | Btn.aim })); y.m.step();
+    expect(y.b.hp).toBeCloseTo(FULL_HP - 144, 5); y.a.body.fireT = y.a.body.heat = y.a.body.prev = 0; y.m.pushCmd(y.a, cmd(y.a, { pitch: 0.003, b: Btn.fire | Btn.aim })); y.m.step();
     expect(y.b.alive).toBe(false);
     expect(y.a.headshots).toBe(1);
     expect(y.m.scores[y.a.team as 0 | 1]).toBe(1);
+  });
+  it('wounds heal at the set rate after five quiet seconds', () => {
+    const { m, a, b } = duel(); m.hurt(a, b, 150, 'longrifle', false); const wait = (s: number) => { for (let i = 0; i < s * 60; i++) m.step(); };
+    wait(4.9); expect(b.hp).toBe(FULL_HP - 150); wait(2.1); expect(b.hp).toBeGreaterThan(FULL_HP - 150 + REGEN * 1.9); expect(b.hp).toBeLessThan(FULL_HP); wait(2); expect(b.hp).toBe(FULL_HP);
   });
   it('enforces fire rate and magazine size on the server', () => {
     const { m, a } = duel('repeater');
@@ -51,17 +57,17 @@ describe('weapons', () => {
   it('a drawn bow looses an arrow that flies and hits', () => {
     const { m, a, b } = duel('bow');
     for (let i = 0; i < 50; i++) { m.pushCmd(a, cmd(a, { pitch: -0.06, b: Btn.fire })); m.step(); }
-    expect(b.hp).toBe(100);
+    expect(b.hp).toBe(FULL_HP);
     for (let i = 0; i < 30; i++) { m.pushCmd(a, cmd(a, { pitch: -0.06 })); m.step(); }
-    expect(b.alive && b.hp === 100).toBe(false);
+    expect(b.alive && b.hp === FULL_HP).toBe(false);
   });
   it('the ada needs to be close and facing', () => {
     const { m, a, b } = duel('ada');
     const swing = () => { for (let i = 0; i < 40; i++) { m.pushCmd(a, cmd(a, { b: i < 2 ? Btn.fire : 0 })); m.step(); } };
-    swing(); expect(b.hp).toBe(100);
+    swing(); expect(b.hp).toBe(FULL_HP);
     Object.assign(a.body, { x: 2, z: 14 }); Object.assign(b.body, { x: 2, z: 12.4, yaw: Math.PI }); // clear ground, face to face
     for (let i = 0; i < 40; i++) { m.pushCmd(a, cmd(a, { b: i < 2 ? Btn.fire : 0 })); m.pushCmd(b, cmd(b, { yaw: Math.PI })); m.step(); }
-    expect(b.hp).toBe(45);
+    expect(b.hp).toBe(FULL_HP - 55);
   });
   it('walls stop bullets', () => {
     expect(rayWorld(0, 1.6, -12, 0, 0, -1, 100)).toBeLessThan(5);
@@ -130,8 +136,8 @@ describe('anti-cheat', () => {
       m.pushCmd(a, cmd(a, { pitch: down, b: Btn.fire | Btn.aim, vt: seen })); a.body.ads = 1; m.step();
       return b.hp;
     };
-    expect(shoot(8)).toBeLessThan(100);
-    expect(shoot(20)).toBe(100);
+    expect(shoot(8)).toBeLessThan(FULL_HP);
+    expect(shoot(20)).toBe(FULL_HP);
   });
 });
 
@@ -180,4 +186,25 @@ describe('arena', () => {
     }
   });
   it('levels are monotonic', () => { for (let l = 1; l < 30; l++) { expect(xpForLevel(l + 1)).toBeGreaterThan(xpForLevel(l)); expect(levelFor(xpForLevel(l))).toBe(l); } });
+});
+
+describe('finding the way', () => {
+  const state = (m: Match) => ({ phase: m.phase, attackers: m.attackers, points: m.points, keg: m.keg });
+  it('sends each side to what it must do', () => {
+    const m = new Match('snd', 3); m.phase = PHASE.live; const near = { x: -10, z: -4 };
+    expect(goalFor('snd', state(m), { ...near, team: m.attackers }, null)).toMatchObject({ id: 'A', label: 'Plant at A' });
+    expect(goalFor('snd', state(m), { ...near, team: 1 - m.attackers }, null)).toMatchObject({ id: 'A', label: 'Defend A' });
+    m.keg = { site: 'B', x: 11, z: -4, fuse: 20 }; expect(goalFor('snd', state(m), { ...near, team: 1 - m.attackers }, null)).toMatchObject({ id: 'keg', label: 'Defuse the keg', at: [11, -4] });
+    const d = new Match('dom', 3); d.phase = PHASE.live; d.points[0].owner = 0; expect(goalFor('dom', state(d), { ...near, team: 0 }, null)!.id).not.toBe('A'); expect(goalFor('dom', state(d), { ...near, team: 1 }, null)).toMatchObject({ id: 'A', label: 'Take the Smithy' });
+  });
+  it('knows only the gunfire a player could hear, and stops when the match is over', () => {
+    const m = new Match('tdm', 3); m.phase = PHASE.live; expect(goalFor('tdm', state(m), { x: 0, z: 2, team: 0 }, null)).toBeNull(); expect(goalFor('tdm', state(m), { x: 0, z: 2, team: 0 }, [9, 9])).toMatchObject({ foe: true, at: [9, 9] });
+    m.phase = PHASE.over; expect(goalFor('tdm', state(m), { x: 0, z: 2, team: 0 }, [9, 9])).toBeNull();
+  });
+  it('walks to every point and site from every corner without touching a wall', () => {
+    for (const [x, z] of [[9.5, 17.5], [-14.5, -4], [14.5, 9], [0.8, 5]]) for (const [gx, gz] of [...Object.values(level.points), ...Object.values(level.sites)]) {
+      const w = walk(x, z, [gx, gz]), end = w[w.length - 1]; expect(Math.hypot(end[0] - gx, end[1] - gz)).toBeLessThan(1.5);
+      for (let i = 1; i < w.length; i++) { const dx = w[i][0] - w[i - 1][0], dz = w[i][1] - w[i - 1][1], l = Math.hypot(dx, dz) || 1; expect(rayWorld(w[i - 1][0], 0.6, w[i - 1][1], dx / l, 0, dz / l, l), `${x},${z} to ${gx},${gz}`).toBeCloseTo(l, 3); }
+    }
+  });
 });

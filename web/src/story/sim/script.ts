@@ -27,9 +27,3 @@ const WOMEN = new Set(['trader', 'shopper']);
 export const voiceFor = (who: string, look?: string) => (look === 'buyer' && WOMEN.has(who) ? `${who}-f` : who);
 /** Key hints such as "(H)" are for reading, not for saying. */
 export const aloud = (task: string) => task.replace(/\s*\([A-Z]\)/g, '');
-
-/** File name of a recorded line: FNV-1a over voice and words, so an edited line can never play an old recording. */
-export function clip(who: string, text: string) {
-  let h = 0xcbf29ce484222325n; for (const b of new TextEncoder().encode(`${who}|${text}`)) h = ((h ^ BigInt(b)) * 0x100000001b3n) & 0xffffffffffffffffn;
-  return h.toString(16).padStart(16, '0');
-}

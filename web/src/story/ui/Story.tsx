@@ -14,6 +14,7 @@ import { MapPage } from './Map';
 import { FLAG } from '@/lib/flag';
 import { Icon, type IconName } from '@/ui/Keys';
 import { Touch, useCoarse } from './Touch';
+import { tune, useTheme, wake } from '@/ui/theme';
 import { useVoice } from './voice';
 
 const StoryCanvas = dynamic(() => import('../render/Scene'), { ssr: false });
@@ -24,8 +25,6 @@ const TOUCH_KEYS: [string, string, IconName?][] = [['Left thumb', 'Move. Push to
 const Primary = ({ children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button {...p} className="min-h-12 bg-(--color-coral) px-7 py-3 text-left text-xl font-bold text-white transition-colors duration-150 hover:bg-[#a82a16] active:bg-[#8c2010] disabled:opacity-70">{children}</button>;
 const Plain = ({ children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button {...p} className="min-h-11 py-1.5 text-left text-lg text-frost underline-offset-4 transition-colors duration-150 hover:text-ember hover:underline active:text-white">{children}</button>;
 
-const tune = () => { sound.music(useGame.getState().settings.music); void sound.theme(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/assets/story/music/`); };
-const wake = () => { sound.start(useGame.getState().settings.volume); tune(); };
 function begin(chapter: number) { void enterFullscreen().then(relock); wake(); (document.activeElement as HTMLElement | null)?.blur(); useStory.getState().start(chapter); }
 const relock = () => { const s = useStory.getState(); if (s.screen === 'playing' && !s.paused && !document.pointerLockElement) ctl.input?.lock(); };
 const open = (i: number, done: string[]) => i === 0 || done.includes(CHAPTERS[i - 1].id) || done.includes(CHAPTERS[i].id);
@@ -126,7 +125,6 @@ export default function Story() {
   const screen = useStory((s) => s.screen);
   // Switching apps on a phone: silence the game and pause it.
   useEffect(() => { const f = () => { sound.hush(document.hidden); if (document.hidden && useStory.getState().screen === 'playing') ctl.input?.pause(true); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
-  // Browsers keep a page silent until the player does something: the theme starts with the first click, tap or key.
-  useEffect(() => { const kinds = ['pointerup', 'keydown'] as const, f = () => { if (sound.awake && sound.themed) return; wake(); }; kinds.forEach((k) => addEventListener(k, f)); return () => { kinds.forEach((k) => removeEventListener(k, f)); sound.mood(0, 0); }; }, []);
+  useTheme();
   return <main className="story fixed inset-0 overflow-hidden"><StoryCanvas /><div id="story-fade" className="pointer-events-none absolute inset-0 bg-night" />{screen === 'title' ? <Title /> : screen === 'playing' ? <Play /> : <End />}</main>;
 }

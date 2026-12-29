@@ -1,3 +1,4 @@
+import { FULL_HP } from '../src/game/sim/modes';
 import { Server } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
 import { WebSocketTransport } from '@colyseus/ws-transport';
@@ -55,7 +56,7 @@ describe('match server', () => {
     await wait(400);
     const me = snap!.me!;
     expect(me.loadout.primary.id).toBe('repeater'); expect(me.loadout.secondary.id).toBe('ada');
-    expect(me.body.x).toBeCloseTo(before.x, 1); expect(me.hp).toBe(100);
+    expect(me.body.x).toBeCloseTo(before.x, 1); expect(me.hp).toBe(FULL_HP);
     expect(Object.keys(snap!.players[0])).not.toEqual(expect.arrayContaining(['hp'])); expect(snap!.players[0]).not.toHaveProperty('body');
     expect(row!.find((q) => q.id === me.id)!.name).toBe('bCheatb');
     await r.leave();

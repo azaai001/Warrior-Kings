@@ -40,6 +40,13 @@ class Sound {
       const mine = (this.speech = { gain, src }); src.onended = () => { if (this.speech === mine) this.speech = undefined; };
     } catch { /* offline or blocked: the words are still on screen */ }
   }
+  private shouts = new Map<string, Promise<AudioBuffer | null>>();
+  /** A shout from somewhere in the castle, under whatever the herald is saying. */
+  async shout(url: string, at: [number, number, number], level: number) {
+    const c = this.ctx; if (!c || level <= 0) return;
+    let b = this.shouts.get(url); if (!b) this.shouts.set(url, (b = fetch(url).then(async (r) => (r.ok ? c.decodeAudioData(await r.arrayBuffer()) : null)).catch(() => null)));
+    const buffer = await b, p = buffer && this.place(at); if (!p) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = buffer; g.gain.value = level * 1.8; s.connect(g).connect(p.node); s.start();
+  }
   quiet() { this.turn++; const s = this.speech; if (!s || !this.ctx) return; this.speech = undefined; const t = this.ctx.currentTime; s.gain.gain.setTargetAtTime(0, t, 0.02); s.src.stop(t + 0.12); }
   speaking(level: number) { if (this.ctx && this.speech) this.speech.gain.gain.setTargetAtTime(level * 1.6, this.ctx.currentTime, 0.05); }
   private band: { calm: GainNode; battle: GainNode } | null = null; private asked = false; private loud = 0; private mix = ''; private last: [number, number] = [0, 0];

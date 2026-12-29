@@ -7,15 +7,19 @@ import { Rig } from '../character/rig';
 import { rt } from '../client/runtime';
 import { sound } from '../client/audio';
 import { persist, useGame, type FeedRow, type Hud } from '../client/store';
-import { rayWorld } from '../sim/collision';
+import { voiceUrl, warm } from '@/lib/voice';
+import { groundAt, rayWorld } from '../sim/collision';
+import { goalFor, walk, type Goal } from '../sim/guide';
+import { HERALD, MATES, POINT_NAMES, SHOUTS, say } from '../sim/herald';
 import type { MatchEvent } from '../sim/match';
-import { MODES, PHASE, TEAM_NAMES } from '../sim/modes';
+import { FULL_HP, MODES, PHASE, TEAM_NAMES } from '../sim/modes';
 import { direction, held, type Fire } from '../sim/player';
 import { WEAPONS, stats } from '../sim/weapons';
 import type { Assets } from './assets';
 import { Fx } from './fx';
 import { FOG, globals } from './materials';
 import { grade } from './PostFx';
+import { Trail, onEdge, showWay } from './trail';
 import { ViewModel } from './viewmodel';
 import { weaponParts } from './weaponModels';
 import { TorchLights, aimSun, buildWorld, skyLight, snowfall } from './world';
@@ -35,15 +39,15 @@ export function Scene({ assets }: { assets: Assets }) {
   const sun = useMemo(() => skyLight(quality === 'high' ? 2048 : quality === 'medium' ? 1536 : 1024), [quality]);
   const snow = useMemo(() => snowfall(quality === 'high' ? 2600 : quality === 'medium' ? 1400 : 500), [quality]);
   const torches = useMemo(() => new TorchLights(), []);
-  const live = useRef({ session: null as Session | null, rigs: new Map<number, { rig: Rig; house: string; step: number }>(), fx: null as Fx | null, vm: null as ViewModel | null, hurt: 0, shake: 0, punch: 0, steps: 0, hudT: 0, frames: 0, fpsT: 0, fps: 0, reloading: false, lastPhase: -1, dead: 0, group: new THREE.Group() });
+  const live = useRef({ session: null as Session | null, rigs: new Map<number, { rig: Rig; house: string; step: number }>(), fx: null as Fx | null, vm: null as ViewModel | null, hurt: 0, shake: 0, punch: 0, steps: 0, hudT: 0, frames: 0, fpsT: 0, fps: 0, reloading: false, lastPhase: -1, dead: 0, group: new THREE.Group(), trail: new Trail({ start: 2.6, gap: 2, size: 0.62, count: 9, glow: 1.6 }), goal: null as Goal | null, walk: [] as [number, number][], wayT: 0, heard: null as { at: [number, number]; t: number } | null, fight: 0, timer: 0, briefed: false, shoutT: 0, loading: new Set<number>(), stopWarm: () => {} });
 
   useEffect(() => {
     scene.environment = assets.env; scene.environmentIntensity = 0.9;
     scene.fog = new THREE.FogExp2(FOG, 0.0135);
     camera.rotation.order = 'YXZ';
-    scene.add(live.current.group, camera);
+    scene.add(live.current.group, live.current.trail.root, camera);
     const l = live.current;
-    return () => { l.group.removeFromParent(); };
+    return () => { l.group.removeFromParent(); l.trail.root.removeFromParent(); l.stopWarm(); };
   }, [assets, scene, camera]);
 
   // Compile every shader up front so the first shot does not hitch.
@@ -61,6 +65,7 @@ export function Scene({ assets }: { assets: Assets }) {
     globals.uTime.value += dt; gl.toneMappingExposure = EXPOSURE * g.settings.brightness;
     (snow.material as THREE.ShaderMaterial).uniforms.uScale.value = size.height;
     if (s !== l.session) begin(s);
+    if (!s || !input) sound.mood(1, 0);
     if (!s || !input) { // menu: a slow drift across the yard towards the keep
       const t = globals.uTime.value * 0.035;
       cam.position.set(Math.sin(t) * 6.5 + 1, 2.5 + Math.sin(t * 1.7) * 0.5, 15.5 + Math.cos(t * 0.8) * 1.6); cam.lookAt(Math.sin(t * 0.6) * 1.5, 4.7, -14);
@@ -116,8 +121,14 @@ export function Scene({ assets }: { assets: Assets }) {
     l.fx!.update(dt, snap.arrows, snap.points, snap.keg, (team) => (team < 0 ? '#c9c4b8' : TEAM_COLOURS[team]));
     aimSun(sun, b.x - Math.sin(input.yaw) * 7, b.z - Math.cos(input.yaw) * 7);
     torches.update(b.x - Math.sin(input.yaw) * 3, b.z - Math.cos(input.yaw) * 3, t);
-    grade.hurt(Math.min(1, l.hurt + (alive ? Math.max(0, 0.75 - me.hp / 60) : 0.8)));
-    markers(s, cam, me.loadout ? snap.players.find((p) => p.id === s.me)!.team : 0);
+    grade.hurt(Math.min(1, l.hurt + (alive ? Math.max(0, 0.75 - me.hp / (FULL_HP * 0.6)) : 0.8)));
+    const team = snap.players.find((p) => p.id === s.me)?.team ?? 0;
+    lead(s, dt, alive, team, cam); markers(s, cam, team, g.settings.guide && alive ? l.goal : null);
+    // The herald and the music
+    if (!l.briefed) { l.briefed = true; if (snap.phase === PHASE.countdown) herald(say.brief(s.mode, team === snap.attackers)); }
+    if (snap.phase === PHASE.live && !snap.keg.site && MODES[s.mode].kind !== 'search' && l.timer > 60 && snap.timer <= 60) herald(say.minute); l.timer = snap.timer;
+    l.shoutT -= dt; for (const p of s.others) { const was = l.loading.has(p.id); if (p.reloading && p.alive) { l.loading.add(p.id); if (!was && Math.random() < 0.4) shout(s, p.id, 'reload'); } else if (was) l.loading.delete(p.id); }
+    l.fight = Math.max(0, l.fight - dt); if (snap.phase === PHASE.over) sound.mood(1, 0); else if (l.fight > 0 && alive) sound.mood(0.2, 0.7); else sound.mood(0.45, 0); // low enough to hear footsteps
     fps(raw);
 
     if ((l.hudT += dt) > 0.05) {
@@ -143,13 +154,34 @@ export function Scene({ assets }: { assets: Assets }) {
     l.rigs.clear(); l.fx?.root.removeFromParent(); l.vm?.root.removeFromParent();
     l.fx = l.vm = null; l.hurt = l.shake = 0; grade.hurt(0);
     if (rt.markers) rt.markers.replaceChildren();
+    l.goal = l.heard = null; l.walk = []; l.wayT = l.fight = l.timer = l.shoutT = 0; l.briefed = false; l.loading.clear(); l.trail.update([], 0, true); l.stopWarm(); l.stopWarm = () => {}; sound.quiet();
     if (!s) return;
+    if (useGame.getState().settings.voice > 0) l.stopWarm = warm(HERALD);
     const m = MODES[s.mode];
     l.fx = new Fx(kit.parts, m.kind === 'search', m.kind === 'domination' ? (Object.entries(pointsOf())).map(([id, [x, z]]) => ({ id, x, z, owner: -1, progress: 0, by: -1 })) : []);
     l.vm = new ViewModel(kit.parts, kit.models, 'varrow');
     l.group.add(l.fx.root); camera.add(l.vm.root);
     s.onFire = (f) => fired(s, f);
     s.onEvent = (e) => event(s, e);
+  }
+
+  /** The way to the next goal: arrows on the ground, a line under the score, and an arrow at the edge for gunfire out of view. */
+  function lead(s: Session, dt: number, alive: boolean, team: number, cam: THREE.Camera) {
+    const l = live.current, b = s.view, snap = s.snap!, on = alive && useGame.getState().settings.guide, t = globals.uTime.value;
+    if (l.heard && (t - l.heard.t > 5 || Math.hypot(l.heard.at[0] - b.x, l.heard.at[1] - b.z) < 3)) l.heard = null;
+    if (!on) { l.goal = null; l.walk = []; l.wayT = 0; } else if ((l.wayT -= dt) <= 0) { l.wayT = 0.2; l.goal = goalFor(s.mode, snap, { x: b.x, z: b.z, team }, l.heard?.at ?? null); l.walk = l.goal ? walk(b.x, b.z, l.goal.at) : []; }
+    const g = l.goal, far = g ? Math.hypot(g.at[0] - b.x, g.at[1] - b.z) : 0;
+    l.trail.update(far > 4 ? l.walk : [], t, matchMedia('(prefers-reduced-motion: reduce)').matches, (x, z) => groundAt(x, z, 0.3, 0.3));
+    showWay(document.getElementById('arena-way'), b.yaw, [b.x, b.z], l.walk[Math.min(4, l.walk.length - 1)] ?? null, far, !!g?.foe, g?.label);
+    const el = document.getElementById('arena-edge'), box = rt.markers; if (!el || !box) return; if (!g || g.id || far < 3) { el.style.display = 'none'; return; }
+    pv.set(g.at[0], 1.5, g.at[1]).project(cam); const back = pv.z > 1; if (!back && Math.abs(pv.x) < 0.95 && Math.abs(pv.y) < 0.95) { el.style.display = 'none'; return; }
+    const W = box.clientWidth, H = box.clientHeight, [x, y] = onEdge(back ? -pv.x : pv.x, back ? -1 : pv.y); el.style.display = ''; el.classList.toggle('foe', g.foe); el.style.transform = `translate(${((x + 1) / 2) * W}px, ${((1 - y) / 2) * H}px) rotate(${Math.atan2(x * W, y * H)}rad)`;
+  }
+  function herald(text: string) { void sound.say(voiceUrl('herald', text), useGame.getState().settings.voice); }
+  /** A comrade close by calls out. Enemies never do: it would give them away. */
+  function shout(s: Session, id: number, what: keyof typeof SHOUTS) {
+    const l = live.current, p = s.others.find((q) => q.id === id), team = s.roster.find((r) => r.id === s.me)?.team; if (!p || !MODES[s.mode].teams || p.team !== team || l.shoutT > 0 || Math.hypot(p.x - s.view.x, p.z - s.view.z) > 18) return;
+    l.shoutT = 5; const lines = SHOUTS[what]; void sound.shout(voiceUrl(MATES[id % MATES.length], lines[Math.floor(Math.random() * lines.length)]), [p.x, p.y + 1.6, p.z], useGame.getState().settings.voice);
   }
 
   /** Our own weapon: shown immediately, without waiting for the server. */
@@ -176,6 +208,7 @@ export function Scene({ assets }: { assets: Assets }) {
         if (e.id === s.me) { if (e.flesh) l.fx?.impact(e.h, e.o, true); break; }
         const r = l.rigs.get(e.id), at = r ? r.rig.muzzle(new THREE.Vector3()) : new THREE.Vector3(...e.o), dir = new THREE.Vector3(...e.h).sub(at).normalize();
         r?.rig.kick();
+        { const foe = other(e.id), mine = s.roster.find((q) => q.id === s.me)?.team, d = Math.hypot(e.o[0] - s.view.x, e.o[2] - s.view.z); if (!e.quiet && foe && foe.team !== mine && (!l.heard || globals.uTime.value - l.heard.t > 1.5 || d < Math.hypot(l.heard.at[0] - s.view.x, l.heard.at[1] - s.view.z))) l.heard = { at: [e.o[0], e.o[2]], t: globals.uTime.value }; if (d < 14) l.fight = Math.max(l.fight, 4); }
         if (!e.quiet) l.fx?.muzzle(at, [dir.x, dir.y, dir.z], e.w !== 'repeater');
         l.fx?.tracer(at, e.h); l.fx?.impact(e.h, e.o, e.flesh); if (!e.flesh) l.fx?.mark(e.o, e.h);
         sound.shot(e.w, e.quiet, e.o); if (!e.flesh) sound.dirt(e.h); break;
@@ -184,21 +217,25 @@ export function Scene({ assets }: { assets: Assets }) {
       case 'loose': if (e.id !== s.me) sound.twang(e.o); break;
       case 'stick': if (!e.flesh) l.fx?.stick(e.h); else l.fx?.impact(e.h, e.h, true); sound.thud(e.h, 0.25); break;
       case 'hit':
+        if (e.by === s.me || e.to === s.me) l.fight = 7;
         if (e.by === s.me) { sound.marker(e.head); hitmark(e.head); sound.clang(spot(e.to), 0.12); }
         if (e.to === s.me) { l.hurt = Math.min(1, l.hurt + e.dmg / 70); l.shake = Math.min(1.4, l.shake + e.dmg / 60); sound.hurt(); arrowTo(e.from); }
         break;
       case 'kill': {
         const row = (id: number) => s.roster.find((r) => r.id === id), by = row(e.by), to = row(e.to), entry: FeedRow = { key: ++key, by: by?.name ?? '', to: to?.name ?? '?', weapon: e.by ? WEAPONS[e.w].name : 'Powder keg', head: e.head, byTeam: by?.team ?? -1, toTeam: to?.team ?? -1, mine: e.by === s.me || e.to === s.me };
         g.set({ feed: [...g.feed.slice(-4), entry], ...(e.by === s.me ? { banner: { key: ++key, title: e.head ? 'Headshot' : 'Slain', sub: to?.name } } : {}) });
-        if (e.by === s.me) sound.killed(); break;
+        if (e.by === s.me) sound.killed(); else if (e.by) shout(s, e.by, 'kill'); break;
       }
-      case 'capture': g.set({ banner: { key: ++key, title: `${TEAM_NAMES[e.team]} holds ${POINT_NAMES[e.p]}` } }); sound.horn(); break;
-      case 'plant': g.set({ banner: { key: ++key, title: `Keg planted at ${e.site}`, sub: 'The fuse is burning' } }); sound.horn(); break;
+      case 'capture': g.set({ banner: { key: ++key, title: `${TEAM_NAMES[e.team]} holds ${POINT_NAMES[e.p]}` } }); herald(say.capture(e.team, e.p)); sound.horn(); break;
+      case 'plant': g.set({ banner: { key: ++key, title: `Keg planted at ${e.site}`, sub: 'The fuse is burning' } }); herald(say.plant(e.site)); sound.horn(); break;
       case 'defuse': g.set({ banner: { key: ++key, title: 'Keg defused' } }); break;
       case 'explode': if (s.snap) l.fx?.explode(s.snap.keg.x, s.snap.keg.z); l.shake = 2.2; sound.boom(); break;
       case 'phase': {
         const team = s.roster.find((r) => r.id === s.me)?.team;
-        if (e.phase === PHASE.live) { sound.horn(); g.set({ banner: { key: ++key, title: MODES[s.mode].kind === 'search' ? `Round ${s.snap?.round ?? 1}` : 'To arms' } }); }
+        if (e.phase === PHASE.countdown) { l.briefed = true; herald(say.brief(s.mode, team === s.snap?.attackers)); }
+        if (e.phase === PHASE.live) { sound.horn(); herald(say.live); g.set({ banner: { key: ++key, title: MODES[s.mode].kind === 'search' ? `Round ${s.snap?.round ?? 1}` : 'To arms' } }); }
+        if (e.phase === PHASE.roundEnd) herald(say.round(e.winner === team, e.reason));
+        if (e.phase === PHASE.over) herald(say.end(e.winner === -1 ? 'tie' : e.winner === team ? 'won' : 'lost'));
         if (e.phase === PHASE.roundEnd) g.set({ banner: { key: ++key, title: e.winner === team ? 'Round won' : 'Round lost', sub: e.reason } });
         if (e.phase === PHASE.over) finish(s, e.winner);
         break;
@@ -230,7 +267,6 @@ export function Scene({ assets }: { assets: Assets }) {
   );
 }
 
-const POINT_NAMES: Record<string, string> = { A: 'the Smithy', B: 'the Hearth', C: 'the Stables' };
 const pointsOf = () => level.points as unknown as Record<string, [number, number]>;
 
 function fov(cam: THREE.PerspectiveCamera, v: number) { if (Math.abs(cam.fov - v) > 0.01) { cam.fov = v; cam.updateProjectionMatrix(); } }
@@ -250,12 +286,13 @@ function arrowTo([x, z]: [number, number]) {
   el.style.transform = `translate(-50%,-50%) rotate(${-a}rad)`;
 }
 const pv = new THREE.Vector3();
-function markers(s: Session, cam: THREE.Camera, team: number) {
+function markers(s: Session, cam: THREE.Camera, team: number, goal: Goal | null) {
   const box = rt.markers; if (!box || !s.snap) return;
   const list: { id: string; x: number; y: number; z: number; text: string; cls: string }[] = [], col = (t: number) => (t < 0 ? 'none' : t === team ? 'ours' : 'theirs');
   for (const p of s.snap.points) list.push({ id: p.id, x: p.x, y: 2.7, z: p.z, text: p.id, cls: `point ${col(p.owner)}` });
   if (MODES[s.mode].kind === 'search') { if (s.snap.keg.site) list.push({ id: 'keg', x: s.snap.keg.x, y: 1.2, z: s.snap.keg.z, text: '!', cls: 'point theirs' }); else for (const [k, [x, z]] of Object.entries(level.sites)) list.push({ id: k, x, y: 2.7, z, text: k, cls: 'point none' }); }
   if (MODES[s.mode].teams) for (const p of s.others) if (p.alive && p.team === team) list.push({ id: `m${p.id}`, x: p.x, y: p.y + p.eye + 0.5, z: p.z, text: '', cls: 'mate' });
+  const next = goal && list.find((m) => m.id === goal.id); if (next) next.cls += ' next';
   const W = box.clientWidth, H = box.clientHeight;
   while (box.children.length < list.length) box.appendChild(document.createElement('div'));
   for (let i = 0; i < box.children.length; i++) {
@@ -266,7 +303,7 @@ function markers(s: Session, cam: THREE.Camera, team: number) {
     if (behind && m.cls === 'mate') { el.style.display = 'none'; continue; }
     let x = behind ? -Math.sign(pv.x) * 0.92 : pv.x, y = behind ? -0.2 : pv.y;
     if (m.cls !== 'mate') { x = Math.max(-0.92, Math.min(0.92, x)); y = Math.max(-0.7, Math.min(0.74, y)); }
-    el.style.display = ''; if (el.className !== m.cls) el.className = m.cls; if (el.textContent !== m.text) el.textContent = m.text;
+    el.style.display = ''; if (el.className !== m.cls) el.className = m.cls; if (el.textContent !== m.text) el.textContent = m.text; if (m === next) { const d = `${Math.round(Math.hypot(m.x - s.view.x, m.z - s.view.z))} m`; if (el.dataset.m !== d) el.dataset.m = d; }
     el.style.transform = `translate(${((x + 1) / 2) * W}px, ${((1 - y) / 2) * H}px) translate(-50%,-50%)`;
   }
 }

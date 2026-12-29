@@ -4,7 +4,7 @@ import { useReducer, useRef, useSyncExternalStore, type PointerEvent as PE } fro
 import { quit, rt } from '@/game/client/runtime';
 import { useGame, type Hud as H } from '@/game/client/store';
 import { live2d } from '@/game/render/Scene';
-import { MODES, PHASE, TEAM_NAMES } from '@/game/sim/modes';
+import { FULL_HP, MODES, PHASE, TEAM_NAMES } from '@/game/sim/modes';
 import { Btn } from '@/game/sim/player';
 import { Icon, Key, useLook } from './Keys';
 
@@ -14,7 +14,7 @@ const coarse = () => matchMedia('(pointer: coarse)');
 export function Hud() {
   const h = useGame((s) => s.hud), mode = useGame((s) => s.mode), board = useGame((s) => s.scoreboard), online = useGame((s) => s.online);
   const touch = useSyncExternalStore((f) => { const m = coarse(); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, () => coarse().matches, () => false);
-  const m = MODES[mode], over = h?.phase === PHASE.over;
+  const guide = useGame((s) => s.settings.guide), m = MODES[mode], over = h?.phase === PHASE.over;
   return (
     <div className="hud pointer-events-none fixed inset-0 z-10 select-none">
       <div className={`markers absolute inset-0 overflow-hidden ${over ? 'hidden' : ''}`} ref={(el) => { rt.markers = el; }} />
@@ -26,6 +26,7 @@ export function Hud() {
         {h.alive && !h.scoped && <Crosshair h={h} />}
         <Top h={h} mode={mode} />
         <Feed />
+        {guide && h.alive && !h.scoped && <div id="arena-edge" className="way-edge" style={{ display: 'none' }} aria-hidden />}
         <Announce />
         {h.can && h.alive && <div className="absolute top-[62%] left-1/2 w-60 -translate-x-1/2 text-center">{!touch && <p>Hold F to {h.can === 'plant' ? 'plant the keg' : 'defuse'}</p>}{h.use > 0 && <div className="mt-2 h-2 bg-night/70"><div className="h-full bg-ember" style={{ width: `${h.use * 100}%` }} /></div>}</div>}
         {!h.alive && <div className="absolute top-[58%] w-full text-center"><p className="font-display text-5xl">You have fallen</p><p className="mt-1 text-lg">{m.respawn > 0 ? (h.respawn > 0 ? `Back in ${h.respawn}` : 'Returning') : 'Watch for the next round'}</p></div>}
@@ -50,13 +51,14 @@ function Crosshair({ h }: { h: H }) {
 }
 
 function Top({ h, mode }: { h: H; mode: keyof typeof MODES }) {
-  const roster = useGame((s) => s.roster), m = MODES[mode], mine = h.myTeam === 1 ? 1 : 0;
+  const guide = useGame((s) => s.settings.guide), roster = useGame((s) => s.roster), m = MODES[mode], mine = h.myTeam === 1 ? 1 : 0;
   const best = [...roster].sort((a, b) => b.kills - a.kills), my = roster.find((r) => r.id === h.me);
   const left = m.teams ? h.scores[mine] : my?.kills ?? 0, right = m.teams ? h.scores[1 - mine] : best.find((r) => r.id !== h.me)?.kills ?? 0;
   return (
     <div className="absolute top-3 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1 pt-[var(--safe-top)]">
       <div className="flex items-center gap-5 tabular-nums"><span className="w-14 text-right text-4xl font-bold text-ours">{left}</span><span className={`text-2xl ${h.keg ? 'text-theirs' : ''}`}>{clock(h.timer)}</span><span className="w-14 text-4xl font-bold text-theirs">{right}</span></div>
       <p className="text-sm whitespace-nowrap">{mode === 'snd' ? (h.keg ? `Keg burning at ${h.keg}` : h.attackers === h.myTeam ? 'Plant the keg at A or B' : 'Defend A and B') : m.teams ? `${TEAM_NAMES[mine]}, first to ${m.limit}` : `First to ${m.limit}`}</p>
+      {guide && h.alive && <p id="arena-way" className="invisible flex items-center gap-2 text-lg font-bold whitespace-nowrap text-ember"><svg viewBox="0 0 24 24" className="size-6 shrink-0" fill="currentColor" stroke="#0d1014" strokeWidth="1.5" strokeLinejoin="round" aria-hidden><path d="M12 2 21 20 12 15.500 3 20z" /></svg><span /></p>}
       {h.points.length > 0 && <div className="mt-1 flex gap-3">{h.points.map((p) => { const c = (t: number) => (t < 0 ? '#d9d4c8' : t === h.myTeam ? 'var(--color-ours)' : 'var(--color-theirs)'); return <div key={p.id} className="relative grid size-8 place-items-center border-2 bg-night/60 font-bold" style={{ borderColor: c(p.owner), color: c(p.owner) }}><div className="absolute inset-x-0 bottom-0 opacity-35" style={{ height: `${p.progress * 100}%`, background: c(p.by) }} /><span className="relative">{p.id}</span></div>; })}</div>}
     </div>
   );
@@ -67,7 +69,7 @@ function Vitals({ h }: { h: H }) {
     <>
       <div className="absolute bottom-6 left-6 w-52 pb-[var(--safe-bottom)] pointer-coarse:top-[max(0.75rem,var(--safe-top))] pointer-coarse:left-[max(1.5rem,var(--safe-left))] pointer-coarse:bottom-auto pointer-coarse:w-32">
         <div className="text-4xl font-bold tabular-nums">{h.hp}</div>
-        <div className="mt-1 h-2 bg-night/70"><div className={`h-full transition-[width] ${h.hp < 35 ? 'bg-theirs' : 'bg-frost'}`} style={{ width: `${h.hp}%` }} /></div>
+        <div className="mt-1 h-2 bg-night/70"><div className={`h-full transition-[width] ${h.hp < FULL_HP * 0.35 ? 'bg-theirs' : 'bg-frost'}`} style={{ width: `${(h.hp / FULL_HP) * 100}%` }} /></div>
         {h.shield && <p className="mt-1 text-sm text-ours">Spawn protection</p>}
       </div>
       <div className="absolute right-6 bottom-6 text-right pb-[var(--safe-bottom)] pointer-coarse:top-[max(0.75rem,var(--safe-top))] pointer-coarse:right-[calc(4.25rem+var(--safe-right))] pointer-coarse:bottom-auto">
@@ -124,7 +126,7 @@ function Touch({ h }: { h: H }) {
   };
   const drop = () => { stick.current = null; if (rt.input) { rt.input.touch.mx = rt.input.touch.mz = 0; rt.input.touch.b &= ~Btn.sprint; } if (knob.current) knob.current.style.transform = ''; };
   return (
-    <div className="controls" onContextMenu={(e) => e.preventDefault()}>
+    <div className="controls arena" onContextMenu={(e) => e.preventDefault()}>
       <div className="pointer-events-auto absolute inset-y-0 right-0 w-1/2 touch-none" onPointerDown={look.down} onPointerMove={look.move} onPointerUp={(e) => look.up(e.pointerId)} onPointerCancel={(e) => look.up(e.pointerId)} />
       <div className="pointer-events-auto absolute bottom-0 left-0 h-3/5 w-2/5 touch-none" onPointerDown={(e) => { stick.current = { id: e.pointerId, ...at(e) }; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}>
         <div className="absolute bottom-10 left-10 grid size-28 place-items-center rounded-full border border-frost/30 bg-night/30"><div ref={knob} className="size-12 rounded-full bg-frost/45" /></div>

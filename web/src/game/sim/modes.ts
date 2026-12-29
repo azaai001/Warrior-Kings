@@ -12,4 +12,6 @@ export const MODES = {
   dom: { ...base, name: 'Domination', blurb: 'Hold the smithy, the hearth and the stables. First to 120.', kind: 'domination', teams: true, limit: 120, time: 480, respawn: 3 },
 } as const;
 export const MODE_IDS = Object.keys(MODES) as ModeId[];
+/** Every fighter's health, people and bots alike, and how much of it comes back each second once they are left alone. */
+export const FULL_HP = 200, REGEN = 44;
 export const TEAM_NAMES = ['House Varrow', 'Ashmark'] as const;

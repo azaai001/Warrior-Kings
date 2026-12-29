@@ -6,7 +6,7 @@ import { defaultLoadout, sanitizeLoadout, type Loadout } from '../sim/weapons';
 import { levelFor } from '../sim/progression';
 
 export type Quality = 'low' | 'medium' | 'high';
-export interface Settings { quality: Quality; volume: number; /** Spoken lines in the story, on top of the main volume. */ voice: number; /** The theme in the story, on top of the main volume. */ music: number; /** Show the way to the next goal in the story. */ guide: boolean; sensitivity: number; fov: number; brightness: number; invertY: boolean; name: string }
+export interface Settings { quality: Quality; volume: number; /** Spoken lines, on top of the main volume. */ voice: number; /** The theme, on top of the main volume. */ music: number; /** Show the way to the next goal. */ guide: boolean; sensitivity: number; fov: number; brightness: number; invertY: boolean; name: string }
 export interface Career { xp: number; kills: number; deaths: number; wins: number; matches: number; headshots: number }
 
 export interface Hud {

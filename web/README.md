@@ -100,6 +100,9 @@ do not allow it from a web page, only from the home screen. The title screen off
   blocks their network for 15 minutes. Behind a proxy, set `TRUSTED_PROXIES`; until then it reports but does not block.
 - **Light.** Sky visibility and torchlight are baked per vertex in `build-castle.mjs`. At runtime there is one shadowed sun
   and two torch lights that follow the viewer.
+- **Finding the way.** `sim/guide.ts` picks the goal: the nearest point, site or keg, or in the kill modes the last loud gunshot. It never points at a
+  silent enemy. `render/trail.ts` draws the arrows for both games.
+- **Sound.** The herald's calls and comrades' shouts are listed in `sim/herald.ts` and recorded with the story's voices; the theme is the story's, played low.
 - **Frame rate.** Resolution adapts to hold 60 FPS. Quality presets are in `GameCanvas.tsx` and `Scene.tsx`.
 
 ## Roadmap

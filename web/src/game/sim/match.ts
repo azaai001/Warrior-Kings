@@ -1,6 +1,6 @@
 import level from '../world/level.json';
 import { raySphere, rayCylinder, rayWorld } from './collision';
-import { MODES, PHASE, type ModeId, type Phase, type Team } from './modes';
+import { FULL_HP, MODES, PHASE, REGEN, type ModeId, type Phase, type Team } from './modes';
 import { botThink, newBrain, type Brain } from './bots';
 import { TICK, bodyHeight, direction, held, newBody, stepMove, stepWeapon, type Body, type Cmd, type Fire } from './player';
 import { XP } from './progression';
@@ -54,7 +54,6 @@ export type MatchEvent =
 const HISTORY = 24;            // ticks kept for rewind
 const MAX_REWIND = 13;         // about 217 ms; beyond this the shooter leads their target
 const MAX_BUDGET = 12;         // ticks of input a client may bank after a lag spike
-const FULL_HP = 100;
 export const EVERYONE = 8;
 
 /** The whole match. The server runs one per room; offline play runs one in the browser. */
@@ -176,7 +175,7 @@ export class Match {
       if (p.shield > 0) p.shield -= TICK;
       if (!p.alive) {
         if (this.phase === PHASE.live && MODES[this.mode].respawn > 0 && (p.respawn -= TICK) <= 0) this.spawn(p);
-      } else if ((p.regenWait -= TICK) <= 0 && p.hp < FULL_HP) p.hp = Math.min(FULL_HP, p.hp + 22 * TICK);
+      } else if ((p.regenWait -= TICK) <= 0 && p.hp < FULL_HP) p.hp = Math.min(FULL_HP, p.hp + REGEN * TICK);
     }
     this.stepMode();
   }
@@ -302,7 +301,7 @@ export class Match {
       if (head) by.headshots++;
       for (const [id, dealt] of to.hurtBy) {
         const a = this.byId(id);
-        if (a && a !== by && dealt >= 25) { a.assists++; this.award(a, XP.assist); }
+        if (a && a !== by && dealt >= FULL_HP / 4) { a.assists++; this.award(a, XP.assist); }
       }
       if (MODES[this.mode].kind === 'slayer' && this.teams && this.phase === PHASE.live) this.scores[by.team as 0 | 1]++;
     }

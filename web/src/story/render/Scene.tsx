@@ -4,18 +4,18 @@ import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three
 import { ToneMappingMode } from 'postprocessing';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sound } from '@/game/client/audio';
 import { useGame } from '@/game/client/store';
 import { GunFx } from '@/game/render/gunfx';
 import { Governor } from '@/game/render/Governor';
+import { Trail, onEdge, showWay } from '@/game/render/trail';
 import { GradeEffect, grade } from '@/game/render/PostFx';
 import { StoryInput, ctl } from '../input';
 import { CHAPTERS } from '../sim/chapters';
 import { pilot } from '../sim/pilot';
 import { VOICES } from '../sim/people';
 import { cameraInside } from '../sim/camera';
-import { ASSAULT, facing, fieldOfView, followRate, lockTarget, rig, spring, still, World, type Chapter, type Item, type SkyName } from '../sim/world';
+import { ASSAULT, fieldOfView, followRate, lockTarget, rig, spring, still, World, type Chapter, type Item, type SkyName } from '../sim/world';
 import { isFolk } from '../sim/town';
 import { voiceFor } from '../sim/script';
 import { useStory, type Hud } from '../store';
@@ -45,7 +45,7 @@ const r1 = (x: number, y: number) => { const s = Math.sin(x * 12.9 + y * 78.2) *
 class Effects {
   readonly gun = new GunFx();
   readonly blood = new Blood(() => useGame.getState().settings.quality === 'low');
-  root = new THREE.Group(); private items = new Map<Item, THREE.Object3D>(); private cannons = new Map<number, THREE.Group>(); private puffs; private tracers; private rings; private lights; private marker; private way; private route: [number, number][] = []; private wayT = 0; private aura; private n = 0; private trails; private tells; private sparks;
+  root = new THREE.Group(); private items = new Map<Item, THREE.Object3D>(); private cannons = new Map<number, THREE.Group>(); private puffs; private tracers; private rings; private lights; private marker; private lane = new Trail(); private route: [number, number][] = []; private wayT = 0; private aura; private n = 0; private trails; private tells; private sparks;
   private solid = paint({ size: 0.12, tone: 0.4 }); private glow = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, color: new THREE.Color(1.7, 1.5, 1.2) });
   constructor(private w: Wardrobe) {
     const soft = puffTexture();
@@ -53,15 +53,11 @@ class Effects {
     this.tracers = pool(28, () => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2, 0.9), transparent: true, depthWrite: false })), { life: 0 }));
     const ring = strokeRing(1, '#ffffff'); this.rings = pool(5, () => new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: '#ff4a1c', transparent: true, opacity: 0.8, depthWrite: false }))); this.lights = pool(2, () => Object.assign(new THREE.PointLight('#ffb060', 0, 16, 1.6), { life: 0 })); this.lights.forEach((l) => { l.visible = true; });
     this.marker = new THREE.Mesh(strokeRing(1, '#ffc040'), this.glow); this.marker.visible = false;
-    // A gold arrow on a dark one, long because the ground is seen at a slant.
-    const chevron = (grow: number, color: string, y: number) => { const g = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.72 + grow * 1.6], [0.5 + grow, -0.12], [0.5 + grow, -0.62 - grow], [0, 0.2 - grow], [-0.5 - grow, -0.62 - grow], [-0.5 - grow, -0.12]].map(([x, z]) => new THREE.Vector2(x, z)))).rotateX(-Math.PI / 2).translate(0, y, 0), k = new THREE.Color(color), n = g.attributes.position.count; g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Array.from({ length: n }, () => [k.r, k.g, k.b]).flat()), 3)); return g; };
-    const flat = mergeGeometries([chevron(0.09, '#1c0f0c', 0), chevron(0, '#ffb020', 0.012)]);
-    this.way = pool(10, () => new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.4, 2.4, 2.4), transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })));
     this.aura = new THREE.Mesh(strokeRing(1.1, '#ffffff'), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false })); this.aura.visible = false; { const c = this.aura.geometry.attributes.color, k = new THREE.Color(), s = ['#c87a30', '#8e3a1c', '#3a5a9a', '#e8a030', '#c02a1c', '#5a2a8a']; for (let i = 0; i < c.count; i++) { k.set(s[Math.floor(i / 24) % 6]); c.setXYZ(i, k.r, k.g, k.b); } }
     this.trails = pool(6, () => Object.assign(new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.035, 5, 18, Math.PI * 0.92), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.35, 0.55), transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide })), { life: 0 }));
     this.tells = pool(10, () => new THREE.Mesh(strokeRing(1.15, '#ffb040'), new THREE.MeshBasicMaterial({ color: '#ffb040', transparent: true, opacity: 0.7, depthWrite: false })));
     this.sparks = pool(18, () => Object.assign(new THREE.Mesh(new THREE.OctahedronGeometry(0.045), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.7, 0.6), transparent: true, depthWrite: false })), { life: 0, v: new THREE.Vector3() }));
-    this.root.add(...this.puffs, ...this.tracers, ...this.rings, ...this.lights, ...this.trails, ...this.tells, ...this.sparks, ...this.way, this.marker, this.aura, this.blood.root, this.gun.root);
+    this.root.add(...this.puffs, ...this.tracers, ...this.rings, ...this.lights, ...this.trails, ...this.tells, ...this.sparks, this.lane.root, this.marker, this.aura, this.blood.root, this.gun.root);
   }
   trail(x: number, z: number, yaw: number, kind: string) {
     const m = this.trails[this.n++ % this.trails.length], heavy = kind === 'cleave' || kind === 'heavy';
@@ -96,12 +92,7 @@ class Effects {
   private lead(w: World, dt: number) {
     const g = useGame.getState().settings.guide && useStory.getState().screen === 'playing' ? w.guide : null, h = w.hero, far = g ? Math.hypot(g.at[0] - h.x, g.at[1] - h.z) : 0, on = !!g && far > (g.foe ? 16 : 4);
     this.wayT -= dt; if (!on) { this.route = []; this.wayT = 0; } else if (this.wayT <= 0) { this.wayT = 0.15; this.route = w.paths.route(h.x, h.z, g.at[0], g.at[1]); }
-    const gap = 2.4, flow = calm() ? 0 : (clock.uTime.value * 1.5) % gap, last = this.route.length - 1;
-    this.way.forEach((m, i) => {
-      const d = 1.8 + i * gap + flow, k = d / 0.6 - 1, j = Math.floor(k), a = this.route[j], b = this.route[j + 1]; m.visible = !!a && !!b && last - k > 2; if (!m.visible) return;
-      m.position.set(a[0] + (b[0] - a[0]) * (k - j), 0.07, a[1] + (b[1] - a[1]) * (k - j)); m.rotation.y = Math.atan2(a[0] - b[0], a[1] - b[1]);
-      m.material.opacity = 0.9 * Math.min(1, (d - 1.8) / 1.2 + (calm() ? 1 : 0)) * Math.min(1, (24 - d) / 6);
-    });
+    this.lane.update(on ? [[h.x, h.z], ...this.route] : [], clock.uTime.value, calm());
   }
   /** Which way to walk first: a point a few steps along the route. */
   ahead(w: World): [number, number] | null { return this.route[Math.min(6, this.route.length - 1)] ?? w.guide?.at ?? null; }
@@ -267,7 +258,7 @@ function marks(w: World, cam: THREE.Camera, el: HTMLElement) {
   [...box.children].forEach((c, i) => {
     const d = c as HTMLElement, m = list[i]; if (!m) { d.style.display = 'none'; return; }
     probe.set(m.at[0], 2.35, m.at[1]).project(cam); const back = probe.z > 1; let x = probe.x, y = probe.y; if (back) { x = -x; y = -1; }
-    const k = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8, back ? 1.01 : 0), edge = k > 1; if (edge) { const l = Math.hypot(x / 0.86, y / 0.5) || 1; x /= l; y /= l; } // a ring that stays clear of the panels and buttons in the corners
+    const k = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8, back ? 1.01 : 0), edge = k > 1; if (edge) { [x, y] = onEdge(x, y); }
     if (m.foe && !edge) { d.style.display = 'none'; return; }
     d.style.display = 'block'; d.className = `${edge ? 'edge' : ''} ${m.foe ? 'foe' : ''}`; d.style.transform = `translate(${((x + 1) / 2) * W}px, ${((1 - y) / 2) * H}px)`;
     (d.firstChild as HTMLElement).style.transform = edge ? `rotate(${Math.atan2(x * W, y * H)}rad)` : '';
@@ -276,11 +267,7 @@ function marks(w: World, cam: THREE.Camera, el: HTMLElement) {
 }
 /** The arrow and words under the goal: which way to turn, and how far it is. */
 function way(w: World, fx: Effects, yaw: number) {
-  const el = document.getElementById('story-way'); if (!el) return; const g = w.guide, to = fx.ahead(w), n = g ? Math.hypot(g.at[0] - w.hero.x, g.at[1] - w.hero.z) : 0;
-  if (!g || !to || n < 3) { el.style.visibility = 'hidden'; return; }
-  const turn = Math.atan2(Math.sin(yaw - facing(to[0] - w.hero.x, to[1] - w.hero.z)), Math.cos(yaw - facing(to[0] - w.hero.x, to[1] - w.hero.z))), a = Math.abs(turn);
-  el.style.visibility = 'visible'; el.style.color = g.foe ? '#ff7a5c' : ''; (el.firstElementChild as SVGElement).style.transform = `rotate(${turn}rad)`;
-  const t = `${a < 0.45 ? 'Ahead' : a > 2.4 ? 'Behind you' : turn > 0 ? 'Right' : 'Left'}, ${Math.round(n)} m`, s = el.lastElementChild!; if (s.textContent !== t) s.textContent = t;
+  const g = w.guide, h = w.hero; showWay(document.getElementById('story-way'), yaw, [h.x, h.z], g && fx.ahead(w), g ? Math.hypot(g.at[0] - h.x, g.at[1] - h.z) : 0, !!g?.foe);
 }
 
 function Loader() {
