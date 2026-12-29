@@ -10,7 +10,8 @@ import { StoryInput, ctl } from '../input';
 import { CHAPTERS } from '../sim/chapters';
 import { pilot } from '../sim/pilot';
 import { VOICES } from '../sim/people';
-import { ASSAULT, rig, still, World, type Chapter, type Item, type SkyName } from '../sim/world';
+import { cameraInside } from '../sim/camera';
+import { ASSAULT, fieldOfView, followRate, lockTarget, rig, spring, still, World, type Chapter, type Item, type SkyName } from '../sim/world';
 import { isFolk } from '../sim/town';
 import { useStory, type Hud } from '../store';
 import { Body, Wardrobe, loadStory, type StoryAssets } from './cast';
@@ -38,17 +39,27 @@ const r1 = (x: number, y: number) => { const s = Math.sin(x * 12.9 + y * 78.2) *
 /** Everything that changes during play and is not a person: pickups, smoke, cannon, rings. */
 class Effects {
   readonly blood = new Blood(() => useGame.getState().settings.quality === 'low');
-  root = new THREE.Group(); private items = new Map<Item, THREE.Object3D>(); private cannons = new Map<number, THREE.Group>(); private puffs; private tracers; private rings; private lights; private marker; private aura; private n = 0;
+  root = new THREE.Group(); private items = new Map<Item, THREE.Object3D>(); private cannons = new Map<number, THREE.Group>(); private puffs; private tracers; private rings; private lights; private marker; private aura; private n = 0; private trails; private tells; private sparks;
   private solid = paint({ size: 0.12, hue: 0.25, tone: 0.4 }); private glow = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, color: new THREE.Color(1.7, 1.5, 1.2) });
   constructor(private w: Wardrobe) {
     const soft = puffTexture();
-    this.puffs = pool(70, () => Object.assign(new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, transparent: true, depthWrite: false })), { v: new THREE.Vector3(), life: 0, max: 1, r: 1, grow: 1 }));
+    this.puffs = pool(86, () => Object.assign(new THREE.Sprite(new THREE.SpriteMaterial({ map: soft, transparent: true, depthWrite: false })), { v: new THREE.Vector3(), life: 0, max: 1, r: 1, grow: 1 }));
     this.tracers = pool(28, () => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2, 0.9), transparent: true, depthWrite: false })), { life: 0 }));
     const ring = strokeRing(1, '#ffffff'); this.rings = pool(5, () => new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: '#ff4a1c', transparent: true, opacity: 0.8, depthWrite: false }))); this.lights = pool(2, () => Object.assign(new THREE.PointLight('#ffb060', 0, 16, 1.6), { life: 0 })); this.lights.forEach((l) => { l.visible = true; });
     this.marker = new THREE.Mesh(strokeRing(1, '#ffc040'), this.glow); this.marker.visible = false;
     this.aura = new THREE.Mesh(strokeRing(1.1, '#ffffff'), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false })); this.aura.visible = false; { const c = this.aura.geometry.attributes.color, k = new THREE.Color(), s = ['#c87a30', '#8e3a1c', '#3a5a9a', '#e8a030', '#c02a1c', '#5a2a8a']; for (let i = 0; i < c.count; i++) { k.set(s[Math.floor(i / 24) % 6]); c.setXYZ(i, k.r, k.g, k.b); } }
-    this.root.add(...this.puffs, ...this.tracers, ...this.rings, ...this.lights, this.marker, this.aura, this.blood.root);
+    this.trails = pool(6, () => Object.assign(new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.035, 5, 18, Math.PI * 0.92), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.35, 0.55), transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide })), { life: 0 }));
+    this.tells = pool(10, () => new THREE.Mesh(strokeRing(1.15, '#ffb040'), new THREE.MeshBasicMaterial({ color: '#ffb040', transparent: true, opacity: 0.7, depthWrite: false })));
+    this.sparks = pool(18, () => Object.assign(new THREE.Mesh(new THREE.OctahedronGeometry(0.045), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.7, 0.6), transparent: true, depthWrite: false })), { life: 0, v: new THREE.Vector3() }));
+    this.root.add(...this.puffs, ...this.tracers, ...this.rings, ...this.lights, ...this.trails, ...this.tells, ...this.sparks, this.marker, this.aura, this.blood.root);
   }
+  trail(x: number, z: number, yaw: number, kind: string) {
+    const m = this.trails[this.n++ % this.trails.length], heavy = kind === 'cleave' || kind === 'heavy';
+    m.visible = true; m.life = heavy ? 0.22 : 0.14; m.position.set(x - Math.sin(yaw) * 0.35, heavy ? 1.05 : 1.22, z - Math.cos(yaw) * 0.35);
+    m.rotation.set(kind === 'cross' ? 0.9 : kind === 'slash' ? -0.55 : 0.15, yaw + (kind === 'cross' ? 0.7 : -0.35), kind === 'counter' ? 1.1 : 0.2);
+    m.scale.setScalar(heavy ? 1.25 : 1); (m.material as THREE.MeshBasicMaterial).opacity = 0.85; (m.material as THREE.MeshBasicMaterial).color.set(heavy ? '#f0c060' : '#f6ead2');
+  }
+  spark(p: [number, number, number], n: number) { for (let i = 0; i < n; i++) { const m = this.sparks[this.n++ % this.sparks.length], a = Math.random() * 6.3; m.visible = true; m.life = 0.16 + Math.random() * 0.1; m.position.set(p[0], p[1], p[2]); m.v.set(Math.cos(a) * 3.4, 1.2 + Math.random() * 2, Math.sin(a) * 3.4); } }
   burst(p: [number, number, number], n: number, color: string, r: number, speed: number, life: number, up = 0.6, glow = 0) { for (let i = 0; i < n; i++) { const m = this.puffs[this.n++ % this.puffs.length], a = Math.random() * 6.3, k = Math.random() * speed; m.visible = true; m.position.set(p[0] + (Math.random() - 0.5) * r, p[1] + (Math.random() - 0.5) * r * 0.5, p[2] + (Math.random() - 0.5) * r); m.v.set(Math.cos(a) * k, up * speed * Math.random(), Math.sin(a) * k); m.life = m.max = life * (0.6 + Math.random() * 0.6); m.r = r * (0.35 + Math.random() * 0.4); m.grow = 2.2; m.material.rotation = a; m.material.color.set(color).multiplyScalar(glow ? 1 + glow * 1.6 : 0.8); } }
   flash(p: [number, number, number], power: number) { const l = this.lights[this.n++ % 2]; l.position.set(p[0], p[1] + 0.3, p[2]); l.intensity = power; l.life = 0.12; }
   trace(a: [number, number, number], b: [number, number, number]) { const m = this.tracers[this.n++ % this.tracers.length], A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A); m.visible = true; m.position.copy(A).addScaledVector(D, 0.5); m.scale.z = D.length(); m.lookAt(m.position.clone().add(D)); m.life = 0.09; }
@@ -80,8 +91,14 @@ class Effects {
     this.rings.forEach((r, i) => { const s = w.shells[i]; r.visible = !!s; if (s) { const k = 1 - s.t / s.total; r.position.set(s.x, 0.04, s.z); r.scale.set(3.1 * (1.25 - k * 0.25), 1, 3.1 * (1.25 - k * 0.25)); (r.material as THREE.MeshBasicMaterial).opacity = 0.35 + k * 0.6; } });
     const b = w.current; this.marker.visible = !!b && !w.talking && b.type === 'go'; if (b?.type === 'go') { this.marker.position.set(b.to[0], 0.02, b.to[1]); this.marker.scale.set((b.r ?? 3) * 0.7, 1, (b.r ?? 3) * 0.7); }
     this.aura.visible = w.vanish > 0 || w.pause > 0; this.aura.position.set(w.hero.x, 0, w.hero.z);
+    const winding = w.actors.filter((a) => a.hp > 0 && a.act === 'wind' && w.hostile(a));
+    this.tells.forEach((r, i) => { const a = winding[i]; r.visible = !!a; if (a) { r.position.set(a.x - Math.sin(a.yaw) * 1.15, 0.04, a.z - Math.cos(a.yaw) * 1.15); r.scale.setScalar(0.7 + a.tell * 0.7); (r.material as THREE.MeshBasicMaterial).opacity = 0.25 + a.tell * 0.6; (r.material as THREE.MeshBasicMaterial).color.set(a.tell > 0.72 ? '#ff4a1c' : '#ffb040'); } });
+    if (w.hero.act === 'swing' && w.hero.t < 0.05) this.trail(w.hero.x, w.hero.z, w.hero.yaw, w.hero.strike || 'slash');
+    if ((w.sky === 'fire' || w.sky === 'storm') && w.foes().length > 2 && Math.random() < dt * 3) this.burst([w.hero.x + (Math.random() - 0.5) * 10, 0.4, w.hero.z + (Math.random() - 0.5) * 10], 2, w.sky === 'fire' ? '#ff7a20' : '#c8b8a0', 0.35, 0.8, 0.9, 0.7, w.sky === 'fire' ? 0.8 : 0);
     for (const m of this.puffs) if (m.life > 0) { m.life -= dt; const k = 1 - m.life / m.max; m.position.addScaledVector(m.v, dt); m.v.multiplyScalar(1 - dt * 2); m.scale.setScalar(2 * m.r * (0.5 + k * m.grow)); m.material.opacity = 0.6 * (1 - k) ** 1.4; if (m.life <= 0) m.visible = false; }
     for (const m of this.tracers) if (m.life > 0) { m.life -= dt; m.material.opacity = Math.max(0, m.life / 0.09); if (m.life <= 0) m.visible = false; } for (const l of this.lights) { l.life -= dt; if (l.life <= 0) l.intensity *= Math.exp(-22 * dt); }
+    for (const m of this.trails) if (m.life > 0) { m.life -= dt; (m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, m.life * 4); m.rotation.z += dt * 2.4; if (m.life <= 0) m.visible = false; }
+    for (const m of this.sparks) if (m.life > 0) { m.life -= dt; m.position.addScaledVector(m.v, dt); m.v.y -= 8 * dt; (m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, m.life * 6); if (m.life <= 0) m.visible = false; }
   }
 }
 
@@ -142,8 +159,8 @@ function Stage({ assets }: { assets: StoryAssets }) {
       if (w.chapter.ghost) { eye.set(h.x, 1.66, h.z); const y = ctl.input?.yaw ?? 0, p = ctl.input?.pitch ?? 0; aim.set(h.x - Math.sin(y) * 4, 1.66 + Math.sin(p) * 4, h.z - Math.cos(y) * 4); }
       else { const near = mate ?? w.actors.filter((a) => a.kind === 'npc' && a.hp > 0 && !isFolk(a)).sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0], who = other ?? h, to = other ? h : near && Math.hypot(near.x - h.x, near.z - h.z) < 9 ? near : null, fx0 = to ? to.x - who.x : -Math.sin(who.yaw), fz0 = to ? to.z - who.z : -Math.cos(who.yaw), l = Math.hypot(fx0, fz0) || 1, ux = fx0 / l, uz = fz0 / l, side = heroic ? -1 : 1, dist = 2.35; eye.set(who.x + ux * dist - uz * 0.85 * side, 1.66, who.z + uz * dist + ux * 0.85 * side); aim.set(who.x - uz * 0.32 * side, 1.52, who.z + ux * 0.32 * side); who.yaw = Math.atan2(-ux, -uz); field = 36; }
     } else if (w.chapter.ghost) { const y = ctl.input?.yaw ?? 0, p = ctl.input?.pitch ?? 0; eye.set(h.x, 1.66, h.z); aim.set(h.x - Math.sin(y) * Math.cos(p), 1.66 + Math.sin(p), h.z - Math.cos(y) * Math.cos(p)); field = 62; }
-    else { const y = ctl.input?.yaw ?? 0, p = (ctl.input?.pitch ?? 0) + w.kick, c = rig(h.x, h.z, y, p, w.aim, w.map); eye.set(c.x, c.y, c.z); aim.set(c.x - Math.sin(y) * Math.cos(p), c.y + Math.sin(p), c.z - Math.cos(y) * Math.cos(p)); field = 62 - w.aim * 17 + 7 * THREE.MathUtils.smoothstep(Math.hypot(h.vx, h.vz), 4.5, 7.5) * (calm() ? 0 : 1); if (w.fallen) { eye.y += 1.4 * Math.min(1, h.t); } }
-    if (cut || s.t < 0.2 || w.tell || (playing && !w.lines && s.scene > 0.45)) { s.eye.copy(eye); s.look.copy(aim); } else { const k = 1 - Math.exp(-dt * 9); s.eye.lerp(eye, k); s.look.lerp(aim, k); }
+    else { const y = ctl.input?.yaw ?? 0, p = (ctl.input?.pitch ?? 0) + w.kick, foe = w.lock ? w.foes().find((a) => a.id === w.lock) : lockTarget(h, w.foes(), y, 0), framed = w.lock || (w.combat > 0.35 && foe) ? foe : null, c = rig(h.x, h.z, y, p, w.aim, w.map, { combat: w.combat, sprint: w.sprinting, lockX: framed?.x, lockZ: framed?.z }); eye.set(c.x, c.y, c.z); const behind = (c.x - h.x) * Math.sin(y) + (c.z - h.z) * Math.cos(y); if (behind > 0.55) aim.set(c.x - Math.sin(y) * Math.cos(p), c.y + Math.sin(p), c.z - Math.cos(y) * Math.cos(p)); else aim.set(h.x, 1.5, h.z); if (framed) { aim.x += (framed.x - aim.x) * 0.28; aim.z += (framed.z - aim.z) * 0.28; aim.y += (1.45 - aim.y) * 0.18; } field = fieldOfView({ aim: w.aim, sprint: w.sprinting, tactical: w.tactical, combat: w.combat, calm: calm() }); if (w.fallen) { eye.y += 1.4 * Math.min(1, h.t); } }
+    if (cut || s.t < 0.2 || w.tell) { s.eye.copy(eye); s.look.copy(aim); } else { const rate = followRate(false, playing && !w.lines ? w.combat : 0); s.eye.x = spring(s.eye.x, eye.x, dt, rate); s.eye.y = spring(s.eye.y, eye.y, dt, rate); s.eye.z = spring(s.eye.z, eye.z, dt, rate); s.look.x = spring(s.look.x, aim.x, dt, rate + 2); s.look.y = spring(s.look.y, aim.y, dt, rate + 2); s.look.z = spring(s.look.z, aim.z, dt, rate + 2); if (playing && !w.lines && cameraInside(w.map, s.eye.x, s.eye.z, s.eye.y)) s.eye.copy(eye); }
     s.shake *= Math.exp(-6 * dt); const q = calm() ? 0 : s.shake * 0.16; cam.position.copy(s.eye).add(new THREE.Vector3((drift(s.t * 17) - 0.5) * q, (drift(s.t * 19 + 70) - 0.5) * q, 0)); cam.lookAt(s.look); if (Math.abs(cam.fov - field) > 0.05) { cam.fov += (field - cam.fov) * (cut ? 1 : Math.min(1, dt * 12)); cam.updateProjectionMatrix(); }
     const cx = w.tell ? s.look.x : h.x, cz = w.tell ? Math.min(60, s.look.z) : h.z, snap = ((REACH * 2) / sun.shadow.mapSize.x) * 8, sx = Math.round(cx / snap) * snap, sz = Math.round(cz / snap) * snap; sun.target.position.set(sx, 0, sz); sun.position.set(sx, 0, sz).addScaledVector(dir, 62); sun.target.updateMatrixWorld();
     s.place.update(w.flags, dt); flicker(w.sky === 'dusk' || w.sky === 'fire' ? 1 : 0.15); const baked = `${w.sky}|${quality}|${s.place.bake}`; if (baked !== s.baked) { s.baked = baked; if (w.chapter.room) bakeNothing(); else bakeLight(gl, s.place.root, s.place.casters, dir, s.place.fires, quality === 'low' ? 1024 : 2048); } sound.listen(h.x, h.z, ctl.input?.yaw ?? 0);
@@ -168,13 +185,16 @@ function wound(w: World, fx: Effects, s: { shake: number; bodies: Map<number, Bo
 }
 function noises(w: World, fx: Effects, s: { shake: number; step: number; bodies: Map<number, Body> }) {
   for (const e of w.sfx) switch (e.type) {
-    case 'swing': sound.swing(e.at, w.hero.weapon === 'eben'); break; case 'dodge': sound.whoosh(true); break;
+    case 'swing': sound.swing(e.at); break; case 'slash': sound.slash(e.kind ?? 'slash', e.at); break; case 'cleave': sound.slash(e.kind ?? 'cleave', e.at); if (!calm()) s.shake = Math.max(s.shake, e.big ? 0.7 : 0.4); break;
+    case 'dodge': sound.whoosh(true); sound.dust([w.hero.x, 0.2, w.hero.z]); break; case 'dust': if (e.at) fx.burst(e.at, 7, '#a8623a', 0.45, 1.6, 0.45, 0.5); break;
+    case 'spark': if (e.at) { fx.spark(e.at, e.big ? 8 : 5); fx.burst(e.at, e.big ? 6 : 3, '#ffb040', 0.1, 3.2, 0.18, 0.8, 1); } sound.spark(e.at, !!e.big); break;
+    case 'windup': sound.whoosh(true, e.at); break;
     case 'wound': wound(w, fx, s, e); break;
-    case 'hit': if (!e.at || Math.hypot(e.at[0] - w.hero.x, e.at[2] - w.hero.z) < 3) s.shake = Math.max(s.shake, 0.5); break;
-    case 'shot': sound.gun(!!e.auto, e.at, e.left); if (e.near) sound.whiz(); if (e.at && e.to) { fx.burst(e.at, e.auto ? 3 : 4, e.auto ? '#ffe0a0' : '#cfc6bc', e.auto ? 0.22 : 0.4, e.auto ? 1.6 : 1.2, e.auto ? 0.18 : 1.1, 0.6, e.auto ? 1.4 : 0); fx.flash(e.at, e.auto ? 16 : 22); fx.trace(e.at, e.to); if (e.into === 'wall') { fx.burst(e.to, e.auto ? 4 : 7, '#b8805a', 0.16, 2.6, 0.45, 0.8); sound.strike(e.to, false); } else if (e.into === 'metal') { fx.burst(e.to, 6, '#ffb040', 0.08, 4, 0.2, 0.9, 1); sound.strike(e.to, true); } } if (e.big) s.shake = 0.8; else if (e.auto) s.shake = Math.max(s.shake, 0.28); break;
-    case 'reload': sound.reload(e.auto ? ASSAULT.reload : 2.3); break; case 'hurt': sound.hurt(); s.shake = 1; break; case 'fall': sound.thud(e.at, 0.5); if (e.at) fx.burst([e.at[0], 0.2, e.at[2]], 6, '#a8623a', 0.6, 1.5, 0.9); break;
-    case 'cannon': sound.boom(); if (e.at) { fx.burst([e.at[0], 1.1, e.at[2] - 1.5], 9, '#d8d0c8', 0.9, 2.6, 1.8); fx.flash(e.at, 90); } break;
-    case 'boom': sound.boom(); if (e.at) { fx.burst(e.at, 14, '#7a3a20', 1.1, 5, 1.2, 1.5); fx.burst(e.at, 8, '#ff7a20', 0.8, 3, 0.4, 1, 1); fx.flash(e.at, 120); s.shake = Math.max(s.shake, 3 / (1 + 0.12 * Math.hypot(e.at[0] - w.hero.x, e.at[2] - w.hero.z))); } break;
+    case 'hit': if (!calm() && (!e.at || Math.hypot(e.at[0] - w.hero.x, e.at[2] - w.hero.z) < 3)) s.shake = Math.max(s.shake, e.big ? 0.85 : 0.5); break;
+    case 'shot': sound.gun(!!e.auto, e.at, e.left); if (e.near) sound.whiz(); if (e.at && e.to) { fx.burst(e.at, e.auto ? 3 : 4, e.auto ? '#ffe0a0' : '#cfc6bc', e.auto ? 0.22 : 0.4, e.auto ? 1.6 : 1.2, e.auto ? 0.18 : 1.1, 0.6, e.auto ? 1.4 : 0); fx.flash(e.at, e.auto ? 16 : 22); fx.trace(e.at, e.to); if (e.into === 'wall') { fx.burst(e.to, e.auto ? 4 : 7, '#b8805a', 0.16, 2.6, 0.45, 0.8); sound.strike(e.to, false); } else if (e.into === 'metal') { fx.burst(e.to, 6, '#ffb040', 0.08, 4, 0.2, 0.9, 1); sound.strike(e.to, true); } } if (!calm()) { if (e.big) s.shake = 0.8; else if (e.auto) s.shake = Math.max(s.shake, 0.28); } break;
+    case 'reload': sound.reload(e.auto ? ASSAULT.reload : 2.3); break; case 'hurt': sound.hurt(); if (!calm()) s.shake = 1; break; case 'fall': sound.thud(e.at, 0.5); if (e.at) fx.burst([e.at[0], 0.2, e.at[2]], 6, '#a8623a', 0.6, 1.5, 0.9); break;
+    case 'cannon': sound.boom(); if (e.at) { fx.burst([e.at[0], 1.1, e.at[2] - 1.5], 9, '#d8d0c8', 0.9, 2.6, 1.8); fx.flash(e.at, 90); } if (!calm()) s.shake = Math.max(s.shake, 1.1); break;
+    case 'boom': sound.boom(); if (e.at) { fx.burst(e.at, 14, '#7a3a20', 1.1, 5, 1.2, 1.5); fx.burst(e.at, 8, '#ff7a20', 0.8, 3, 0.4, 1, 1); fx.flash(e.at, 120); if (!calm()) s.shake = Math.max(s.shake, 3 / (1 + 0.12 * Math.hypot(e.at[0] - w.hero.x, e.at[2] - w.hero.z))); } break;
     case 'horn': sound.horn(); fx.flash([w.hero.x, 1.6, w.hero.z], 60); break; case 'vanish': sound.whoosh(true); fx.burst([w.hero.x, 1, w.hero.z], 12, '#c87a30', 0.8, 2, 0.8); break; case 'pause': sound.horn(); sound.killed(); fx.burst([w.hero.x, 1, w.hero.z], 14, '#5a3ac0', 0.9, 4, 0.9, 0.8, 0.4); fx.flash([w.hero.x, 1.6, w.hero.z], 90); break;
     case 'pickup': sound.marker(false); break; case 'clang': sound.clang(e.at, 0.12); break; case 'done': sound.killed(); break;
   }

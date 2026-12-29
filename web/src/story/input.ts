@@ -2,7 +2,7 @@ import { useGame } from '@/game/client/store';
 import type { Input as Frame } from './sim/world';
 import { useStory } from './store';
 
-const PRESS: Record<string, string> = { Space: 'dodge', KeyE: 'use', KeyQ: 'vanish', KeyF: 'pause', KeyH: 'horn', Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Enter: 'next' };
+const PRESS: Record<string, string> = { Space: 'dodge', KeyE: 'use', KeyQ: 'vanish', KeyF: 'pause', KeyH: 'horn', KeyV: 'heavy', Tab: 'lock', Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Enter: 'next' };
 /** Keyboard and mouse. Works without pointer lock too: drag to look. */
 export class StoryInput {
   yaw = 0; pitch = -0.08; choice: number | undefined; private down = new Set<string>(); private press: string[] = []; private left = false; private right = false; private off: (() => void)[] = []; private wheelT = 0;
@@ -22,7 +22,7 @@ export class StoryInput {
       this.down.add(e.code);
     });
     on(window, 'keyup', (e) => { this.down.delete(e.code); }); on(window, 'blur', () => { this.clear(); });
-    on(el, 'mousedown', (e) => { if (!live()) return; const h = useStory.getState().hud; if (h?.line || h?.tell) { if (!h.choice && e.button === 0) this.press.push('next'); return; } if (!document.pointerLockElement) this.lock(); if (e.button === 0) this.left = true; if (e.button === 2) this.right = true; });
+    on(el, 'mousedown', (e) => { if (!live()) return; const h = useStory.getState().hud; if (h?.line || h?.tell) { if (!h.choice && e.button === 0) this.press.push('next'); return; } if (!document.pointerLockElement) this.lock(); if (e.button === 0) this.left = true; if (e.button === 2) this.right = true; if (e.button === 1) { e.preventDefault(); this.press.push('lock'); } });
     on(window, 'mouseup', (e) => { if (e.button === 0) this.left = false; if (e.button === 2) this.right = false; });
     on(window, 'mousemove', (e) => { if (!live() || (!document.pointerLockElement && !e.buttons)) return; this.look(e.movementX, e.movementY); });
     on(el, 'contextmenu', (e) => e.preventDefault());
