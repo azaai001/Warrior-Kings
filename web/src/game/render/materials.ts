@@ -22,7 +22,8 @@ const LIGHTS = (() => {
   const chunk = THREE.ShaderChunk.lights_fragment_begin;
   const point = '#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )', spot = '#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )';
   if (!chunk.includes(point) || !chunk.includes(spot)) { console.warn('three.js light chunk changed: baked torch light will be doubled'); return chunk; }
-  return chunk.replace(point, `vec3 wkDiffuse = reflectedLight.directDiffuse;\n${point}`).replace(spot, `reflectedLight.directDiffuse = wkDiffuse;\n${spot}`);
+  // Lights that are out cost nothing.
+  return chunk.replaceAll('RE_Direct( directLight,', 'if (dot(directLight.color, vec3(1.0)) > 0.001) RE_Direct( directLight,').replace(point, `vec3 wkDiffuse = reflectedLight.directDiffuse;\n${point}`).replace(spot, `reflectedLight.directDiffuse = wkDiffuse;\n${spot}`);
 })();
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;

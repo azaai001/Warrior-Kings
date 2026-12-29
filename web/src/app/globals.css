@@ -67,6 +67,9 @@ input[type='range'] { accent-color: var(--color-ember); width: 100%; }
 .story canvas { touch-action: none; }
 #story-marks > div { position: absolute; left: 0; top: 0; }
 #story-marks i { position: absolute; width: 13px; height: 13px; margin: -7px 0 0 -7px; background: #e5a23c; border: 2px solid #1c0f0c; transform: rotate(45deg); }
+#story-marks .edge i { width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 0; background: #e5a23c; clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); }
+#story-marks .foe i { background: #ff5a3c; }
+#story-marks .edge span { top: 17px; }
 #story-marks span { position: absolute; top: 10px; left: 0; transform: translateX(-50%); font-size: 15px; font-weight: 700; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
 @keyframes story-toast { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
 .story-toast { animation: story-toast 4s linear forwards; }

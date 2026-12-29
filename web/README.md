@@ -67,9 +67,13 @@ supabase/          database schema and row security
 - `src/story/sim/world.ts` runs the rules with no graphics, so `tests/story.test.ts` can play every chapter to the end.
 - `src/story/sim/town.ts` runs daily life in the city: who lives there, their routines, and what they say in each chapter.
 - `src/story/sim/people.ts` holds the people and timeline shown under "People and dates".
+- `src/story/sim/script.ts` lists every line that is spoken. The recordings in `public/assets/story/voice/` are named after the voice and
+  the words, so after changing any line, goal or voice run `npm run assets:voice` (needs Python and Kokoro, see `scripts/voice/make.py`); a test fails if one is missing.
+- The theme is composed and rendered by `scripts/music/theme.py` (`npm run assets:music`): a calm and a battle layer in time with each other, faded in `score` in `src/story/render/Scene.tsx`.
+- The way to the next goal comes from `World.guide` and `Paths.route`: arrows on the ground, at the edge of the picture and under the goal.
 - `src/story/sim/place.ts` holds the shape of the city (outer wall, nine gates, houses) and of Gelegele. Collision, scenery and the Map page
   (`src/story/ui/Map.tsx`) all read it.
-- `src/story/render/` draws it: `paint.ts` is the thick-paint look, `city.ts` the city, `river.ts` Gelegele and the Benin River, `cast.ts` the
+- `src/story/render/` draws it: `paint.ts` holds the surfaces (scanned earth, laid thatch from `straw.ts`), the skies and how bright each night is, `plants.ts` the trees, palms and grass, `arms.ts` the scanned guns shared with the arena, `lod.ts` lighter bodies for people far away, `city.ts` the city, `river.ts` Gelegele and the Benin River, `cast.ts` the
   costumes, `gore.ts` wounds and blood.
 - Add `?debug` to the address for `window.story`; `story.skip(5)` jumps to step 5 of a chapter.
 - `npm run assets:story` repacks the characters. It needs `.asset-cache/benin/warrior.glb`, a copy of
@@ -115,6 +119,8 @@ do not allow it from a web page, only from the home screen. The title screen off
 - Textures, sky, props and the scanned bolt-action rifle (used for the Longrifle and, re-cut, the Repeater): [Poly Haven](https://polyhaven.com), CC0.
 - Faces: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT, via [rocketbox-threejs](https://github.com/ch-bas/rocketbox-threejs). Keep `public/assets/models/LICENSE-ROCKETBOX.txt` and `public/assets/story/LICENSE-ROCKETBOX.txt` with the game.
 - Story animations: Universal Animation Library by Quaternius, CC0 (`public/assets/story/LICENSE-UAL.txt`).
+- Music: an original piece, written and played by `scripts/music/theme.py`.
+- Voices: generated on our own machine with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0.
 - Castle, armour, cloth, musket, Ada and sound are made by the scripts in this folder. The story's assault rifle is built in `src/story/render/arms.ts`.
 
 To rebuild the models, download `rocketbox-threejs-mid.zip` from the rocketbox-threejs v0.3.0 release and unzip `Delivery_Male_01`, `Male_Adult_12` and `Police_Male_07` into `.asset-cache/rocketbox/`.

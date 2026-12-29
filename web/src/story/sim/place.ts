@@ -164,4 +164,10 @@ export class Paths {
     const d = Math.hypot(tx - ax, tz - az) || 1;
     return [(tx - ax) / d, (tz - az) / d];
   }
+  /** Points along the walk from a towards b, one every `step` metres, kept off the walls. Ends at b or after `reach` metres. */
+  route(ax: number, az: number, bx: number, bz: number, reach = 24, step = 0.6): Vec[] {
+    const p = { x: ax, z: az }, out: Vec[] = [];
+    for (let k = 0; k < reach / step && Math.hypot(bx - p.x, bz - p.z) > step; k++) { const [x, z] = this.steer(p.x, p.z, bx, bz); p.x += x * step; p.z += z * step; slide(this.m, p, 0.45); out.push([p.x, p.z]); }
+    return out;
+  }
 }

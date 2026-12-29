@@ -22,6 +22,8 @@ import { TorchLights, aimSun, buildWorld, skyLight, snowfall } from './world';
 import type { Session } from '../client/session';
 import level from '../world/level.json';
 
+/** Overcast daylight, before the player's brightness setting. */
+export const EXPOSURE = 1.15;
 const TEAM_COLOURS = ['#7fa8dc', '#d2553f'];
 let key = 0;
 
@@ -33,10 +35,10 @@ export function Scene({ assets }: { assets: Assets }) {
   const sun = useMemo(() => skyLight(quality === 'high' ? 2048 : quality === 'medium' ? 1536 : 1024), [quality]);
   const snow = useMemo(() => snowfall(quality === 'high' ? 2600 : quality === 'medium' ? 1400 : 500), [quality]);
   const torches = useMemo(() => new TorchLights(), []);
-  const live = useRef({ session: null as Session | null, rigs: new Map<number, { rig: Rig; house: string; step: number }>(), fx: null as Fx | null, vm: null as ViewModel | null, hurt: 0, shake: 0, steps: 0, hudT: 0, frames: 0, fpsT: 0, fps: 0, reloading: false, lastPhase: -1, dead: 0, group: new THREE.Group() });
+  const live = useRef({ session: null as Session | null, rigs: new Map<number, { rig: Rig; house: string; step: number }>(), fx: null as Fx | null, vm: null as ViewModel | null, hurt: 0, shake: 0, punch: 0, steps: 0, hudT: 0, frames: 0, fpsT: 0, fps: 0, reloading: false, lastPhase: -1, dead: 0, group: new THREE.Group() });
 
   useEffect(() => {
-    scene.environment = assets.env; scene.environmentIntensity = 0.75;
+    scene.environment = assets.env; scene.environmentIntensity = 0.9;
     scene.fog = new THREE.FogExp2(FOG, 0.0135);
     camera.rotation.order = 'YXZ';
     scene.add(live.current.group, camera);
@@ -56,7 +58,7 @@ export function Scene({ assets }: { assets: Assets }) {
 
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.1), g = useGame.getState(), l = live.current, s = rt.session, input = rt.input, cam = camera as THREE.PerspectiveCamera;
-    globals.uTime.value += dt;
+    globals.uTime.value += dt; gl.toneMappingExposure = EXPOSURE * g.settings.brightness;
     (snow.material as THREE.ShaderMaterial).uniforms.uScale.value = size.height;
     if (s !== l.session) begin(s);
     if (!s || !input) { // menu: a slow drift across the yard towards the keep
@@ -91,7 +93,7 @@ export function Scene({ assets }: { assets: Assets }) {
 
     // ---- camera
     l.dead = alive ? 0 : Math.min(1, l.dead + dt * 1.8);
-    l.shake *= Math.exp(-7 * dt); l.hurt *= Math.exp(-1.7 * dt);
+    l.shake *= Math.exp(-7 * dt); l.punch *= Math.exp(-14 * dt); l.hurt *= Math.exp(-1.7 * dt);
     const shake = l.shake * 0.02, t = globals.uTime.value;
     const speed = Math.hypot(b.vx, b.vz), roll = b.stance === 2 ? 0.055 : 0;
     cam.position.set(b.x, b.y + THREE.MathUtils.lerp(b.eye, 0.35, l.dead * l.dead), b.z);
@@ -99,7 +101,7 @@ export function Scene({ assets }: { assets: Assets }) {
     if (b.grounded && alive && b.stance !== 2 && (l.steps += speed * dt) > (speed > 5 ? 2.1 : 1.7)) { l.steps = 0; if (speed > 1) sound.step(undefined, speed > 5); }
     const zoom = 1 + (w.zoom - 1) * b.ads;
     input.zoom = zoom;
-    const wide = g.settings.fov + (speed > 5.4 ? 4 : 0);
+    const wide = g.settings.fov + (speed > 5.4 ? 4 : 0) + l.punch;
     fov(cam, (2 * Math.atan(Math.tan((wide * Math.PI) / 360) / zoom) * 180) / Math.PI);
     cam.updateMatrixWorld();
     sound.listen(b.x, b.z, input.yaw);
@@ -159,11 +161,11 @@ export function Scene({ assets }: { assets: Assets }) {
     if (f.kind === 'arrow') { sound.twang(); input.kick(...f.kick); l.vm!.fire(false); return; }
     const w = stats(load), d = direction(input.yaw + f.spread[0], input.pitch + f.spread[1]), o = camera.position, t = rayWorld(o.x, o.y, o.z, ...d, 120), h = [o.x + d[0] * t, o.y + d[1] * t, o.z + d[2] * t] as const;
     const at = l.vm!.muzzle(new THREE.Vector3());
-    if (!w.quiet) l.fx!.muzzle(at, d, big);
-    l.fx!.tracer(at, h);
-    if (t < 119) l.fx!.impact(h, [o.x, o.y, o.z], false);
+    if (!w.quiet) l.fx!.muzzle(at, d, big, true);
+    l.fx!.tracer(at, h); if (load.id === 'repeater') l.fx!.shell(l.vm!.port(new THREE.Vector3()), d);
+    if (t < 119) { l.fx!.impact(h, [o.x, o.y, o.z], false); l.fx!.mark([o.x, o.y, o.z], h); }
     sound.shot(load.id, w.quiet);
-    l.vm!.fire(big); l.shake = Math.max(l.shake, big ? 0.6 : 0.12);
+    l.vm!.fire(big); l.shake = Math.max(l.shake, big ? 0.7 : 0.2); l.punch = big ? 3 : 1.1;
     input.kick(...f.kick);
   }
 
@@ -175,7 +177,7 @@ export function Scene({ assets }: { assets: Assets }) {
         const r = l.rigs.get(e.id), at = r ? r.rig.muzzle(new THREE.Vector3()) : new THREE.Vector3(...e.o), dir = new THREE.Vector3(...e.h).sub(at).normalize();
         r?.rig.kick();
         if (!e.quiet) l.fx?.muzzle(at, [dir.x, dir.y, dir.z], e.w !== 'repeater');
-        l.fx?.tracer(at, e.h); l.fx?.impact(e.h, e.o, e.flesh);
+        l.fx?.tracer(at, e.h); l.fx?.impact(e.h, e.o, e.flesh); if (!e.flesh) l.fx?.mark(e.o, e.h);
         sound.shot(e.w, e.quiet, e.o); if (!e.flesh) sound.dirt(e.h); break;
       }
       case 'swing': if (e.id !== s.me) sound.whoosh(e.cleave, spot(e.id)); break;

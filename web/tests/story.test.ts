@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readdirSync } from 'node:fs';
+import { clip, spoken, street } from '../src/story/sim/script';
 import { CHAPTERS } from '../src/story/sim/chapters';
 import { VOICES } from '../src/story/sim/people';
 import { CITY, clear, type Vec } from '../src/story/sim/place';
@@ -69,10 +71,12 @@ describe('the assault rifle', () => {
     const rifleShots = hold(rifle, 36), autoShots = hold(auto, 36);
     expect(rifleShots).toBe(1); expect(autoShots).toBeGreaterThan(3);
     const foe = auto.add('officer', 'officer', 0.55, -10, 'none'); foe.hp = foe.max = 400;
-    auto.hero.weapon = 'assault'; auto.mag = ASSAULT.mag; auto.fireWait = 0; auto.reload = 0;
+    auto.hero.weapon = 'assault'; auto.mag = ASSAULT.mag; auto.fireWait = 0; auto.reload = 0; auto.kick = 0;
     auto.sfx = []; auto.step(1 / 60, { ...still(0), attack: true, aim: true });
     const dealt = 400 - foe.hp; expect(dealt).toBeGreaterThan(0); expect(dealt).toBeLessThan(72);
   });
+
+  it('fires 720 rounds a minute', () => { const w = field(); w.hero.weapon = 'assault'; expect(hold(w, 60)).toBe(12); });
 
   it('empties a magazine, then reloads from reserve', () => {
     const w = field(); w.hero.weapon = 'assault';
@@ -156,4 +160,24 @@ describe('wounds', () => {
     const w = field('rifle'); w.step(1 / 60, { ...still(0), attack: true, aim: true }); expect(wounds(w)).toHaveLength(0); expect(w.sfx.find((s) => s.type === 'shot')!.into).not.toBe('flesh');
     const gun = w.add('cannon', 'cannon', 0, -9, 'none'); w.sfx = []; w.damage(gun, 20, w.hero); expect(wounds(w)).toHaveLength(0);
   });
+});
+
+describe('finding the way', () => {
+  it('leads from the start of every chapter to its goals without crossing a wall', () => {
+    for (const c of CHAPTERS) {
+      const w = new World(c), goals = c.beats.flatMap((b): Vec[] => (b.type === 'go' ? [b.to] : b.type === 'find' ? b.items.map((i) => i.at) : []));
+      for (const g of goals) { const way = w.paths.route(c.start[0], c.start[1], g[0], g[1], 400), end = way[way.length - 1]; expect(Math.hypot(end[0] - g[0], end[1] - g[1]), `${c.id} ${g}`).toBeLessThan(1.6); for (let i = 1; i < way.length; i++) expect(clear(w.map, ...way[i - 1], ...way[i], 0), `${c.id} ${g} step ${i}`).toBe(1); }
+    }
+  });
+  it('points at the nearest goal, then at the nearest enemy, and not during a scene', () => {
+    const base = CHAPTERS[0], w = new World({ ...base, cast: [], start: [0, 0, 0], beats: [{ type: 'find', task: 'x', items: [{ id: 'a', at: [0, 30], look: 'stake', label: 'a' }, { id: 'b', at: [0, -10], look: 'stake', label: 'b' }] }] });
+    expect(w.guide).toEqual({ at: [0, -10], foe: false });
+    const f = new World({ ...base, cast: [], start: [0, 0, 0], beats: [{ type: 'fight', task: 'x', waves: [[{ kind: 'rival', at: [0, 20] }]] }] }); expect(f.guide?.foe).toBe(true);
+    expect(new World(base).talking).toBe(true); expect(new World(base).guide).toBeNull();
+  });
+});
+
+it('has a recording for every spoken line, and none left over', () => {
+  const need = new Set(CHAPTERS.flatMap((c) => [...spoken(c), ...street(c)]).map(([who, text]) => clip(who, text))), have = new Set(readdirSync(new URL('../public/assets/story/voice', import.meta.url)).map((f) => f.replace('.mp3', '')));
+  expect([...need].filter((f) => !have.has(f))).toEqual([]); expect([...have].filter((f) => !need.has(f))).toEqual([]);
 });

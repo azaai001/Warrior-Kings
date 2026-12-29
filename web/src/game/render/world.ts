@@ -86,7 +86,7 @@ function sky(map: THREE.Texture) {
         vec3 c = textureLod(map, uv, 0.0).rgb; c = pow(c, vec3(1.25)) * vec3(0.92, 0.97, 1.08) * 1.15;
         gl_FragColor = vec4(mix(fog, c, smoothstep(0.0, 0.32, n.y)), 1.0); }`,
   }));
-  m.renderOrder = -1; m.frustumCulled = false;
+  m.renderOrder = 1; m.frustumCulled = false; // last of the solid things, so hidden sky is skipped
   return m;
 }
 

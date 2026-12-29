@@ -30,6 +30,41 @@ class Sound {
   volume(v: number) { if (this.ctx) this.out.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
   listen(x: number, z: number, yaw: number) { this.ear = { x, z, yaw }; }
 
+  private speech?: { gain: GainNode; src: AudioBufferSourceNode }; private turn = 0;
+  /** Say one recorded line. A new line cuts off the one before. */
+  async say(url: string, level: number) {
+    this.quiet(); const turn = this.turn, c = this.ctx; if (!c || level <= 0) return;
+    try {
+      const r = await fetch(url); if (!r.ok || turn !== this.turn) return; const buffer = await c.decodeAudioData(await r.arrayBuffer()); if (turn !== this.turn) return;
+      const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buffer; gain.gain.value = level * 1.6; src.connect(gain).connect(this.out); src.start();
+      const mine = (this.speech = { gain, src }); src.onended = () => { if (this.speech === mine) this.speech = undefined; };
+    } catch { /* offline or blocked: the words are still on screen */ }
+  }
+  quiet() { this.turn++; const s = this.speech; if (!s || !this.ctx) return; this.speech = undefined; const t = this.ctx.currentTime; s.gain.gain.setTargetAtTime(0, t, 0.02); s.src.stop(t + 0.12); }
+  speaking(level: number) { if (this.ctx && this.speech) this.speech.gain.gain.setTargetAtTime(level * 1.6, this.ctx.currentTime, 0.05); }
+  private band: { calm: GainNode; battle: GainNode } | null = null; private asked = false; private loud = 0; private mix = ''; private last: [number, number] = [0, 0];
+  /** The theme: two layers of one 61.92 s loop, started together so they stay in time. See scripts/music/theme.py. */
+  async theme(base: string) {
+    const c = this.ctx; if (!c || this.asked || this.loud <= 0) return; this.asked = true;
+    try {
+      const [calm, battle] = await Promise.all(['calm', 'battle'].map(async (n) => { const r = await fetch(`${base}${n}.mp3`); if (!r.ok) throw new Error(`${r.status}`); return c.decodeAudioData(await r.arrayBuffer()); })), at = c.currentTime + 0.1;
+      const play = (buffer: AudioBuffer) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = buffer; s.loop = true; s.loopStart = 0.2; s.loopEnd = 0.2 + 61.92; /* the file runs past its loop, so any cut of this length is seamless */ g.gain.value = 0; s.connect(g).connect(this.out); s.start(at, 0.2); return g; };
+      this.band = { calm: play(calm), battle: play(battle) }; this.mix = '';
+    } catch { this.asked = false; /* offline: the live drums play instead */ }
+  }
+  /** Fade the theme: `calm` and `battle` from 0 to 1. It steps back while somebody speaks. */
+  mood(calm: number, battle: number) {
+    this.last = [calm, battle];
+    const b = this.band; if (!b || !this.ctx) return; const k = this.loud * (this.speech ? 0.45 : 1), mix = `${calm} ${battle} ${k}`; if (mix === this.mix) return; this.mix = mix; const t = this.ctx.currentTime;
+    b.calm.gain.setTargetAtTime(calm * k, t, 0.9); b.battle.gain.setTargetAtTime(battle * k, t, battle ? 0.4 : 1.6);
+  }
+  music(level: number) { this.loud = level; this.mood(...this.last); }
+  /** The theme is playing, so the live drums rest. */
+  get themed() { return !!this.band && this.loud > 0; }
+  get awake() { return this.ctx?.state === 'running'; }
+  /** For tests in a browser. */
+  get talking() { return !!this.speech; }
+
   private near: 'street' | 'open' | 'room' | null = null; private wet = 0;
   /** Where the story is being heard: earth walls answer a shot at once, open forest only rolls. Null for the arena. */
   around(s: 'street' | 'open' | 'room' | null) { this.near = s; }
@@ -59,21 +94,23 @@ class Sound {
   }
 
   shot(w: WeaponId, quiet: boolean, at?: [number, number, number]) {
+    if (!quiet && (w === 'repeater' || w === 'longrifle')) return this.gun(w === 'repeater', at);
     const p = this.place(at); if (!p) return;
     const big = w === 'musket' ? 1.5 : w === 'longrifle' ? 1.2 : 0.75, k = quiet ? 0.25 : 1, dull = 1 - p.far * 0.8;
     this.burst(p.node, { f: 7000 * dull * (quiet ? 0.3 : 1), f1: 260, gain: 0.7 * k * big, time: 0.09 + 0.09 * big });
     this.tone(p.node, 170, 42, 0.75 * k * big, 0.14 * big);
     if (!quiet) this.burst(p.node, { f: 900, f1: 110, gain: 0.2 * big, time: 0.6 * big, delay: 0.04 }); // echo off the walls
   }
-  /** The story's guns. No two shots are the same, far ones arrive late and dull, and the place answers. `left`: rounds in the magazine. */
+  /** Rifles. No two shots are the same, far ones arrive late and dull, and the place answers. `left`: rounds in the magazine. */
   gun(auto: boolean, at?: [number, number, number], left?: number) {
     const p = this.place(at); if (!p) return; const R = Math.random, v = 0.92 + R() * 0.16, k = 0.88 + R() * 0.24, late = p.far * 0.115, size = auto ? 0.62 : 1.25;
     this.burst(p.node, { f: 7600 * v, f1: 1500, type: 'highpass', gain: 0.24 * k * (1 - p.far * 0.7), time: 0.028, delay: late }); // crack
     this.burst(p.node, { f: 5200 * v, f1: 240, gain: 0.72 * k * size, time: 0.06 + 0.1 * size, delay: late }); // blast
     this.tone(p.node, 195 * v * (auto ? 1.2 : 0.9), 40, 0.7 * k * size, 0.07 + 0.11 * size, 'sine', late); // punch
+    this.tone(p.node, 74 * v, 27, 0.5 * k * size, 0.16 + 0.12 * size, 'sine', late + 0.004); // the thump felt in the chest
     if (auto && !p.far) this.burst(p.node, { f: 2900 * v, q: 5, type: 'bandpass', gain: 0.1, time: 0.03, delay: 0.034 }); // bolt
     if (left !== undefined && left < 6) this.tone(p.node, 2300 + (6 - left) * 190, 2200 + (6 - left) * 190, 0.045, 0.07, 'triangle', 0.02); // the magazine rings as it empties
-    const walls = this.near === 'street' ? [[0.085, 0.17], [0.16, 0.1], [0.27, 0.05]] : this.near === 'open' ? [[0.34, 0.05]] : [[0.03, 0.2]];
+    const walls = this.near === 'street' ? [[0.085, 0.17], [0.16, 0.1], [0.27, 0.05]] : this.near === 'open' ? [[0.34, 0.05]] : this.near === 'room' ? [[0.03, 0.2]] : [[0.07, 0.15], [0.15, 0.09]];
     for (const [d, g] of walls) this.burst(p.node, { f: 1500 * v, f1: 260, gain: g * size, time: 0.13, delay: late + d * (0.9 + R() * 0.2) });
     this.burst(p.node, { f: 800, f1: 90, gain: 0.13 * size, time: (this.near === 'open' ? 1.5 : 0.65) * (auto ? 0.6 : 1), delay: late + 0.05 });
   }

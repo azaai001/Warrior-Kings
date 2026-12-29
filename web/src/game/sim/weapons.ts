@@ -13,7 +13,7 @@ export interface WeaponDef {
   /** Full damage up to [0], falling to `minDamage` at [1]. Metres. */
   falloff: readonly [number, number];
   minDamage: number;
-  /** Seconds between shots. */
+  /** Seconds between shots. The game runs 60 ticks a second, so 0.08 becomes 5 ticks: 720 rounds a minute. */
   interval: number;
   magazine: number;
   reserve: number;
@@ -31,7 +31,7 @@ export interface WeaponDef {
 }
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  repeater: { name: 'Emberlock Repeater', blurb: 'Automatic assault weapon. Climbs hard if you hold it down.', type: 'auto', level: 1, damage: 26, headshot: 1.6, falloff: [16, 38], minDamage: 17, interval: 0.1, magazine: 30, reserve: 120, reload: 2.2, draw: 0.45, hip: 0.04, aimed: 0.0035, bloom: 0.0035, kick: [0.0125, 0.0055], zoom: 1.35, adsTime: 0.2, mobility: 0.95 },
+  repeater: { name: 'Emberlock Repeater', blurb: 'Automatic assault weapon. Climbs hard if you hold it down.', type: 'auto', level: 1, damage: 26, headshot: 1.6, falloff: [16, 38], minDamage: 17, interval: 0.08, magazine: 30, reserve: 120, reload: 2.2, draw: 0.45, hip: 0.04, aimed: 0.0035, bloom: 0.003, kick: [0.0112, 0.005], zoom: 1.4, adsTime: 0.2, mobility: 0.95 },
   longrifle: { name: 'Marcher Longrifle', blurb: 'Old bolt rifle. One to the head ends it.', type: 'single', level: 1, damage: 72, headshot: 2, falloff: [45, 80], minDamage: 60, interval: 1.05, magazine: 5, reserve: 30, reload: 2.8, draw: 0.6, hip: 0.07, aimed: 0.0006, bloom: 0, kick: [0.045, 0.01], zoom: 1.9, adsTime: 0.3, mobility: 0.92 },
   bow: { name: 'Yew Warbow', blurb: 'Hold to draw, release to loose. Silent, and arrows drop.', type: 'bow', level: 3, damage: 100, headshot: 1.7, falloff: [100, 101], minDamage: 100, interval: 0.45, magazine: 1, reserve: 24, reload: 0.55, draw: 0.4, hip: 0.012, aimed: 0.001, bloom: 0, kick: [0.008, 0.002], zoom: 1.4, adsTime: 0.18, mobility: 1 },
   musket: { name: 'Kingsguard Musket', blurb: 'Ancient flintlock. Kills in one shot, reloads like an ox.', type: 'single', level: 5, damage: 120, headshot: 1.5, falloff: [18, 45], minDamage: 65, interval: 0.4, magazine: 1, reserve: 20, reload: 3.4, draw: 0.6, hip: 0.05, aimed: 0.005, bloom: 0, kick: [0.075, 0.018], zoom: 1.3, adsTime: 0.28, mobility: 0.95 },

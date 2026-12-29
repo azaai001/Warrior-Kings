@@ -46,6 +46,7 @@ const SEATS: Seat[] = [
   { role: 'shopper', look: 'folk', name: 'A citizen', at: [6.2, 10.2], yaw: -1.1, partner: 14 },
 ];
 
+export const FOLK_ROLES: Role[] = ['trader', 'shopper', 'caster', 'carrier', 'elder', 'drummer', 'guard'];
 const VOICE: Record<Role, string> = { trader: 'trader', shopper: 'shopper', caster: 'caster', carrier: 'carrier', elder: 'elder', drummer: 'drummer', guard: 'guard' };
 
 function heroVoice(w: World) {
@@ -67,7 +68,7 @@ function nearestDoor(x: number, z: number): Vec {
 }
 
 /** Lines stay short. The conversations are imagined; the places, guilds and stakes follow the kingdom's history. */
-function linesFor(w: World, f: Folk, mood: Mood): Line[] {
+export function linesFor(w: World, f: Pick<Folk, 'role' | 'support'>, mood: Mood): Line[] {
   const who = VOICE[f.role], hero = heroVoice(w), id = w.chapter.id;
   const say = (text: string, reply?: string): Line[] => reply ? [[who, text], [hero, reply]] : [[who, text]];
   if (mood === 'home') return say(f.role === 'elder' ? 'Some of the heads are home. Not all. Stand quiet a moment: the altar knows the difference.' : 'They carried the bronzes out in crates. Today one of them is carried back.');

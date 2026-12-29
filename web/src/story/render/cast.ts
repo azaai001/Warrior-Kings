@@ -6,23 +6,36 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { COMBO, COUNTER, HEAVY, SWING, type Actor, type Weapon } from '../sim/world';
-import { assaultRifle } from './arms';
+import { barrel, gun, type Guns } from './arms';
 import { woundable, Wounds, type Strike } from './gore';
-import { lit, litAll } from './bake';
-import { at, drift, lathe } from './paint';
+import { lighter, simplifierReady } from './lod';
+import { ENV, lit, litAll } from './bake';
+import { at, drift, lathe, SCANS } from './paint';
+import { strawTexture } from './straw';
 import { face, idiaMask, warMask } from './sculpt';
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
-export interface StoryAssets { warrior: GLTF; eben: THREE.Object3D; heads: Map<string, THREE.Mesh>; beads: THREE.Texture; beadsArm: THREE.Texture; hide: THREE.Texture; env: THREE.Texture; idia: THREE.BufferGeometry; war: THREE.BufferGeometry }
+export interface StoryAssets { warrior: GLTF; eben: THREE.Object3D; heads: Map<string, THREE.Mesh>; beads: THREE.Texture; beadsArm: THREE.Texture; hide: THREE.Texture; env: THREE.Texture; guns: Guns; idia: THREE.BufferGeometry; war: THREE.BufferGeometry }
 let pending: Promise<StoryAssets> | undefined;
 export function loadStory(gl: THREE.WebGLRenderer, progress: (p: number) => void) { return (pending ??= load(gl, progress).catch((e) => { pending = undefined; throw e; })); }
 async function load(gl: THREE.WebGLRenderer, progress: (p: number) => void): Promise<StoryAssets> {
   const ktx = new KTX2Loader().setTranscoderPath(`${BASE}/decoders/`).setWorkerLimit(2).detectSupport(gl), draco = new DRACOLoader().setDecoderPath(`${BASE}/decoders/`).setWorkerLimit(2), gltf = new GLTFLoader().setKTX2Loader(ktx).setDRACOLoader(draco);
-  let n = 0; const tick = <T,>(v: T) => { progress(++n / 7); return v; }, tex = async (f: string) => { const t = await ktx.loadAsync(`${BASE}/assets/tex/${f}.ktx2`); t.wrapS = t.wrapT = THREE.RepeatWrapping; return tick(t); };
-  const [warrior, eben, heads, beads, beadsArm, hide, hdr] = await Promise.all([gltf.loadAsync(`${BASE}/assets/story/warrior.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/eben.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/heads.glb`).then(tick), tex('mail_nor'), tex('mail_arm'), tex('leather_nor'), new HDRLoader().loadAsync(`${BASE}/assets/sky/ibl.hdr`).then(tick)]);
-  ktx.dispose(); draco.dispose();
-  const pm = new THREE.PMREMGenerator(gl); hdr.mapping = THREE.EquirectangularReflectionMapping; const env = pm.fromEquirectangular(hdr).texture; hdr.dispose(); pm.dispose();
-  return { warrior, eben: eben.scene, heads: new Map(heads.scene.children.map((o) => [o.name, o as THREE.Mesh])), beads, beadsArm, hide, env, idia: idiaMask(), war: warMask() };
+  let n = 0; const tick = <T,>(v: T) => { progress(++n / 16); return v; }, tex = async (f: string) => { const t = await ktx.loadAsync(`${BASE}/assets/tex/${f}.ktx2`); t.wrapS = t.wrapT = THREE.RepeatWrapping; return tick(t); };
+  const [warrior, eben, heads, beads, beadsArm, hide, earthMap, earthNor, hdr, arsenal, ...skins] = await Promise.all([gltf.loadAsync(`${BASE}/assets/story/warrior.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/eben.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/heads.glb`).then(tick), tex('mail_nor'), tex('mail_arm'), tex('leather_nor'), tex('mud_diff'), tex('mud_nor'), new HDRLoader().loadAsync(`${BASE}/assets/sky/ibl.hdr`).then(tick), gltf.loadAsync(`${BASE}/assets/models/weapons.glb`).then(tick), ...['rifle_diff', 'rifle_nor', 'rifle_arm', 'kit_diff', 'kit_nor', 'kit_arm'].map(tex)]);
+  ktx.dispose(); draco.dispose(); await simplifierReady();
+  for (const [k, v] of Object.entries({ earthMap, earthNor })) { v.anisotropy = Math.min(2, gl.capabilities.getMaxAnisotropy()); SCANS[k as keyof typeof SCANS].value = v; }
+  SCANS.straw.value = strawTexture(); SCANS.straw.value.anisotropy = Math.min(4, gl.capabilities.getMaxAnisotropy());
+  const metal = (i: number) => new THREE.MeshStandardMaterial({ map: skins[i], normalMap: skins[i + 1], aoMap: skins[i + 2], roughnessMap: skins[i + 2], metalnessMap: skins[i + 2], roughness: 1, metalness: 1, envMapIntensity: 1.35 });
+  const guns: Guns = { geo: new Map(arsenal.scene.children.map((o) => [(o.userData.name ?? o.name) as string, (o as THREE.Mesh).geometry])), rifle: metal(0), kit: metal(3) };
+  const pm = new THREE.PMREMGenerator(gl); halves(hdr); hdr.mapping = THREE.EquirectangularReflectionMapping; const env = pm.fromEquirectangular(hdr).texture; hdr.dispose(); pm.dispose();
+  return { warrior, eben: eben.scene, heads: new Map(heads.scene.children.map((o) => [o.name, o as THREE.Mesh])), beads, beadsArm, hide, env, guns, idia: idiaMask(), war: warMask() };
+}
+
+/** Average light from the upper and the lower half of the surroundings. */
+function halves(t: THREE.DataTexture) {
+  const { data, width, height } = t.image as { data: Uint16Array | Float32Array; width: number; height: number }, f = data instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat : (v: number) => v, sum = [[0, 0, 0, 0], [0, 0, 0, 0]];
+  for (let y = 0; y < height; y += 2) { const el = (0.5 - (y + 0.5) / height) * Math.PI, w = Math.cos(el) * Math.abs(Math.sin(el)), s = sum[el > 0 === t.flipY ? 0 : 1]; for (let x = 0; x < width; x += 2) { const i = (y * width + x) * 4; for (let k = 0; k < 3; k++) s[k] += f(data[i + k]) * w; s[3] += w; } }
+  ENV.sky.setRGB(sum[0][0] / sum[0][3], sum[0][1] / sum[0][3], sum[0][2] / sum[0][3], THREE.LinearSRGBColorSpace); ENV.land.setRGB(sum[1][0] / sum[1][3], sum[1][1] / sum[1][3], sum[1][2] / sum[1][3], THREE.LinearSRGBColorSpace);
 }
 
 type W = Record<string, number>;
@@ -163,6 +176,15 @@ export class Wardrobe {
 
 type Clip = 'Idle' | 'Walk' | 'Run' | 'Sword_Idle' | 'Sword_Attack' | 'Rifle_Idle' | 'Rifle_Walk' | 'Rifle_Fire';
 
+/** The moment in the firing clip when the rifle is at the shoulder and level, for every bone above the hips. */
+type Pose = { bone: string; prop: string; v: number[] }[];
+let shoulder: Pose | undefined;
+function shouldered(clips: THREE.AnimationClip[]): Pose {
+  if (shoulder) return shoulder; const c = clips.find((q) => q.name === 'Rifle_Fire'); if (!c) return [];
+  return (shoulder = c.tracks.flatMap((t) => { const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(t.name); if (/hips|thigh|shin|foot|toe|pelvis|root/i.test(nodeName) || propertyName === 'scale') return [];
+    const f = (t as unknown as { createInterpolant(r?: unknown): { evaluate(t: number): ArrayLike<number> } }).createInterpolant(); return [{ bone: nodeName, prop: propertyName, v: Array.from(f.evaluate(c.duration * 0.35)) }]; }));
+}
+
 const AX = new THREE.Vector3(), V = new THREE.Vector3(), Q0 = new THREE.Quaternion(), E0 = new THREE.Euler();
 /** One animated person: follows an Actor from the simulation. */
 export class Body {
@@ -170,7 +192,7 @@ export class Body {
   constructor(readonly w: Wardrobe, readonly a: Actor) {
     const f = (this.figure = clone(w.a.warrior.scene)), main = w.find(f, 'Warrior'); this.root.add(f); this.yaw = a.yaw; 
     const o = w.outfit(a.look), bow = w.find(f, 'Bow'), arrow = w.find(f, 'Arrow');
-    this.gear = { ada: w.find(f, 'Ada'), bow, rifle: w.find(f, 'Rifle'), arrow };
+    this.gear = { ada: w.find(f, 'Ada'), bow, arrow }; w.find(f, 'Rifle').removeFromParent();
     bow.visible = arrow.visible = false;
     if (o) {
       const c = w.costume(a.look), m = new THREE.SkinnedMesh(c.geometry, c.materials); m.name = 'costume'; main.parent!.add(m); m.position.copy(main.position); m.quaternion.copy(main.quaternion); m.scale.copy(main.scale); m.bind(main.skeleton, main.bindMatrix); main.removeFromParent();
@@ -181,7 +203,7 @@ export class Body {
       if (['oba-war', 'ologbosere', 'asoro', 'champion'].includes(a.look)) { const t = w.trim(), m = new THREE.SkinnedMesh(t.geometry, t.materials); main.parent!.add(m); m.bind(main.skeleton, main.bindMatrix); }
     }
     const e = new THREE.Group(), blade = w.a.eben.clone(); blade.traverse((q) => { q.userData.shared = true; }); blade.scale.setScalar(0.92); blade.position.set(-0.43, 0.84, 0.06); blade.rotation.set(Math.PI / 2 + 0.05, 0, 0); blade.position.z -= 0.24; e.add(blade); this.pin(e, B.hR, main.skeleton); this.gear.eben = e;
-    this.pin(this.gear.assault = assaultRifle(), 'rifle.R', main.skeleton);
+    for (const k of ['assault', 'rifle'] as const) this.pin(this.gear[k] = gun(w.a.guns, k), 'rifle.R', main.skeleton);
     if (a.look === 'porter') { const pot = new THREE.Mesh(lathe([[0.02, 0], [0.12, 0.02], [0.16, 0.12], [0.13, 0.22], [0.07, 0.28], [0.08, 0.32], [0.02, 0.32]], 12), new THREE.MeshStandardMaterial({ color: '#8a3c1c', roughness: 0.72 })); pot.castShadow = true; pot.position.set(0, 1.68, 0.01); this.pin(pot, B.head, main.skeleton); }
     if (a.look === 'drummer') { const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.28, 12), new THREE.MeshStandardMaterial({ color: '#6a3a1c', roughness: 0.7 })); drum.rotation.z = Math.PI / 2; drum.position.set(0.28, 0.95, 0.16); this.pin(drum, B.hips, main.skeleton); }
     if (a.look === 'smithy') { const tool = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.34, 7), new THREE.MeshStandardMaterial({ color: '#8e5628', metalness: 0.7, roughness: 0.4 })); tool.position.set(-0.44, 0.78, 0.02); this.pin(tool, B.hR, main.skeleton); }
@@ -190,7 +212,8 @@ export class Body {
     if (o) for (const [n, side] of [[B.uL, 1], [B.uR, -1]] as const) this.arms.push([main.skeleton.bones[w.bones.indexOf(n)], side]);
     this.mixer = new THREE.AnimationMixer(f); for (const c of w.a.warrior.animations) { const q = this.mixer.clipAction(c); this.acts.set(c.name, q); }
     f.traverse((q) => { q.castShadow = q.receiveShadow = true; q.frustumCulled = false; });
-    litAll(f); this.play('Idle', 1, 0); this.mixer.setTime((a.id * 0.77) % 2);
+    for (const q of shouldered(w.a.warrior.animations)) { const b = f.getObjectByName(q.bone); if (b) this.stance.push([b, q.prop === 'position' ? new THREE.Vector3(...q.v) : new THREE.Quaternion(...q.v)]); }
+    litAll(f); f.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh) this.detail.push([m, m.geometry, a.kind === 'hero' ? m.geometry : lighter(m.geometry)]); }); this.play('Idle', 1, 0); this.mixer.setTime((a.id * 0.77) % 2);
   }
   /** Fix something modelled in body space to a bone. */
   private pin(o: THREE.Object3D, bone: string, sk: THREE.Skeleton) { const i = this.w.bones.indexOf(bone), g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(sk.boneInverses[i]); g.add(o); sk.bones[i].add(g); return g; }
@@ -208,6 +231,23 @@ export class Body {
   bloody() { this.hurts.bloody(this.gear[this.a.weapon]); }
   /** Once, when a wounded body has come to rest: where its blood gathers. */
   rest(): THREE.Vector3 | null { if (this.pooled || this.a.act !== 'dead' || this.tip < 0.93 || !this.hurts.any) return null; this.pooled = true; return this.figure.localToWorld(new THREE.Vector3(0, 1.15, 0)); }
+  /** The end of the barrel, in the world. */
+  muzzle(out: THREE.Vector3) { const k = this.a.weapon, g = this.gear[k]; if ((k === 'assault' || k === 'rifle') && g) { g.updateWorldMatrix(true, false); return g.localToWorld(barrel(k, out)); } const s = Math.sin(this.a.yaw), c = Math.cos(this.a.yaw); return out.set(this.a.x - s * 1.25 + c * 0.2, 1.5, this.a.z - c * 1.25 - s * 0.2); }
+  private detail: [THREE.Mesh, THREE.BufferGeometry, THREE.BufferGeometry][] = []; private far = false; private shaded = true;
+  /** Beyond a dozen metres a lighter body is drawn, and beyond the reach of the live shadows none is cast. */
+  distance(d: number) {
+    const far = d > (this.far ? 10 : 12), shaded = d < 17;
+    if (far !== this.far) { this.far = far; for (const [m, hi, lo] of this.detail) m.geometry = far ? lo : hi; }
+    if (shaded !== this.shaded) { this.shaded = shaded; for (const [m] of this.detail) m.castShadow = shaded; }
+  }
+  /** Set for the hero, whose aim is not an act of its own. */
+  aiming = false; private stance: [THREE.Object3D, THREE.Vector3 | THREE.Quaternion][] = []; private raised = 0; private hold = 0;
+  /** Bring the rifle to the shoulder over whatever the legs are doing, and keep it there for a moment after a shot. */
+  private raise(dt: number) {
+    const a = this.a, gun = a.weapon === 'rifle' || a.weapon === 'assault'; this.hold = a.act === 'fire' ? 0.6 : Math.max(0, this.hold - dt);
+    const want = gun && a.act !== 'dead' && a.act !== 'dodge' && (this.aiming || a.act === 'aim' || this.hold > 0) ? 1 : 0; this.raised += (want - this.raised) * Math.min(1, dt * (a.act === 'fire' ? 40 : want ? 14 : 7)); if (this.raised < 0.01) return;
+    const seen = new Set<THREE.Object3D>(); for (const [b, v] of this.stance) { if (!seen.has(b)) { seen.add(b); this.moved.push([b, b.position.clone(), b.quaternion.clone()]); } if (v instanceof THREE.Quaternion) b.quaternion.slerp(v, this.raised); else b.position.lerp(v, this.raised); }
+  }
   private age = 0; private head?: THREE.Object3D;
   /** Breathing drifts in pace and heads wander, so a still crowd never moves in step. */
   private live(dt: number, still: boolean) {
@@ -233,11 +273,12 @@ export class Body {
     const along = (-Math.sin(a.yaw) * a.vx - Math.cos(a.yaw) * a.vz) < -0.3 ? -1 : 1;
     if (a.act === 'swing' || a.act === 'wind') { const total = a.kind === 'hero' ? (a.strike === 'heavy' ? HEAVY.dur : a.strike === 'counter' ? COUNTER.dur : COMBO[Math.max(0, a.combo)]?.dur ?? SWING) : a.act === 'wind' ? (a.kind === 'ally' ? 0.22 : a.kind === 'champion' ? 0.72 : 0.46) : a.kind === 'ally' ? 0.68 : 0.74; if (this.now !== 'Sword_Attack' || a.t < dt * 1.5) { this.now = this.now === 'Sword_Attack' ? '' : this.now; this.play('Sword_Attack', (a.act === 'wind' ? 0.55 : 1.5) / total, 0.08, true); } }
     else if (a.act === 'dodge') this.play('Run', 1.45, 0.08);
-    else if (a.weapon === 'rifle' || a.weapon === 'assault') { if (a.act === 'fire' && a.weapon === 'rifle') this.play('Rifle_Fire', 1.6, 0.06, true); else if (v > 3.2) this.play('Run', v / 5, 0.16); else if (v > 0.35) this.play('Rifle_Walk', (along * Math.max(0.6, v)) / 1.7, 0.16); else this.play('Rifle_Idle', 1, 0.18); }
+    else if (a.weapon === 'rifle' || a.weapon === 'assault') { if (v > 3.2) this.play('Run', v / 5, 0.16); else if (v > 0.35) this.play('Rifle_Walk', (along * Math.max(0.6, v)) / 1.7, 0.16); else this.play('Rifle_Idle', 1, 0.18); }
     else if (v > 2.6) this.play('Run', along * Math.max(0.8, v / 5.4), 0.16); else if (v > 0.28) this.play('Walk', (along * Math.max(0.6, v)) / 1.55, 0.16); else this.play(a.weapon === 'none' || a.weapon === 'eben' || a.kind === 'npc' ? 'Idle' : 'Sword_Idle', 1, 0.2);
     for (const [k, o] of Object.entries(this.gear)) if (o) o.visible = k === 'bow' || k === 'arrow' ? false : k === a.weapon;
-    if (this.gear.assault) this.gear.assault.rotation.x = a.weapon === 'assault' && a.act === 'fire' ? -0.05 : 0;
+    if (this.gear.assault) this.gear.assault.rotation.x = a.weapon === 'assault' && a.act === 'fire' ? -0.05 * Math.max(0, 1 - a.t * 14) : 0;
     this.tip += ((a.act === 'dead' ? 1 : 0) - this.tip) * Math.min(1, dt * (a.act === 'dead' ? 3.4 : 12)); if (a.act !== 'dead') this.mixer.update(dt); else if (this.tip < 0.6) this.mixer.update(dt * 0.4);
+    this.raise(dt);
     const k = this.tip * this.tip * (3 - 2 * this.tip), side = a.id % 2 ? 1 : -1;
     const lean = a.act === 'dodge' ? 0.28 : a.act === 'wind' ? -0.12 - a.tell * 0.1 : a.act === 'swing' && a.strike === 'cross' ? 0.16 : a.act === 'swing' && (a.strike === 'cleave' || a.strike === 'heavy') ? -0.18 : a.act === 'hit' ? Math.sin(Math.min(1, a.t * 5) * Math.PI) * 0.16 * side : 0;
     this.root.position.set(a.x, 0.12 * k, a.z); this.root.rotation.set(0, this.yaw + Math.PI, 0); this.figure.rotation.set(-side * k * 1.5, a.act === 'swing' && a.strike === 'cross' ? 0.22 : a.act === 'swing' && a.strike === 'slash' ? -0.12 : 0, lean); if (a.act === 'dead' && a.t > 7 && a.kind !== 'hero') this.root.position.y = 0.12 - (a.t - 7) * 0.25;

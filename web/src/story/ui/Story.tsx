@@ -14,6 +14,7 @@ import { MapPage } from './Map';
 import { FLAG } from '@/lib/flag';
 import { Icon, type IconName } from '@/ui/Keys';
 import { Touch, useCoarse } from './Touch';
+import { useVoice } from './voice';
 
 const StoryCanvas = dynamic(() => import('../render/Scene'), { ssr: false });
 const WEAPON = { ada: 'Ada', rifle: 'Rifle', assault: 'Assault', eben: 'Eben', none: '' } as const;
@@ -23,16 +24,22 @@ const TOUCH_KEYS: [string, string, IconName?][] = [['Left thumb', 'Move. Push to
 const Primary = ({ children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button {...p} className="min-h-12 bg-(--color-coral) px-7 py-3 text-left text-xl font-bold text-white transition-colors duration-150 hover:bg-[#a82a16] active:bg-[#8c2010] disabled:opacity-70">{children}</button>;
 const Plain = ({ children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button {...p} className="min-h-11 py-1.5 text-left text-lg text-frost underline-offset-4 transition-colors duration-150 hover:text-ember hover:underline active:text-white">{children}</button>;
 
-function begin(chapter: number) { void enterFullscreen().then(relock); sound.start(useGame.getState().settings.volume); (document.activeElement as HTMLElement | null)?.blur(); useStory.getState().start(chapter); }
+const tune = () => { sound.music(useGame.getState().settings.music); void sound.theme(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/assets/story/music/`); };
+const wake = () => { sound.start(useGame.getState().settings.volume); tune(); };
+function begin(chapter: number) { void enterFullscreen().then(relock); wake(); (document.activeElement as HTMLElement | null)?.blur(); useStory.getState().start(chapter); }
 const relock = () => { const s = useStory.getState(); if (s.screen === 'playing' && !s.paused && !document.pointerLockElement) ctl.input?.lock(); };
 const open = (i: number, done: string[]) => i === 0 || done.includes(CHAPTERS[i - 1].id) || done.includes(CHAPTERS[i].id);
 
 function Settings() {
-  const s = useGame((g) => g.settings), put = (p: Partial<typeof s>) => { useGame.getState().set({ settings: { ...s, ...p } }); persist(); if (p.volume !== undefined) sound.volume(p.volume); };
+  const s = useGame((g) => g.settings), put = (p: Partial<typeof s>) => { useGame.getState().set({ settings: { ...s, ...p } }); persist(); if (p.volume !== undefined) sound.volume(p.volume); if (p.music !== undefined) tune(); if (p.voice !== undefined) sound.speaking(p.voice); };
   return <div className="grid max-w-md gap-5">
+    <label className="grid gap-1">Brightness<input type="range" min={0.6} max={2} step={0.05} value={s.brightness} onChange={(e) => put({ brightness: +e.target.value })} /></label>
     <label className="grid gap-1">Volume<input type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => put({ volume: +e.target.value })} /></label>
+    <label className="grid gap-1">Music<input type="range" min={0} max={1} step={0.05} value={s.music} onChange={(e) => put({ music: +e.target.value })} /></label>
+    <label className="grid gap-1">Voices<input type="range" min={0} max={1} step={0.05} value={s.voice} onChange={(e) => put({ voice: +e.target.value })} /></label>
     <label className="grid gap-1">Mouse speed<input type="range" min={0.3} max={2.5} step={0.1} value={s.sensitivity} onChange={(e) => put({ sensitivity: +e.target.value })} /></label>
     <label className="flex items-center gap-3"><input type="checkbox" className="size-5 accent-ember" checked={s.invertY} onChange={(e) => put({ invertY: e.target.checked })} />Invert up and down</label>
+    <label className="flex items-center gap-3"><input type="checkbox" className="size-5 accent-ember" checked={s.guide} onChange={(e) => put({ guide: e.target.checked })} />Show the way to the next goal</label>
     <fieldset><legend className="mb-2">Picture quality</legend><div className="flex gap-2">{(['low', 'medium', 'high'] as const).map((q) => <button key={q} aria-pressed={s.quality === q} onClick={() => put({ quality: q })} className={`min-h-11 px-5 capitalize ${s.quality === q ? 'bg-ember font-bold text-night' : 'bg-slate hover:bg-[#4a271a]'}`}>{q}</button>)}</div></fieldset>
   </div>;
 }
@@ -82,17 +89,19 @@ function Play() {
   useEffect(() => { setCard(true); const t = setTimeout(() => setCard(false), 3400); return () => clearTimeout(t); }, [run]);
   // Choices need a free pointer.
   useEffect(() => { if (h?.choice && !was.current && document.pointerLockElement) document.exitPointerLock(); was.current = !!h?.choice; }, [h?.choice]);
-  const talk = !!(h?.line || h?.tell);
+  const talk = !!(h?.line || h?.tell), guide = useGame((g) => g.settings.guide); useVoice(h, paused, run, c);
   return <>
     <div id="story-marks" className={`pointer-events-none absolute inset-0 overflow-hidden ${talk || paused ? 'hidden' : ''}`} />
     {h && !talk && !paused && <div className="hud pointer-events-none absolute inset-0 p-5 sm:p-7 pointer-coarse:pl-[max(1.25rem,var(--safe-left))]">
-      {h.task && <div className="max-w-sm pointer-coarse:max-w-[55cqw]"><p className="font-display text-2xl leading-tight">{h.task}</p>{h.hold > 0 ? <p className="mt-1 text-xl font-bold text-ember">{Math.floor(h.hold / 60)}:{String(h.hold % 60).padStart(2, '0')}</p> : h.left > 1 ? <p className="mt-1 text-lg">{h.left} left</p> : null}</div>}
+      {h.task && <div className="max-w-sm pointer-coarse:max-w-[55cqw]"><p className="font-display text-2xl leading-tight">{h.task}</p>{guide && <p id="story-way" className="invisible mt-1.5 flex items-center gap-2 text-lg font-bold text-ember"><svg viewBox="0 0 24 24" className="size-7 shrink-0" fill="currentColor" stroke="#1c0f0c" strokeWidth="1.5" strokeLinejoin="round" aria-hidden><path d="M12 2 21 20 12 15.500 3 20z" /></svg><span /></p>}{h.hold > 0 ? <p className="mt-1 text-xl font-bold text-ember">{Math.floor(h.hold / 60)}:{String(h.hold % 60).padStart(2, '0')}</p> : h.left > 1 ? <p className="mt-1 text-lg">{h.left} left</p> : null}</div>}
       {h.boss && <div className="absolute inset-x-0 top-6 mx-auto w-[min(26rem,60cqw)] text-center short:top-3 pointer-coarse:top-auto! pointer-coarse:bottom-[calc(1rem+var(--safe-bottom))] pointer-coarse:w-[min(26rem,38cqw)]"><p className="mb-1 font-display text-xl">{h.boss.name}</p><Bar value={h.boss.hp} color="#d23a22" label={h.boss.name} /></div>}
       {!h.ghost && <div className="absolute bottom-5 left-5 w-60 bg-night/75 px-4 py-3 pointer-coarse:top-[calc(1rem+var(--safe-top))] pointer-coarse:right-[calc(4.5rem+var(--safe-right))] pointer-coarse:bottom-auto pointer-coarse:left-auto pointer-coarse:w-32 pointer-coarse:py-2"><Bar value={h.hp / 100} color={h.hp > 35 ? '#e5a23c' : '#d23a22'} label="Health" /><p className="mt-1 text-lg font-bold">{h.hp}</p></div>}
       {!h.ghost && <div className="absolute right-5 bottom-5 bg-night/75 px-4 py-3 text-right text-lg pointer-coarse:hidden">
         <ul className="mb-2 grid gap-0.5 empty:hidden">{(h.weapon === 'ada' || h.weapon === 'eben') && <Power k="V" name="Heavy strike" rest={0} />}{(h.weapon === 'ada' || h.weapon === 'eben') && <Power k="Tab" name="Lock on" rest={0} />}{h.horn && <Power k="H" name="War horn" rest={h.hornRest} />}{h.mask !== 'none' && <Power k="Q" name="Vanish" rest={h.vanishRest} on={h.vanish} />}{h.mask === 'idia' && <Power k="F" name="Stop enemy fire" rest={h.pauseRest} on={h.pause} />}</ul>
         <ul className="flex justify-end gap-5">{h.arms.map((a, i) => <li key={a} className={h.weapon === a ? 'font-display text-2xl text-ember' : 'self-end'}>{h.arms.length > 1 && <b className="mr-1.5 text-base">{i + 1}</b>}{WEAPON[a]}</li>)}</ul>{h.weapon === 'assault' && <p className="mt-1">{h.mag} / {h.reserve}</p>}{h.reload > 0 && <p className="mt-1">Reloading</p>}</div>}
-      {(h.weapon === 'rifle' || h.weapon === 'assault') && !h.ghost && <div className="absolute top-1/2 left-1/2 -translate-1/2"><div className="size-1.5 bg-frost shadow-[0_0_3px_#000]" /></div>}
+      {(h.weapon === 'rifle' || h.weapon === 'assault') && !h.ghost && <div id="story-cross" className="absolute top-1/2 left-1/2 [--gap:14px]" aria-hidden>
+        {['h-0.5 w-2.5 -translate-y-1/2 left-(--gap)', 'h-0.5 w-2.5 -translate-y-1/2 right-(--gap)', 'h-2.5 w-0.5 -translate-x-1/2 top-(--gap)', 'h-2.5 w-0.5 -translate-x-1/2 bottom-(--gap)', 'size-0.5 -translate-1/2'].map((c) => <i key={c} className={`absolute bg-frost shadow-[0_0_2px_#000] ${c}`} />)}
+        <svg id="story-hit" viewBox="0 0 28 28" stroke="currentColor" strokeWidth="2.4" className="absolute -top-3.5 -left-3.5 size-7 opacity-0"><path d="M3 3l7 7M25 3l-7 7M3 25l7-7M25 25l-7-7" /></svg></div>}
       {h.prompt && !touch && <p className="absolute inset-x-0 bottom-32 text-center text-xl"><b className="mr-3 inline-block bg-frost px-2.5 text-night [text-shadow:none]">E</b>{h.prompt}</p>}
       {toast && <p key={toast.key} role="status" className="story-toast absolute inset-x-6 top-1/4 text-center font-display text-2xl">{toast.text}</p>}
       {!locked && !card && !touch && <p className="absolute inset-x-0 bottom-20 text-center text-lg">Click to look around with the mouse</p>}
@@ -117,5 +126,7 @@ export default function Story() {
   const screen = useStory((s) => s.screen);
   // Switching apps on a phone: silence the game and pause it.
   useEffect(() => { const f = () => { sound.hush(document.hidden); if (document.hidden && useStory.getState().screen === 'playing') ctl.input?.pause(true); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  // Browsers keep a page silent until the player does something: the theme starts with the first click, tap or key.
+  useEffect(() => { const kinds = ['pointerup', 'keydown'] as const, f = () => { if (sound.awake && sound.themed) return; wake(); }; kinds.forEach((k) => addEventListener(k, f)); return () => { kinds.forEach((k) => removeEventListener(k, f)); sound.mood(0, 0); }; }, []);
   return <main className="story fixed inset-0 overflow-hidden"><StoryCanvas /><div id="story-fade" className="pointer-events-none absolute inset-0 bg-night" />{screen === 'title' ? <Title /> : screen === 'playing' ? <Play /> : <End />}</main>;
 }

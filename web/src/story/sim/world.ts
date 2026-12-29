@@ -59,8 +59,8 @@ const HP: Record<Kind, number> = { hero: 100, rival: 62, champion: 340, redcoat:
 export const VANISH = 3, PAUSE = 5;
 export { SWING, SWING_HIT, COMBO, HEAVY, COUNTER, DODGE_TIME, DODGE_IFRAME } from './combat';
 export { cameraClear, combatBlend, fieldOfView, followRate, lockTarget, spring } from './camera';
-/** Old assault rifle: faster and lighter than the single-shot rifle, with a box magazine. */
-export const ASSAULT = { mag: 24, reserve: 72, interval: 0.095, reload: 1.85, damage: 16, head: 30, range: 78 };
+/** Old assault rifle: faster and lighter than the single-shot rifle, with a box magazine. 0.08 s is 5 ticks, 720 rounds a minute. */
+export const ASSAULT = { mag: 30, reserve: 120, interval: 0.08, reload: 1.85, damage: 18, head: 36, range: 78 };
 const REST = { vanish: 10, pause: 20, horn: 12 };
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Yaw 0 looks along -Z (north), like the camera. */
@@ -124,6 +124,14 @@ export class World {
     if (b.type === 'talk') { const n = this.npc(b.who); return n ? [{ at: [n.x, n.z], label: n.name ?? '' }] : []; }
     if (b.type === 'find') return this.items.map((i) => ({ at: i.at, label: i.label }));
     return [];
+  }
+
+  /** Where to send the player now: the nearest goal, or in a fight the nearest enemy. */
+  get guide(): { at: Vec; foe: boolean } | null {
+    const h = this.hero, near = (l: Vec[]) => l.reduce<Vec | null>((a, b) => (a && Math.hypot(a[0] - h.x, a[1] - h.z) <= Math.hypot(b[0] - h.x, b[1] - h.z) ? a : b), null);
+    if (this.talking || this.fallen || this.finished) return null;
+    const goal = near(this.marks.map((m) => m.at)); if (goal) return { at: goal, foe: false };
+    const foe = near(this.foes().map((a): Vec => [a.x, a.z])); return foe && { at: foe, foe: true };
   }
 
   private next() {
@@ -238,7 +246,7 @@ export class World {
     if (h.weapon === 'assault') {
       if (this.mag === 0 && this.reload === 0 && this.reserve > 0) { this.reload = ASSAULT.reload; this.sfx.push({ type: 'reload', auto: true }); }
       if (i.attack && this.mag && !this.reload && !this.dodge && this.fireWait === 0) {
-        this.mag--; this.fireWait = ASSAULT.interval; h.act = 'fire'; h.t = 0; h.yaw = i.yaw; this.shoot(true); this.kick = Math.min(0.12, this.kick + 0.018);
+        this.mag--; this.fireWait = ASSAULT.interval; h.act = 'fire'; h.t = 0; h.yaw = i.yaw; this.shoot(true); this.kick = Math.min(0.12, this.kick + 0.0145);
         if (this.mag === 0 && this.reserve > 0) { this.reload = ASSAULT.reload; this.sfx.push({ type: 'reload', auto: true }); }
       }
     }

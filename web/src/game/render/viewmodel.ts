@@ -17,14 +17,17 @@ export class ViewModel {
   private arms: THREE.Mesh[];
   private model?: WeaponModel; private key = '';
   private swayX = 0; private swayY = 0; private lastYaw = 0; private lastPitch = 0;
-  private walk = 0; private kickZ = 0; private kickR = 0; private run = 0; private crouch = 0; private land = 0; private wasGrounded = true;
+  private walk = 0; private kickZ = 0; private kickR = 0; private kickS = 0; private run = 0; private crouch = 0; private land = 0; private wasGrounded = true;
 
   constructor(private parts: WeaponParts, models: Models, house: House) {
     this.root.scale.setScalar(SCALE);
     this.arms = ([1, -1] as const).map((s) => { const a = models.arm(s, house), m = new THREE.Mesh(a.geometry, a.materials); m.frustumCulled = false; return m; });
     this.root.add(this.hold, ...this.arms);
   }
-  fire(big: boolean) { this.kickZ = big ? 0.1 : 0.035; this.kickR = big ? 0.16 : 0.035; }
+  /** Each shot drives the gun back into the shoulder and twists it a little, never the same way twice. */
+  fire(big: boolean) { this.kickZ = big ? 0.1 : Math.min(0.06, this.kickZ + 0.034); this.kickR = big ? 0.16 : Math.min(0.06, this.kickR + 0.028); this.kickS = (Math.random() - 0.5) * (big ? 0.03 : 0.022); }
+  /** Where spent brass leaves: the right side of the action. */
+  port(out: THREE.Vector3) { return this.model ? this.model.group.localToWorld(out.set(0.025, 0.06, -0.08)) : this.muzzle(out); }
   muzzle(out: THREE.Vector3) { return this.model ? this.model.group.localToWorld(out.copy(this.model.muzzle)) : out.setFromMatrixPosition(this.root.matrixWorld); }
 
   /** Put a hand at `hand` with its fingers closed round `axis` (thumb end first) and the forearm towards `elbow`. */
@@ -48,7 +51,7 @@ export class ViewModel {
     this.swayX = damp(this.swayX, THREE.MathUtils.clamp(turn(b.yaw, this.lastYaw) / Math.max(dt, 0.004) * 0.006, -0.05, 0.05), 9, dt);
     this.swayY = damp(this.swayY, THREE.MathUtils.clamp((b.pitch - this.lastPitch) / Math.max(dt, 0.004) * 0.006, -0.05, 0.05), 9, dt);
     this.lastYaw = b.yaw; this.lastPitch = b.pitch;
-    this.kickZ = damp(this.kickZ, 0, 13, dt); this.kickR = damp(this.kickR, 0, 11, dt);
+    this.kickZ = damp(this.kickZ, 0, 13, dt); this.kickR = damp(this.kickR, 0, 11, dt); this.kickS = damp(this.kickS, 0, 16, dt);
     this.run = damp(this.run, speed > 5 && b.stance === 0 && b.grounded ? 1 : 0, 9, dt);
     this.crouch = damp(this.crouch, b.stance ? 1 : 0, 10, dt);
     if (b.grounded && !this.wasGrounded) this.land = 0.05;
@@ -80,7 +83,7 @@ export class ViewModel {
     }
     if (!w.melee) { p.x += -0.06 * this.run; p.y -= 0.045 * this.run; r.y += 0.62 * this.run; r.x -= 0.2 * this.run; }
     p.x += bx + this.swayX * 0.5; p.y += by + idle - this.swayY * 0.4 - lower * 0.32 - this.land; p.z += this.kickZ;
-    r.x += this.kickR * (1 - 0.6 * ads) - lower * 0.7; r.y += this.swayX * 0.8; r.z += this.swayX * 1.2 - bx * 1.4 - this.crouch * 0.1 * (1 - ads);
+    r.x += this.kickR * (1 - 0.6 * ads) - lower * 0.7; r.y += this.swayX * 0.8; p.x += this.kickS * 0.12 * (1 - 0.7 * ads); r.z += this.kickS * 2 + this.swayX * 1.2 - bx * 1.4 - this.crouch * 0.1 * (1 - ads);
     this.hold.position.copy(p); this.hold.rotation.copy(r); this.hold.updateMatrix();
 
     const at = (x: number, y: number, z: number) => V(x, y, z).applyMatrix4(this.hold.matrix), dir = (x: number, y: number, z: number) => V(x, y, z).transformDirection(this.hold.matrix);

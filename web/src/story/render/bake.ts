@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clock, drift } from './paint';
+import { FINE, clock, drift } from './paint';
 
 /**
  * Baked light. The city never moves, so its sun shadows are drawn once into a depth map and its lamps and fires once into
@@ -7,25 +7,30 @@ import { clock, drift } from './paint';
  */
 const X0 = -60, X1 = 60, Z0 = -88, Z1 = 132, GW = 120, GH = 220;
 const glow = new THREE.DataTexture(new Uint8Array(GW * GH * 4), GW, GH); glow.minFilter = glow.magFilter = THREE.LinearFilter; glow.needsUpdate = true;
-const U = { bkSun: { value: null as THREE.Texture | null }, bkSunM: { value: new THREE.Matrix4() }, bkSunOn: { value: 0 }, bkGlow: { value: glow }, bkFire: { value: new THREE.Vector3() }, bkTexel: { value: 1 / 2048 } };
+const U = { bkSun: { value: null as THREE.Texture | null }, bkSunM: { value: new THREE.Matrix4() }, bkSunOn: { value: 0 }, bkGlow: { value: glow }, bkFire: { value: new THREE.Vector3() }, bkTexel: { value: 1 / 2048 }, bkFine: FINE, bkSky: { value: new THREE.Color() }, bkLand: { value: new THREE.Color() } };
+/** The surroundings boiled down to two colours, from above and from below, for materials that show no reflections. */
+export const ENV = { sky: new THREE.Color(0.5, 0.5, 0.5), land: new THREE.Color(0.3, 0.3, 0.3) };
+export function ambience(k: number) { U.bkSky.value.copy(ENV.sky).multiplyScalar(k * Math.PI); U.bkLand.value.copy(ENV.land).multiplyScalar(k * Math.PI); }
 
 const HEAD = /* glsl */ `
-uniform sampler2D bkSun, bkGlow; uniform mat4 bkSunM; uniform float bkSunOn, bkTexel; uniform vec3 bkFire;
+uniform sampler2D bkSun, bkGlow; uniform mat4 bkSunM; uniform float bkSunOn, bkTexel, bkFine; uniform vec3 bkFire, bkSky, bkLand;
 float bkSunAt(vec3 p){
   if (bkSunOn < 0.5) return 1.0; vec3 q = (bkSunM * vec4(p, 1.0)).xyz; if (min(q.x, q.y) < 0.0 || max(q.x, q.y) > 1.0 || q.z > 1.0) return 1.0;
-  q.z -= 0.0007; float s = step(q.z, texture2D(bkSun, q.xy).r) * 2.0; vec2 a = vec2(1.1, 0.45) * bkTexel, b = vec2(-0.45, 1.1) * bkTexel;
+  q.z -= 0.0007; if (bkFine < 0.5) return step(q.z, texture2D(bkSun, q.xy).r); float s = step(q.z, texture2D(bkSun, q.xy).r) * 2.0; vec2 a = vec2(1.1, 0.45) * bkTexel, b = vec2(-0.45, 1.1) * bkTexel;
   s += step(q.z, texture2D(bkSun, q.xy + a).r) + step(q.z, texture2D(bkSun, q.xy - a).r) + step(q.z, texture2D(bkSun, q.xy + b).r) + step(q.z, texture2D(bkSun, q.xy - b).r); return s / 6.0;
 }
 vec3 bkGlowAt(vec3 p){ vec2 g = (p.xz - vec2(${X0}.0, ${Z0}.0)) / vec2(${X1 - X0}.0, ${Z1 - Z0}.0); if (min(g.x, g.y) < 0.0 || max(g.x, g.y) > 1.0) return vec3(0.0); return vec3(1.0, 0.5, 0.2) * dot(texture2D(bkGlow, g).rgb, bkFire) * exp(-max(0.0, p.y - 3.0) * 0.28); }
 `;
-const SUN = 'getDirectionalLightInfo( directionalLight, directLight );', IRR = 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );', CHUNK = THREE.ShaderChunk.lights_fragment_begin;
-if (!CHUNK.includes(SUN) || !CHUNK.includes(IRR)) throw new Error('three.js changed its lighting chunk: update bake.ts');
-const LIGHTS = `vec3 bkP3 = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, bkN3 = normalize((vec4(normal, 0.0) * viewMatrix).xyz); float bkLit = bkSunAt(bkP3 + bkN3 * 0.1);\n` + CHUNK.replace(SUN, `${SUN} directLight.color *= bkLit;`).replace(IRR, `${IRR} irradiance += bkGlowAt(bkP3);`);
+const SUN = 'getDirectionalLightInfo( directionalLight, directLight );', IRR = 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );', CHUNK = THREE.ShaderChunk.lights_fragment_begin, DIRECT = 'RE_Direct( directLight,';
+if (!CHUNK.includes(SUN) || !CHUNK.includes(IRR) || !CHUNK.includes(DIRECT)) throw new Error('three.js changed its lighting chunk: update bake.ts');
+const LIGHTS = `vec3 bkP3 = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, bkN3 = normalize((vec4(normal, 0.0) * viewMatrix).xyz); float bkLit = bkSunAt(bkP3 + bkN3 * 0.1);\n` + CHUNK.replace(SUN, `${SUN} directLight.color *= bkLit;`).replace(IRR, `${IRR} irradiance += bkGlowAt(bkP3);\n#ifdef LAMBERT\n irradiance += mix(bkLand, bkSky, 0.5 + 0.5 * bkN3.y);\n#endif`)
+  // A light that is out, or a sun that is behind the wall, costs nothing.
+  .replaceAll(DIRECT, `if (dot(directLight.color, vec3(1.0)) > 0.001) ${DIRECT}`);
 
 const done = new WeakSet<THREE.Material>();
 /** Teach a standard material to read the baked light. */
 export function lit<T extends THREE.Material>(m: T): T {
-  if (done.has(m) || !(m as unknown as THREE.MeshStandardMaterial).isMeshStandardMaterial) return m; done.add(m);
+  if (done.has(m) || !((m as unknown as THREE.MeshStandardMaterial).isMeshStandardMaterial || (m as unknown as THREE.MeshLambertMaterial).isMeshLambertMaterial)) return m; done.add(m);
   const before = m.onBeforeCompile, key = m.customProgramCacheKey;
   m.onBeforeCompile = function (s, r) { before.call(this, s, r); Object.assign(s.uniforms, U); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}`).replace('#include <lights_fragment_begin>', `if (!(dot(normal, normal) > 0.5)) normal = normalize(vViewPosition);\n${LIGHTS}`)
       // One invalid pixel would be spread over the whole screen by the bloom, so none may leave here.
@@ -45,7 +50,11 @@ export function bakeLight(gl: THREE.WebGLRenderer, root: THREE.Object3D, casters
   Object.assign(cam, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: -box.max.z, far: -box.min.z }); cam.updateProjectionMatrix();
   const hidden: THREE.Object3D[] = []; root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.visible && !casters.has(o)) { hidden.push(o); o.visible = false; } });
   const stage = new THREE.Scene(), home = root.parent, old = gl.getRenderTarget(), auto = gl.shadowMap.autoUpdate; stage.overrideMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }); stage.add(root); gl.shadowMap.autoUpdate = false;
-  gl.setRenderTarget(target); gl.clear(); gl.render(stage, cam); gl.setRenderTarget(old); gl.shadowMap.autoUpdate = auto; home?.add(root); hidden.forEach((o) => { o.visible = true; }); stage.overrideMaterial.dispose();
+  // Leaves are drawn second, with their picture, so that sun comes through the gaps.
+  const solid = stage.overrideMaterial, cast: THREE.Mesh[] = []; root.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.visible) cast.push(o as THREE.Mesh); }); const leafy = (o: THREE.Mesh) => (o.material as THREE.MeshLambertMaterial).alphaTest > 0, first = cast.find(leafy), auto2 = gl.autoClear;
+  gl.setRenderTarget(target); gl.clear(); gl.autoClear = false; for (const o of cast) o.visible = !leafy(o); gl.render(stage, cam);
+  if (first) { const m = (first.material as THREE.MeshLambertMaterial), leaf = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, map: m.map, alphaTest: 0.4 }); stage.overrideMaterial = leaf; for (const o of cast) o.visible = leafy(o); gl.render(stage, cam); leaf.dispose(); stage.overrideMaterial = solid; }
+  for (const o of cast) o.visible = true; gl.autoClear = auto2; gl.setRenderTarget(old); gl.shadowMap.autoUpdate = auto; home?.add(root); hidden.forEach((o) => { o.visible = true; }); stage.overrideMaterial.dispose();
   U.bkSun.value = target.depthTexture; U.bkSunOn.value = 1; U.bkSunM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
   // Fires: three channels, so neighbouring lamps can still flicker apart.
   const d = glow.image.data as Uint8Array; d.fill(0);

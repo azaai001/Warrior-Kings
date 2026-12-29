@@ -6,7 +6,7 @@ import { defaultLoadout, sanitizeLoadout, type Loadout } from '../sim/weapons';
 import { levelFor } from '../sim/progression';
 
 export type Quality = 'low' | 'medium' | 'high';
-export interface Settings { quality: Quality; volume: number; sensitivity: number; fov: number; invertY: boolean; name: string }
+export interface Settings { quality: Quality; volume: number; /** Spoken lines in the story, on top of the main volume. */ voice: number; /** The theme in the story, on top of the main volume. */ music: number; /** Show the way to the next goal in the story. */ guide: boolean; sensitivity: number; fov: number; brightness: number; invertY: boolean; name: string }
 export interface Career { xp: number; kills: number; deaths: number; wins: number; matches: number; headshots: number }
 
 export interface Hud {
@@ -34,7 +34,7 @@ interface State {
 const KEY = 'warrior-kings:v1';
 // Phones start on low graphics; the setting can be raised.
 const defaults = {
-  settings: { quality: isTouch() ? 'low' : 'medium', volume: 0.7, sensitivity: 1, fov: 78, invertY: false, name: '' } as Settings,
+  settings: { quality: isTouch() ? 'low' : 'medium', volume: 0.7, voice: 1, music: 0.6, guide: true, sensitivity: 1, fov: 78, brightness: 1, invertY: false, name: '' } as Settings,
   career: { xp: 0, kills: 0, deaths: 0, wins: 0, matches: 0, headshots: 0 } as Career,
   loadout: defaultLoadout(),
 };

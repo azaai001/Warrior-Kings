@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { ALTAR, CAMPS, COLUMNS, HALL, HOUSES, LAMPS, PALACE, PALMS, STALLS, TREES, GATE, GATES, LOTS, WALL, beyond, inBlock } from '../sim/place';
 import { litAll, type Flame } from './bake';
 import { flag } from './flag';
-import { Batch, at, clock, flames, lathe, paint, smoke } from './paint';
+import { Batch, at, clock, flames, lathe, paint, smoke, tiles } from './paint';
+import { foliage, grassGeometry, palmGeometry, treeGeometry } from './plants';
 import { bronzeHead, plaqueTextures, tusk } from './sculpt';
 
-const EARTH = '#a8431f', EARTH_DARK = '#7a2c18', EARTH_LIGHT = '#c4602c', THATCH = '#b07a2c', THATCH_DARK = '#6e4520', WOOD = '#4c2616', IVORY = '#e8d8b0';
+const EARTH = '#9f4a2a', EARTH_DARK = '#743420', EARTH_LIGHT = '#b4663e', THATCH = '#b07a2c', THATCH_DARK = '#6e4520', WOOD = '#4c2616', IVORY = '#e8d8b0';
 export const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 const CLOTH = ['#c8321e', '#e8d8b0', '#1f3f96', '#e0962a'];
 
@@ -22,6 +23,8 @@ export function stack(rings: { y: number; w: number; d: number; r?: number; j?: 
 export const fluted = (w: number, d: number, h: number, n = 7) => stack(Array.from({ length: n * 4 + 1 }, (_, i) => { const t = i / (n * 4), f = Math.abs(Math.sin(t * n * Math.PI)); return { y: t * h, w: w + 0.16 * f - t * 0.22, d: d + 0.16 * f - t * 0.22, r: 0.2 }; }), 44);
 export const thatch = (w: number, d: number, h: number, over = 0.9) => { const rows = 6, out: { y: number; w: number; d: number; r: number; j: number }[] = []; for (let i = 0; i < rows; i++) { const a = i / rows, b = (i + 1) / rows, k = (t: number) => ({ w: (w + over * 2) * (1 - t) + 1.6 * t, d: (d + over * 2) * (1 - t) + 0.25 * t }); out.push({ y: a * h - 0.12, ...k(a), r: 0.3, j: 0.16 }, { y: a * h + 0.06, ...k(a * 0.98), r: 0.3, j: 0.1 }, { y: b * h + 0.02, w: k(b).w - 0.1, d: k(b).d - 0.1, r: 0.3, j: 0.06 }); } return stack([{ y: -0.05, w: w * 0.9, d: d * 0.9, r: 0.3 }, ...out.map((r) => ({ ...r }))], 44); };
 
+/** Ground in tiles, drawn after the buildings that stand on it. */
+export function soil(g: THREE.BufferGeometry, mat: THREE.Material) { const o = new THREE.Group(); for (const q of tiles(g, 50)) { const m = new THREE.Mesh(q, mat); m.receiveShadow = true; m.renderOrder = 1; o.add(m); } return o; }
 function ground() {
   const x0 = -150, x1 = 150, z0 = -170, z1 = 170, nx = 230, nz = 260, pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color(), t = new THREE.Color();
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
@@ -39,7 +42,7 @@ function ground() {
     if (i < nx && j < nz) { const a = j * (nx + 1) + i, b = a + nx + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, paint({ size: 0.85, hue: 0.5, tone: 0.6, bump: 1.1 })); m.receiveShadow = true; return m;
+  return soil(g, paint({ size: 0.85, tone: 0.6, bump: 1.1 }));
 }
 
 /** Earth rampart: a battered bank with a walkway, following a straight run. */
@@ -50,31 +53,6 @@ function rampart(b: Batch, len: number, x: number, z: number, ry: number) {
   b.add(g, EARTH, at(x, 0, z, 0, ry), (_x, y) => 0.72 + y * 0.055);
 }
 
-function frond(b: Batch, m: THREE.Matrix4, len: number, k: number) {
-  const pos: number[] = [], n = 13; const P = (t: number) => [len * t * (1 - 0.18 * t), 0.75 * Math.sin(t * 2.2) - 1.7 * t * t * t * (0.7 + k * 0.6)];
-  for (let i = 0; i < n; i++) { const t = i / n, [x, y] = P(t), [x2, y2] = P(t + 0.05), l = (0.95 - Math.abs(t - 0.42) * 0.95) * (0.85 + hash(i + k * 50) * 0.3); for (const s of [-1, 1]) pos.push(x, y, 0, ...(s > 0 ? [x + 0.42 * l, y - 0.42 * l, s * l, x2, y2, 0] : [x2, y2, 0, x + 0.42 * l, y - 0.42 * l, s * l])); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); b.add(g, k > 0.75 ? '#b8a02c' : k > 0.35 ? '#2f8a34' : '#1c6a3a', m);
-}
-export function palmGeometry(seed: number) {
-  const b = new Batch();
-  const trunk = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, -0.3, 0), new THREE.Vector3(0.3, 4, 0), new THREE.Vector3(0, 8, 0.2)), 26, 0.26, 9), p = trunk.attributes.position;
-  for (let i = 0; i < p.count; i++) { const k = 1 + 0.16 * ((Math.floor(i / 10) % 2) - 0.5); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } trunk.computeVertexNormals();
-  b.add(trunk, '#6a4226');
-  for (let i = 0; i < 19; i++) { const a = i * 2.39996 + seed, k = hash(i + seed * 9); frond(b, at(0, 8, 0.2, 0, a, 0.42 - (i / 19) * 0.95), 3.2 + k * 0.9, k); }
-  for (let i = 0; i < 9; i++) b.add(new THREE.IcosahedronGeometry(0.16, 1), '#b8301a', at(Math.cos(i * 0.7) * 0.32, 7.7 - (i % 3) * 0.16, 0.2 + Math.sin(i * 0.7) * 0.32));
-  return b.geometry();
-}
-export function treeGeometry(seed: number, far = false) {
-  const b = new Batch(); b.add(new THREE.CylinderGeometry(0.028, 0.06, 0.66, far ? 5 : 9, far ? 1 : 4), '#5a3020', at(0, 0.3, 0));
-  for (let i = 0; i < 3; i++) b.add(new THREE.CylinderGeometry(0.009, 0.02, 0.3, 6), '#5a3020', at(Math.cos(i * 2.1 + seed) * 0.08, 0.56, Math.sin(i * 2.1 + seed) * 0.08, Math.sin(i * 2.1 + seed) * 0.7, 0, -Math.cos(i * 2.1 + seed) * 0.7));
-  for (let i = 0; i < (far ? 6 : 8); i++) {
-    const a = i * 2.4 + seed, r = i ? 0.13 + hash(i + seed) * 0.12 : 0, s = 0.15 + hash(i * 3 + seed) * 0.08, g = new THREE.IcosahedronGeometry(1, far ? 1 : 2), p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), n = 1 + 0.17 * Math.sin(x * 7 + i) * Math.sin(y * 8 + seed) + 0.13 * Math.sin(z * 13 + x * 9); p.setXYZ(k, x * n, y * n * 0.72, z * n); }
-    b.add(g, ['#1d6a34', '#2f8a30', '#155438', '#7a9c28'][i % 4], at(Math.cos(a) * r, 0.68 + hash(i * 5 + seed) * 0.24, Math.sin(a) * r, 0, a, 0, s), (_x, y) => 0.55 + y * 0.55);
-  }
-  return b.geometry();
-}
-
 export function instanced(g: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[], tint?: (i: number) => THREE.Color, cast = true) {
   const m = new THREE.InstancedMesh(g, mat, list.length); list.forEach((q, i) => { m.setMatrixAt(i, q); if (tint) m.setColorAt(i, tint(i)); }); m.castShadow = cast; m.receiveShadow = true; m.computeBoundingSphere(); return m;
 }
@@ -83,9 +61,19 @@ export function jar(b: Batch, x: number, z: number, s = 1, color = EARTH_DARK) {
 
 /** The roof of a Benin courtyard house: a long ridge on all four sides, sloping out to the street and in to an open court. */
 function courtRoof(w: number, d: number, rise: number, rows = 5, seg = 36) {
-  const o: { y: number; w: number; d: number; r: number; j: number }[] = [], over = 0.75, k = (t: number) => ({ w: (w + over * 2) * (1 - t) + w * 0.6 * t, d: (d + over * 2) * (1 - t) + d * 0.52 * t });
-  for (let i = 0; i < rows; i++) { const a = i / rows, b = (i + 1) / rows; o.push({ y: a * rise - 0.1, ...k(a), r: 0.06, j: 0.07 }, { y: b * rise, w: k(b).w + 0.12, d: k(b).d + 0.12, r: 0.06, j: 0.05 }); }
+  const o: { y: number; w: number; d: number; r: number; j: number }[] = [{ y: -0.06, w: w * 0.9, d: d * 0.9, r: 0.06, j: 0 }], over = 0.75, k = (t: number) => ({ w: (w + over * 2) * (1 - t) + w * 0.6 * t, d: (d + over * 2) * (1 - t) + d * 0.52 * t });
+  for (let i = 0; i < rows; i++) { const a = i / rows, b = (i + 1) / rows; o.push({ y: a * rise - 0.1, ...k(a), r: 0.06, j: 0.12 }, { y: b * rise, w: k(b).w + 0.12, d: k(b).d + 0.12, r: 0.06, j: 0.1 }); }
   o.push({ y: rise + 0.16, w: w * 0.57, d: d * 0.49, r: 0.06, j: 0.05 }, { y: rise * 0.25, w: w * 0.28, d: d * 0.22, r: 0.06, j: 0 }, { y: -0.6, w: w * 0.27, d: d * 0.21, r: 0.06, j: 0 }); return stack(o, seg);
+}
+/** Loose straw hanging from the edge of a roof, and the pole ends that carry it. `r` is the roundness of the roof's corners. */
+export function eaves(roofs: Batch, b: Batch | null, w: number, d: number, over: number, color: string, m: THREE.Matrix4, r = 0.3) {
+  const hw = w / 2 + over, hd = d / 2 + over, e = 2 + 7 * (1 - r), pos: number[] = [], nor: number[] = []; let n = Math.round(w * 7 + d);
+  for (const [A, B, turn] of [[hw, hd, 0], [hd, hw, 1]] as const) for (const s of [-1, 1]) {
+    const P = (x: number, z: number, y: number) => (turn ? [z * s, y, -x * s] : [x * s, y, z * s]), steps = Math.round((A * 1.86) / 0.036);
+    for (let i = 0; i < steps; i++) { const t = -0.93 + (1.86 * (i + hash(++n))) / steps, z = B * (1 - Math.abs(t) ** e) ** (1 / e), x = t * A, k = 0.014 + hash(n + 0.3) * 0.03, l = 0.05 + hash(n + 0.6) ** 2 * 0.24; pos.push(...P(x + k, z - 0.02, -0.02), ...P(x - k, z - 0.02, -0.02), ...P(x + (hash(n + 0.8) - 0.5) * 0.12, z + 0.05, -0.14 - l)); const q = P(0, 0.8, 0.6); for (let c = 0; c < 3; c++) nor.push(...q); }
+    if (b) for (let i = 0; i < A * 1.7; i++) b.add(new THREE.CylinderGeometry(0.035, 0.045, over - 0.05, 5, 1, true), WOOD, m.clone().multiply(at(...(P(-A * 0.85 + i + hash(i + n) * 0.15, B - over / 2 - 0.12, -0.15) as [number, number, number]), turn ? 0 : s * 1.42, 0, turn ? -s * 1.42 : 0)), () => 0.7);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); roofs.add(g, color, m, () => 0.55);
 }
 /** One far-off compound, light enough to repeat by the hundred. */
 function farHouse() {
@@ -93,16 +81,24 @@ function farHouse() {
   b.box(1.1, 1.9, 0.1, '#1c0c08', 0.8, 0.95, 3.5); return b.geometry();
 }
 
+/** A small barred window on a wall that faces along `out` (0 for +Z, turning towards +X). */
+function lattice(b: Batch, x: number, y: number, z: number, out: number) {
+  const m = at(x, y, z, 0, out), put = (w: number, h: number, d: number, c: string, px: number, py: number, pz: number) => b.add(new THREE.BoxGeometry(w, h, d), c, m.clone().multiply(at(px, py, pz)));
+  put(0.74, 0.62, 0.12, '#140a07', 0, 0, 0); for (let k = 0; k < 5; k++) put(0.045, 0.62, 0.06, '#5e3820', -0.28 + k * 0.14, 0, 0.06); for (const s of [-1, 1]) { put(0.98, 0.1, 0.2, WOOD, 0, s * 0.35, 0.03); put(0.09, 0.66, 0.18, WOOD, s * 0.4, 0, 0.03); }
+}
 function houses(b: Batch, roofs: Batch) {
   HOUSES.forEach((h, i) => {
-    const m = (x: number, y: number, z: number, ry = 0) => at(h.x + x, y, h.z + z, 0, ry);
-    b.add(fluted(h.w, h.d, h.h, 7), i % 3 ? EARTH : EARTH_LIGHT, m(0, 0, 0), (_x, y) => 0.62 + Math.min(1, y / 1.4) * 0.42);
+    const m = (x: number, y: number, z: number, ry = 0) => at(h.x + x, y, h.z + z, 0, ry), thatchy = ['#a8763a', '#8a6236', '#9a7040', '#7c5a38'][i % 4], rise = 1.9 + hash(i) * 0.5;
+    // Walls polished darker as high as shoulders and hands reach.
+    b.add(fluted(h.w, h.d, h.h, 7), i % 3 ? EARTH : EARTH_LIGHT, m(0, 0, 0), (_x, y) => (y < 1.05 ? 0.6 : 0.92) + Math.min(1, y / 2.6) * 0.14);
     b.add(stack([{ y: 0, w: h.w + 0.7, d: h.d + 0.7, r: 0.2 }, { y: 0.22, w: h.w + 0.66, d: h.d + 0.66, r: 0.2 }, { y: 0.26, w: h.w * 0.9, d: h.d * 0.9, r: 0.2 }]), EARTH_DARK, m(0, 0, 0));
-    roofs.add(courtRoof(h.w, h.d, 1.9 + hash(i) * 0.5), i % 4 === 1 ? '#7e4a22' : '#94582a', m(0, h.h - 0.05, 0), (_x, y) => 0.52 + Math.max(0, y - h.h) * 0.3);
-    // Doors open on the street side, with carved posts and a dark interior.
-    const s = Math.sign(h.x), dx = -s * (h.w / 2 + 0.04);
-    b.box(0.12, 2, 1.15, '#160a08', h.x + dx, 1.1, h.z); for (const q of [-0.66, 0.66]) { b.box(0.22, 2.2, 0.16, WOOD, h.x + dx - s * 0.05, 1.1, h.z + q); for (let k = 0; k < 5; k++) b.box(0.27, 0.07, 0.2, '#7a4424', h.x + dx - s * 0.05, 0.4 + k * 0.4, h.z + q); } b.box(0.26, 0.2, 1.6, WOOD, h.x + dx - s * 0.05, 2.25, h.z);
-    if (i % 2) for (let k = 0; k < 3; k++) jar(b, h.x + dx - s * (0.6 + (k % 2) * 0.4), h.z + 1.6 + k * 0.5, 0.7 + hash(i + k) * 0.4, k % 2 ? '#5c2414' : '#8e3c1e');
+    roofs.add(courtRoof(h.w, h.d, rise), thatchy, m(0, h.h - 0.05, 0), (_x, y) => 0.6 + Math.max(0, y - h.h) * 0.25); eaves(roofs, b, h.w, h.d, 0.75, thatchy, m(0, h.h - 0.07, 0), 0.06);
+    // Doors open on the street side, with carved posts: some shut with planks, some with a cloth across a dark interior.
+    const s = Math.sign(h.x), dx = -s * (h.w / 2 + 0.04), x = h.x + dx;
+    b.box(0.12, 2, 1.15, '#120805', x, 1.1, h.z); if (i % 3) { for (let k = 0; k < 5; k++) b.box(0.07, 1.94, 0.215, ['#6a4028', '#5c3622', '#744a2e'][(k + i) % 3], x - s * (0.06 + hash(i + k) * 0.015), 1.08, h.z - 0.44 + k * 0.22); for (const y of [0.55, 1.6]) b.box(0.05, 0.12, 1.1, '#3c2416', x - s * 0.1, y, h.z); } else b.box(0.03, 1.5, 0.62, CLOTH[i % 4], x - s * 0.07, 1.36, h.z - 0.24);
+    for (const q of [-0.66, 0.66]) { b.box(0.22, 2.2, 0.16, WOOD, x - s * 0.05, 1.1, h.z + q); for (let k = 0; k < 5; k++) b.box(0.27, 0.07, 0.2, '#6e4428', x - s * 0.05, 0.4 + k * 0.4, h.z + q); } b.box(0.26, 0.2, 1.6, WOOD, x - s * 0.05, 2.25, h.z);
+    for (const q of [-0.3, 0.3]) { lattice(b, x + s * 0.06, 1.72, h.z + q * h.d, -s * Math.PI / 2); for (const t of [-1, 1]) lattice(b, h.x + q * h.w * 0.85, 1.72, h.z + t * (h.d / 2 - 0.02), t > 0 ? 0 : Math.PI); }
+    if (i % 2) for (let k = 0; k < 3; k++) jar(b, x - s * (0.6 + (k % 2) * 0.4), h.z + 1.6 + k * 0.5, 0.7 + hash(i + k) * 0.4, k % 2 ? '#5c2414' : '#8e3c1e');
   });
 }
 
@@ -172,7 +168,7 @@ export function horizon() {
   for (const [r, h, col, seed, base] of [[170, 26, '#2a5a48', 1, -4], [235, 44, '#3a4a86', 5, -6], [300, 66, '#5a3a86', 9, -8]] as const) {
     const pos: number[] = [], c: number[] = [], idx: number[] = [], n = 140, k = new THREE.Color(col), t = new THREE.Color();
     for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2, y = h * (0.45 + 0.28 * Math.sin(a * 4 + seed) + 0.16 * Math.sin(a * 9 + seed * 2) + 0.08 * Math.sin(a * 31 + seed)); for (let j = 0; j < 3; j++) { pos.push(Math.cos(a) * r * (1 - j * 0.02), base + (Math.max(4, y) - base) * (1 - j / 2), Math.sin(a) * r * (1 - j * 0.02)); t.copy(k).multiplyScalar(1.15 - j * 0.25); c.push(t.r, t.g, t.b); if (i < n && j < 2) { const q = i * 3 + j; idx.push(q, q + 1, q + 3, q + 3, q + 1, q + 4); } } }
-    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); q.setIndex(idx); q.computeVertexNormals(); const m = new THREE.Mesh(q, paint({ size: 7, hue: 0.45, bump: 0, side: THREE.DoubleSide })); m.frustumCulled = false; g.add(m);
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); q.setIndex(idx); q.computeVertexNormals(); const m = new THREE.Mesh(q, paint({ size: 7, bump: 0, kind: 'plain', side: THREE.DoubleSide })); m.frustumCulled = false; g.add(m);
   }
   return g;
 }
@@ -205,10 +201,10 @@ function hall() {
   const chair = (x: number, z: number, ry: number, c = '#8a2a1c') => { const M = (px: number, py: number, pz: number, sx: number, sy: number, sz: number, k: string) => b.add(new THREE.BoxGeometry(sx, sy, sz), k, new THREE.Matrix4().multiplyMatrices(at(x, 0, z, 0, ry), at(px, py, pz))); M(0, 0.47, 0, 0.55, 0.1, 0.55, c); M(0, 0.95, -0.25, 0.5, 0.75, 0.08, c); for (const p of [-0.24, 0.24]) { M(p, 0.7, -0.25, 0.07, 1.4, 0.07, '#4a2014'); M(p, 0.22, 0.23, 0.06, 0.44, 0.06, '#4a2014'); } };
   for (const z of [-3, -0.5, 2]) { chair(X - 1.75, z + 0.9, Math.PI / 2); chair(X + 1.75, z + 0.9, -Math.PI / 2); } chair(X, 5.4, Math.PI, '#c8882c');
   for (let i = 0; i < 12; i++) b.box(0.3, 0.012, 0.42, '#e8dcc0', X + (hash(i) - 0.5) * 1.8, 0.905 + i * 0.001, -4 + i * 0.72, hash(i + 4) * 3);
-  const m = b.mesh(paint({ size: 0.4, hue: 0.3, tone: 0.4 })); g.add(m);
+  const m = b.mesh(paint({ size: 0.4, tone: 0.4 })); g.add(m);
   const map = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 3.15), new THREE.MeshStandardMaterial({ map: africa(), roughness: 0.9 })); map.position.set(X, 2.7, -d / 2 + 0.12); g.add(map);
-  const fires: number[][] = []; for (const z of [-2.6, 2.6]) for (let k = 0; k < 8; k++) fires.push([X + Math.cos(k * 0.785) * 0.55, 3.2, z + Math.sin(k * 0.785) * 0.55, 0.12]); const br = new Batch(); for (const z of [-2.6, 2.6]) { br.add(new THREE.TorusGeometry(0.55, 0.035, 8, 30), '#d0a040', at(X, 3.12, z, Math.PI / 2)); br.box(0.03, 1.5, 0.03, '#d0a040', X, 3.85, z); } g.add(br.mesh(paint({ metal: 0.7, rough: 0.4, hue: 0.2 })), flames(fires));
-  for (const [z, i] of [[-2.6, 16], [2.6, 16]]) { const l = new THREE.PointLight('#ffb870', i, 12, 1.7); l.position.set(X, 2.9, z); g.add(l); } const l = new THREE.PointLight('#ffd8a0', 7, 6, 1.6); l.position.set(X, 3.4, -4.6); g.add(l);
+  const fires: number[][] = []; for (const z of [-2.6, 2.6]) for (let k = 0; k < 8; k++) fires.push([X + Math.cos(k * 0.785) * 0.55, 3.2, z + Math.sin(k * 0.785) * 0.55, 0.12]); const br = new Batch(); for (const z of [-2.6, 2.6]) { br.add(new THREE.TorusGeometry(0.55, 0.035, 8, 30), '#d0a040', at(X, 3.12, z, Math.PI / 2)); br.box(0.03, 1.5, 0.03, '#d0a040', X, 3.85, z); } g.add(br.mesh(paint({ metal: 0.7, rough: 0.4,  })), flames(fires));
+  for (const [z, i] of [[-2.6, 34], [2.6, 34]]) { const l = new THREE.PointLight('#ffcf98', i, 16, 1.5); l.position.set(X, 2.9, z); g.add(l); } const l = new THREE.PointLight('#ffe2b8', 14, 8, 1.6); l.position.set(X, 3.4, -4.6); g.add(l);
   return g;
 }
 
@@ -217,7 +213,7 @@ export interface Place { root: THREE.Group; casters: Set<THREE.Object3D>; bake: 
 export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
   const root = new THREE.Group();
   if (room) { root.add(hall()); litAll(root); return { root, casters: new Set(), bake: 'room', fires: [], update() {}, dispose: () => drop(root) }; }
-  const solid = paint({ size: 0.5, hue: 0.42, tone: 0.5 }), straw = paint({ size: 0.42, hue: 0.4, tone: 0.75, bump: 1.6 }), metal = paint({ size: 0.16, hue: 0.22, tone: 0.4, metal: 0.8, rough: 0.42, bump: 0.6 }), leaf = paint({ size: 0.42, hue: 0.5, tone: 0.8, bump: 1.5, sway: true, side: THREE.DoubleSide });
+  const solid = paint({ size: 0.5, tone: 0.33 }), straw = paint({ size: 0.42, tone: 0.75, bump: 1.6, kind: 'straw' }), metal = paint({ size: 0.16, tone: 0.4, metal: 0.8, rough: 0.42, bump: 0.6 }), leaf = foliage();
   const b = new Batch(), roofs = new Batch(), bronze = new Batch(), walls = new Batch(), town = new Batch(), townRoofs = new Batch();
   const span = 52 - 7.8; rampart(walls, span, -(7.8 + span / 2), 42.5, Math.PI); rampart(walls, span, 7.8 + span / 2, 42.5, Math.PI);
   for (let i = 0; i < WALL.length - 1; i++) { const [ax, az] = WALL[i], [bx, bz] = WALL[i + 1], l = Math.hypot(bx - ax, bz - az); rampart(walls, l + 1.6, (ax + bx) / 2, (az + bz) / 2, Math.atan2(-(az - bz) / l, -(bx - ax) / l)); }
@@ -228,8 +224,8 @@ export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
   const wall = walls.mesh(solid), farG = farHouse(), lampFlames: number[][] = LAMPS.map(([x, z]) => [x, 2.52, z, 0.5]);
   gatehouse(b, roofs); palace(b, roofs, bronze); houses(town, townRoofs); market(town); foundry(town, bronze); LAMPS.forEach(([x, z]) => lamp(b, bronze, x, z));
   const water = new THREE.Mesh(new THREE.PlaneGeometry(300, 340).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#0f4a3a', roughness: 0.14, metalness: 0.2 })); water.position.set(0, -2.1, 0);
-  root.add(ground(), water, wall, b.mesh(solid), roofs.mesh(straw), bronze.mesh(metal), town.mesh(solid), townRoofs.mesh(straw), horizon(), bats(), flames(lampFlames));
-  const tint = (i: number) => new THREE.Color().setHSL(0.2 + hash(i) * 0.16, 0.45, 0.62 + hash(i + 3) * 0.3), extra: THREE.Matrix4[] = [];
+  root.add(ground(), water, wall, b.tiles(solid), roofs.tiles(straw), bronze.tiles(metal), town.tiles(solid), townRoofs.tiles(straw), horizon(), bats(), flames(lampFlames));
+  const tint = (i: number) => new THREE.Color().setHSL(0.17 + hash(i) * 0.12, 0.3, 0.6 + hash(i + 3) * 0.28), extra: THREE.Matrix4[] = [];
   for (let i = 0; i < 420; i++) { const a = i * 2.39996, r = 82 + hash(i) * 92, x = Math.cos(a) * r, z = Math.sin(a) * r + 20, h = 13 + hash(i + 9) * 13; if (beyond(x, z) < 21 || (Math.abs(x) < 72 && z > 0 && z < 132)) continue; extra.push(at(x, -0.8, z, 0, i, 0, [h * (0.85 + hash(i + 21) * 0.5), h, h * (0.85 + hash(i + 33) * 0.5)])); }
   const near = TREES.map(([x, z, h, k], i) => at(x, 0, z, (hash(i + 40) - 0.5) * 0.07, k * 6.3, (hash(i + 50) - 0.5) * 0.07, [h * (0.88 + hash(i + 60) * 0.34), h * (0.9 + hash(i + 70) * 0.25), h * (0.88 + hash(i + 80) * 0.34)])); const t0 = treeGeometry(1), t1 = treeGeometry(4.2), shapes = [t0, t1, treeGeometry(7.7), treeGeometry(11.3)], tf2 = treeGeometry(9.1, true);
   // Grouped by area, so trees behind the camera or outside the shadow are skipped.
@@ -237,10 +233,8 @@ export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
   for (const g of areas(near, spot)) shapes.forEach((shape, k) => { const l = g.filter((m) => Math.floor(hash(m.elements[12] * 1.7 + m.elements[14]) * 4) === k); if (l.length) root.add(instanced(shape, leaf, l, tint)); }); for (const g of areas(extra, spot)) [tf, tf2].forEach((shape, k) => { const l = g.filter((_, i) => i % 2 === k); if (l.length) root.add(instanced(shape, leaf, l, tint, false)); });
   for (const g of areas(LOTS, (q) => q)) root.add(instanced(farG, solid, g.map(([x, z]) => at(x + (hash(x + z) - 0.5) * 1.4, 0, z + (hash(x * 3 + z) - 0.5), 0, hash(x - z) > 0.5 ? Math.PI : 0, 0, [0.92 + hash(x * 7 + z) * 0.16, 0.9 + hash(x + z * 5) * 0.25, 0.92 + hash(x * 2 + z * 3) * 0.14])), (i) => new THREE.Color().setScalar(0.86 + hash(i * 3.3) * 0.24), false));
   root.add(instanced(palmGeometry(0.4), leaf, PALMS.map(([x, z, h], i) => at(x, 0, z, 0, i * 1.7, 0, [h / 8, h / 8, h / 8])), tint));
-  const blade: number[] = []; for (let k = 0; k < 7; k++) { const a = k * 0.9, l = 0.35 + hash(k) * 0.4; blade.push(Math.cos(a) * 0.05 - 0.035, 0, Math.sin(a) * 0.05, Math.cos(a) * 0.05 + 0.035, 0, Math.sin(a) * 0.05, Math.cos(a) * 0.25, l, Math.sin(a) * 0.25); }
-  const tuftG = new THREE.BufferGeometry(); tuftG.setAttribute('position', new THREE.Float32BufferAttribute(blade, 3)); tuftG.setAttribute('normal', new THREE.Float32BufferAttribute(blade.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); tuftG.setAttribute('color', new THREE.Float32BufferAttribute(blade.map(() => 1), 3));
-  const tufts: THREE.Matrix4[] = []; for (let i = 0; tufts.length < 2600 && i < 9000; i++) { const x = (hash(i * 1.3) - 0.5) * 96, z = 60.5 + hash(i * 2.1 + 5) * 72; if (Math.abs(x) < 4.6 + hash(i) * 2 || CAMPS.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 6)) continue; tufts.push(at(x, 0, z, 0, i, 0, 0.8 + hash(i + 7) * 1.1)); }
-  const greens = ['#4a9a2c', '#8ab030', '#d8b838', '#2a7a34', '#c8602a']; root.add(instanced(tuftG, leaf, tufts, (i) => new THREE.Color(greens[Math.floor(hash(i * 5) ** 1.5 * 5)]), false));
+  const tufts: THREE.Matrix4[] = []; for (let i = 0; tufts.length < 2600 && i < 9000; i++) { const x = (hash(i * 1.3) - 0.5) * 96, z = 60.5 + hash(i * 2.1 + 5) * 72; if (Math.abs(x) < 4.6 + hash(i) * 2 || CAMPS.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 6)) continue; { const k = 0.32 + hash(i + 7) ** 2 * 0.6; tufts.push(at(x, 0, z, 0, i, 0, [k * 1.25, k, k * 1.25])); } }
+  const greens = ['#8a9c62', '#7f9560', '#a89c70', '#6c8656', '#94845e']; root.add(instanced(grassGeometry(), leaf, tufts, (i) => new THREE.Color(greens[Math.floor(hash(i * 5) ** 1.5 * 5)]), false));
 
   // Plaques on the gallery columns
   const rel = plaqueTextures(), plate = new THREE.MeshStandardMaterial({ ...rel, metalness: 0.75, roughness: 0.42, normalScale: new THREE.Vector2(1.6, 1.6) });

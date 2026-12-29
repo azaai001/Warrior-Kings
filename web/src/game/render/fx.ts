@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import level from '../world/level.json';
 import type { Arrow, Point } from '../sim/match';
+import { groundAt, rayWorld } from '../sim/collision';
+import { GunFx, normalAt } from './gunfx';
 import { arrowModel, type WeaponParts } from './weaponModels';
 
 const MAX = 700;
@@ -51,11 +53,12 @@ export class Fx {
   private arrows: THREE.Group[] = []; private stuck: THREE.Group[] = []; private lastArrow = new Map<number, THREE.Quaternion>();
   private rings: THREE.Mesh[] = []; private kegMesh: THREE.Group;
   private emberT = 0;
+  private gun = new GunFx((x, z, y) => groundAt(x, z, y, 0.01));
 
   constructor(private parts: WeaponParts, sites: boolean, points: Point[]) {
     this.tracers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.012, 0.012, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.3, 0.9), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }), 24);
     this.tracers.frustumCulled = false; this.tracers.count = 0;
-    this.root.add(this.sparks.points, this.dust.points, this.tracers, this.flash);
+    this.root.add(this.sparks.points, this.dust.points, this.tracers, this.flash, this.gun.root);
     const ring = (x: number, z: number, r: number) => {
       const o = new THREE.Mesh(new THREE.RingGeometry(r - 0.09, r, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#c9c4b8', transparent: true, opacity: 0.55, depthWrite: false }));
       o.position.set(x, 0.045, z); this.root.add(o); return o;
@@ -68,12 +71,19 @@ export class Fx {
     this.kegMesh.add(keg); this.kegMesh.visible = false; this.root.add(this.kegMesh);
   }
 
-  muzzle(at: THREE.Vector3, dir: V3, big: boolean) {
-    this.flash.position.copy(at); this.flash.intensity = big ? 70 : 36;
+  /** `own`: the first-person gun, drawn at 40% size right in front of the eye. */
+  muzzle(at: THREE.Vector3, dir: V3, big: boolean, own = false) {
+    this.flash.position.copy(at); this.flash.intensity = big ? 95 : 55; this.gun.flash(at, dir, (big ? 0.75 : 0.42) * (own ? 0.4 : 1));
     const p: V3 = [at.x, at.y, at.z];
-    this.sparks.emit(p, [0, 0, 0], [6, 3.1, 1.1], 1, big ? 0.62 : 0.36, 0.05, 0);
+    this.sparks.emit(p, [0, 0, 0], [3, 1.6, 0.6], 0.6, (big ? 0.5 : 0.3) * (own ? 0.5 : 1), 0.05, 0);
     for (let i = 0; i < (big ? 14 : 4); i++) this.sparks.emit(p, [dir[0] * 9 + rnd(2), dir[1] * 9 + rnd(2), dir[2] * 9 + rnd(2)], [4, 1.8, 0.5], 1, 0.022, 0.09 + Math.random() * 0.14, 4);
-    for (let i = 0; i < (big ? 8 : 1); i++) this.dust.emit(p, [dir[0] * (1 + Math.random() * 2.4) + rnd(0.3), 0.25 + rnd(0.2), dir[2] * (1 + Math.random() * 2.4) + rnd(0.3)], [0.42, 0.42, 0.43], big ? 0.26 : 0.035, big ? 0.14 : 0.07, (big ? 0.8 : 0.3) + Math.random() * 0.5, -0.1, 0.5);
+    for (let i = 0; i < (big ? 8 : 2); i++) this.dust.emit(p, [dir[0] * (1 + Math.random() * 2.4) + rnd(0.3), 0.25 + rnd(0.2), dir[2] * (1 + Math.random() * 2.4) + rnd(0.3)], [0.42, 0.42, 0.43], big ? 0.26 : 0.06, big ? 0.14 : 0.07, (big ? 0.8 : 0.3) + Math.random() * 0.5, -0.1, 0.5);
+  }
+  shell(at: THREE.Vector3, dir: V3) { this.gun.shell(at, dir, 0.4); }
+  /** Leave a hole where a bullet from `o` met the castle. */
+  mark(o: V3, h: V3) {
+    const d: V3 = [h[0] - o[0], h[1] - o[1], h[2] - o[2]], t = Math.hypot(...d); if (t < 0.05 || t > 118) return;
+    const n = normalAt(o, [d[0] / t, d[1] / t, d[2] / t], t, (q) => rayWorld(...o, ...q, 120)); if (n) this.gun.hole(h, n);
   }
   tracer(from: THREE.Vector3, to: V3) { this.shots.push({ from: from.clone(), to: new THREE.Vector3(...to), t: 0 }); if (this.shots.length > 24) this.shots.shift(); }
   impact(h: V3, from: V3, flesh: boolean) {
@@ -127,6 +137,6 @@ export class Fx {
       const t = level.torches[Math.floor(Math.random() * level.torches.length)];
       if (t.power > 1.3) { this.sparks.emit([t.p[0] + rnd(0.3), t.p[1] + 0.3, t.p[2] + rnd(0.3)], [0.4 + rnd(0.4), 1 + Math.random(), rnd(0.4)], [3, 1, 0.2], 1, 0.02, 1.6, -0.3); this.dust.emit([t.p[0], t.p[1] + 0.8, t.p[2]], [0.4, 0.9, 0.12], [0.13, 0.13, 0.14], 0.13, 0.5, 3.2, 0, 0.55); }
     }
-    this.sparks.update(dt); this.dust.update(dt);
+    this.sparks.update(dt); this.dust.update(dt); this.gun.update(dt);
   }
 }

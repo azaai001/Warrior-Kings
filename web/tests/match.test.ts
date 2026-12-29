@@ -36,7 +36,7 @@ describe('weapons', () => {
     a.body.yaw = Math.PI;
     for (let i = 0; i < 60; i++) { m.pushCmd(a, cmd(a, { yaw: Math.PI, b: Btn.fire })); m.step(); }
     const shots = m.events.filter((e) => e.e === 'shot').length;
-    expect(shots).toBeGreaterThanOrEqual(9); expect(shots).toBeLessThanOrEqual(11);
+    expect(shots).toBe(12); // 720 a minute
     for (let i = 0; i < 180; i++) { m.pushCmd(a, cmd(a, { yaw: Math.PI, b: Btn.fire })); m.step(); }
     expect(m.events.filter((e) => e.e === 'shot').length).toBe(30);
     expect(a.body.reloadT).toBeGreaterThan(0);

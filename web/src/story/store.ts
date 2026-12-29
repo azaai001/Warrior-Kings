@@ -4,7 +4,7 @@ import type { Choice, Line, Weapon } from './sim/world';
 export interface Hud {
   hp: number; weapon: Weapon; arms: Weapon[]; mag: number; reserve: number; reload: number; task: string; left: number; prompt: string | null; boss: { name: string; hp: number } | null; hold: number;
   mask: 'none' | 'warrior' | 'idia'; horn: boolean; hornRest: number; vanishRest: number; pauseRest: number; vanish: number; pause: number; aiming: boolean; /** A foe is close enough to lock on to. */ near: boolean; lock: boolean; ghost: boolean; fallen: boolean;
-  line: Line | null; lineKey: string; choice: Choice[] | null; tell: string | null; marks: number;
+  line: Line | null; /** Whose recording to play for `line`. */ voice: string; lineKey: string; choice: Choice[] | null; tell: string | null; marks: number;
 }
 interface Story {
   screen: 'title' | 'playing' | 'end'; chapter: number; ready: boolean; loaded: number; error: string | null; paused: boolean; locked: boolean;
