@@ -18,22 +18,24 @@ export function Hud() {
   return (
     <div className="hud pointer-events-none fixed inset-0 z-10 select-none">
       <div className={`markers absolute inset-0 overflow-hidden ${over ? 'hidden' : ''}`} ref={(el) => { rt.markers = el; }} />
-      <div ref={(el) => { live2d.compass = el; }} className="absolute top-1/2 left-1/2 size-64 opacity-0"><div className="mx-auto h-3 w-20 bg-theirs [clip-path:polygon(50%_0,100%_100%,50%_65%,0_100%)]" /></div>
+      <div ref={(el) => { live2d.compass = el; }} className="hurt-arcs" aria-hidden />
       <div ref={(el) => { live2d.hit = el; }} className="absolute top-1/2 left-1/2 size-7 opacity-0" aria-hidden><svg viewBox="0 0 28 28" stroke="currentColor" strokeWidth="2.4"><path d="M3 3l7 7M25 3l-7 7M3 25l7-7M25 25l-7-7" /></svg></div>
       {h && over && <Board over h={h} />}
       {h && !over && <>
         {h.scoped && <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0,transparent_37vmin,#050607_38vmin)]"><div className="absolute top-1/2 left-1/2 h-px w-[74vmin] -translate-x-1/2 bg-black/80" /><div className="absolute top-1/2 left-1/2 h-[74vmin] w-px -translate-y-1/2 bg-black/80" /></div>}
         {h.alive && !h.scoped && <Crosshair h={h} />}
+        {h.alive && h.foe && <p className="absolute top-[calc(50%+2.4rem)] left-1/2 -translate-x-1/2 text-lg leading-none font-bold whitespace-nowrap text-theirs">{h.foe}</p>}
+        {guide && h.alive && !h.can && h.cover && <p className={`${PANEL} absolute top-[68%] left-1/2 -translate-x-1/2 px-3 py-1 text-lg leading-tight whitespace-nowrap short:text-base`}>{h.cover === 'near' ? <>{!touch && <b className="mr-2 bg-frost px-1.5 text-night">C</b>}{touch ? 'Crouch to take cover' : 'Take cover'}</> : 'In cover. Aim to look over'}</p>}
         <Top h={h} mode={mode} />
         <Feed />
         {guide && h.alive && !h.scoped && <div id="arena-edge" className="way-edge" style={{ display: 'none' }} aria-hidden />}
         <Announce />
         {h.can && h.alive && <div className="absolute top-[62%] left-1/2 w-60 -translate-x-1/2 text-center">{!touch && <p>Hold F to {h.can === 'plant' ? 'plant the keg' : 'defuse'}</p>}{h.use > 0 && <div className="mt-2 h-2 bg-night/70"><div className="h-full bg-ember" style={{ width: `${h.use * 100}%` }} /></div>}</div>}
-        {!h.alive && <div className="absolute top-[58%] w-full text-center"><p className="font-display text-5xl">You have fallen</p><p className="mt-1 text-lg">{m.respawn > 0 ? (h.respawn > 0 ? `Back in ${h.respawn}` : 'Returning') : 'Watch for the next round'}</p></div>}
+        {!h.alive && <div className="absolute top-[58%] w-full text-center"><p className="font-display text-5xl">You have fallen</p>{h.killer && <p className="mt-1 text-xl font-bold text-theirs">{h.killer}</p>}<p className="mt-1 text-lg">{m.respawn > 0 ? (h.respawn > 0 ? `Back in ${h.respawn}` : 'Returning') : 'Watch for the next round'}</p></div>}
         {h.alive && <Vitals h={h} />}
         {touch && <Touch h={h} />}
         {board && <Board over={false} h={h} />}
-        <p className="absolute bottom-2 left-1/2 -translate-x-1/2 text-xs text-frost/60 tabular-nums">{h.fps} FPS{online && `, ${h.ping} ms`}</p>
+        {online && <p className="absolute bottom-2 left-1/2 -translate-x-1/2 text-sm tabular-nums">{h.ping} ms</p>}
       </>}
     </div>
   );
@@ -41,41 +43,60 @@ export function Hud() {
 
 function Crosshair({ h }: { h: H }) {
   if (h.melee) return <div className="absolute top-1/2 left-1/2 size-1.5 -translate-1/2 rounded-full bg-frost" />;
-  const gap = 4 + h.spread * (document.getElementById('stage')?.clientHeight ?? innerHeight) * 0.75, bar = 'absolute bg-frost shadow-[0_0_2px_#000]';
+  const sights = h.ads > 0.6 && !h.weapon.includes('Warbow'), tint = h.foe ? 'bg-theirs' : 'bg-frost';
+  if (sights) return <div className={`absolute top-1/2 left-1/2 size-1.5 -translate-1/2 rounded-full shadow-[0_0_3px_#000] ${h.foe ? 'bg-theirs' : 'bg-ember'}`} />;
+  const gap = 4 + h.spread * (document.getElementById('stage')?.clientHeight ?? innerHeight) * 0.75, bar = `absolute ${tint} shadow-[0_0_2px_#000]`;
   return (
-    <div className="absolute top-1/2 left-1/2 transition-opacity duration-100" style={{ opacity: h.ads > 0.6 && !h.weapon.includes('Warbow') ? 0 : 0.9 }}>
+    <div className="absolute top-1/2 left-1/2 opacity-90">
       <i className={`${bar} h-0.5 w-2.5 -translate-y-1/2`} style={{ left: gap }} /><i className={`${bar} h-0.5 w-2.5 -translate-y-1/2`} style={{ right: gap }} />
       <i className={`${bar} h-2.5 w-0.5 -translate-x-1/2`} style={{ top: gap }} /><i className={`${bar} h-2.5 w-0.5 -translate-x-1/2`} style={{ bottom: gap }} />
     </div>
   );
 }
 
+const PANEL = 'bg-night/85 [text-shadow:none]';
+
+/** Score, clock and what is being fought over, in one panel. */
 function Top({ h, mode }: { h: H; mode: keyof typeof MODES }) {
   const guide = useGame((s) => s.settings.guide), roster = useGame((s) => s.roster), m = MODES[mode], mine = h.myTeam === 1 ? 1 : 0;
   const best = [...roster].sort((a, b) => b.kills - a.kills), my = roster.find((r) => r.id === h.me);
   const left = m.teams ? h.scores[mine] : my?.kills ?? 0, right = m.teams ? h.scores[1 - mine] : best.find((r) => r.id !== h.me)?.kills ?? 0;
+  const c = (t: number) => (t < 0 ? 'var(--color-frost)' : t === h.myTeam ? 'var(--color-ours)' : 'var(--color-theirs)'), held = (t: number) => (t < 0 ? 'held by nobody' : t === h.myTeam ? 'held by your house' : 'held by the enemy');
+  const bar = (n: number, cls: string) => <div className="flex h-1.5 flex-1 bg-frost/20"><div className={cls} style={{ width: `${Math.min(1, n / m.limit) * 100}%` }} /></div>, label = 'sr-only text-base leading-none md:not-sr-only';
   return (
-    <div className="absolute top-3 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1 pt-[var(--safe-top)]">
-      <div className="flex items-center gap-5 tabular-nums"><span className="w-14 text-right text-4xl font-bold text-ours">{left}</span><span className={`text-2xl ${h.keg ? 'text-theirs' : ''}`}>{clock(h.timer)}</span><span className="w-14 text-4xl font-bold text-theirs">{right}</span></div>
-      <p className="text-sm whitespace-nowrap">{mode === 'snd' ? (h.keg ? `Keg burning at ${h.keg}` : h.attackers === h.myTeam ? 'Plant the keg at A or B' : 'Defend A and B') : m.teams ? `${TEAM_NAMES[mine]}, first to ${m.limit}` : `First to ${m.limit}`}</p>
-      {guide && h.alive && <p id="arena-way" className="invisible flex items-center gap-2 text-lg font-bold whitespace-nowrap text-ember"><svg viewBox="0 0 24 24" className="size-6 shrink-0" fill="currentColor" stroke="#0d1014" strokeWidth="1.5" strokeLinejoin="round" aria-hidden><path d="M12 2 21 20 12 15.500 3 20z" /></svg><span /></p>}
-      {h.points.length > 0 && <div className="mt-1 flex gap-3">{h.points.map((p) => { const c = (t: number) => (t < 0 ? '#d9d4c8' : t === h.myTeam ? 'var(--color-ours)' : 'var(--color-theirs)'); return <div key={p.id} className="relative grid size-8 place-items-center border-2 bg-night/60 font-bold" style={{ borderColor: c(p.owner), color: c(p.owner) }}><div className="absolute inset-x-0 bottom-0 opacity-35" style={{ height: `${p.progress * 100}%`, background: c(p.by) }} /><span className="relative">{p.id}</span></div>; })}</div>}
+    <div className="absolute top-[max(0.6rem,var(--safe-top))] left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
+      <div className={`${PANEL} w-[clamp(15rem,38cqw,26rem)] px-3 pt-2 pb-2.5`}>
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center leading-none tabular-nums">
+          <p className="flex items-baseline gap-2 text-ours"><b className="text-4xl leading-none short:text-3xl">{left}</b><span className={label}>{m.teams ? 'Your house' : 'You'}</span></p>
+          <b className={`text-3xl leading-none short:text-2xl ${h.keg ? 'text-theirs' : ''}`}>{clock(h.timer)}</b>
+          <p className="flex flex-row-reverse items-baseline gap-2 text-theirs"><b className="text-4xl leading-none short:text-3xl">{right}</b><span className={label}>{m.teams ? 'Enemy' : 'Best rival'}</span></p>
+        </div>
+        <div className="mt-2 flex items-center gap-2.5">
+          {bar(left, 'ml-auto bg-ours')}
+          {h.points.length > 0 && <div className="flex gap-1.5">{h.points.map((p) => <div key={p.id} role="img" aria-label={`${p.id}, ${held(p.owner)}`} className="relative grid size-7 place-items-center border-2 leading-none font-bold short:size-6" style={{ borderColor: c(p.owner), color: p.progress > 0.5 ? 'var(--color-night)' : c(p.owner) }}><div className="absolute inset-x-0 bottom-0" style={{ height: `${p.progress * 100}%`, background: c(p.by) }} /><span className="relative">{p.id}</span></div>)}</div>}
+          {bar(right, 'bg-theirs')}
+        </div>
+        {mode === 'snd' && <p className="mt-2 text-center leading-none">{h.keg ? `Keg burning at ${h.keg}` : h.attackers === h.myTeam ? 'Plant the keg at A or B' : 'Defend A and B'}</p>}
+      </div>
+      {guide && h.alive && <p id="arena-way" className="invisible flex items-center gap-2 px-3 py-1 text-lg leading-tight font-bold whitespace-nowrap short:text-base"><svg viewBox="0 0 24 24" className="size-5 shrink-0 text-night" fill="currentColor" aria-hidden><path d="M12 2 21 20 12 15.500 3 20z" /></svg><span className="text-night" /></p>}
     </div>
   );
 }
 
 function Vitals({ h }: { h: H }) {
+  const low = h.hp < FULL_HP * 0.35, busy = h.reloading || h.charge;
   return (
     <>
-      <div className="absolute bottom-6 left-6 w-52 pb-[var(--safe-bottom)] pointer-coarse:top-[max(0.75rem,var(--safe-top))] pointer-coarse:left-[max(1.5rem,var(--safe-left))] pointer-coarse:bottom-auto pointer-coarse:w-32">
-        <div className="text-4xl font-bold tabular-nums">{h.hp}</div>
-        <div className="mt-1 h-2 bg-night/70"><div className={`h-full transition-[width] ${h.hp < FULL_HP * 0.35 ? 'bg-theirs' : 'bg-frost'}`} style={{ width: `${(h.hp / FULL_HP) * 100}%` }} /></div>
-        {h.shield && <p className="mt-1 text-sm text-ours">Spawn protection</p>}
+      <div className={`${PANEL} absolute bottom-[max(1.4rem,var(--safe-bottom))] left-[max(1.4rem,var(--safe-left))] w-68 px-4 pt-3 pb-4 pointer-coarse:top-[max(0.6rem,var(--safe-top))] pointer-coarse:bottom-auto pointer-coarse:w-38 pointer-coarse:px-3 pointer-coarse:py-2`}>
+        <p className="flex items-baseline gap-2"><b className={`text-5xl leading-none tabular-nums pointer-coarse:text-3xl pointer-coarse:leading-none ${low ? 'text-theirs' : ''}`}>{h.hp}</b><span className="text-ash">health</span></p>
+        <div className="mt-2 grid grid-cols-4 gap-0.75">{[0, 1, 2, 3].map((i) => <div key={i} className="h-3.5 bg-frost/20 pointer-coarse:h-2.5"><div className={`h-full ${low ? 'bg-theirs' : 'bg-frost'}`} style={{ width: `${Math.max(0, Math.min(1, (h.hp / FULL_HP) * 4 - i)) * 100}%` }} /></div>)}</div>
+        {h.shield && <p className="mt-1 leading-tight text-ours pointer-coarse:text-sm">Spawn protection</p>}
       </div>
-      <div className="absolute right-6 bottom-6 text-right pb-[var(--safe-bottom)] pointer-coarse:top-[max(0.75rem,var(--safe-top))] pointer-coarse:right-[calc(4.25rem+var(--safe-right))] pointer-coarse:bottom-auto">
-        {!h.melee && <div className="tabular-nums"><span className={`text-5xl font-bold ${h.mag === 0 ? 'text-theirs' : ''}`}>{h.mag}</span><span className="text-2xl text-frost/75"> / {h.reserve}</span></div>}
-        <p className="text-lg">{h.weapon}</p><p className="text-sm text-frost/65 pointer-coarse:hidden">{h.other}</p>
-        {(h.reloading > 0 || h.charge > 0) && <div className="mt-1 ml-auto h-1.5 w-40 bg-night/70"><div className="h-full bg-ember" style={{ width: `${(h.reloading || h.charge) * 100}%` }} /></div>}
+      {/* On a touch screen the ammunition is a button, see Touch. */}
+      <div className={`${PANEL} absolute right-[max(1.4rem,var(--safe-right))] bottom-[max(1.4rem,var(--safe-bottom))] px-4 py-3 text-right pointer-coarse:hidden`}>
+        {!h.melee && <p className="mb-2 leading-none tabular-nums"><b className={`text-6xl leading-none ${h.mag === 0 ? 'text-theirs' : ''}`}>{h.mag}</b><span className="text-2xl text-ash"> / {h.reserve}</span></p>}
+        <p className="flex justify-end gap-1.5"><b className="bg-frost px-3 py-1 text-night">{h.weapon}</b><span className="bg-frost/15 px-3 py-1">{h.other}</span></p>
+        <div className={`mt-2 h-1.5 bg-frost/20 ${busy > 0 ? '' : 'invisible'}`}><div className="h-full bg-ember" style={{ width: `${busy * 100}%` }} /></div>
       </div>
     </>
   );
@@ -83,7 +104,7 @@ function Vitals({ h }: { h: H }) {
 
 function Feed() {
   const feed = useGame((s) => s.feed), team = useGame((s) => s.hud?.myTeam);
-  return <ul className="absolute top-3 right-4 flex flex-col items-end gap-1 text-sm pointer-coarse:top-[calc(5rem+var(--safe-top))] pointer-coarse:right-auto pointer-coarse:left-[max(1.5rem,var(--safe-left))] pointer-coarse:items-start">{feed.map((f) => <li key={f.key} className={`px-2 py-0.5 ${f.mine ? 'bg-night/75' : 'bg-night/35'}`}><b className={f.byTeam === team ? 'text-ours' : 'text-theirs'}>{f.by}</b> <span className="text-frost/75">{f.weapon}{f.head && ', headshot'}</span> <b className={f.toTeam === team ? 'text-ours' : 'text-theirs'}>{f.to}</b></li>)}</ul>;
+  return <ul className="absolute top-3 right-4 flex flex-col items-end gap-1 text-base short:text-sm pointer-coarse:top-[calc(5.6rem+var(--safe-top))] pointer-coarse:right-auto pointer-coarse:left-[max(1.5rem,var(--safe-left))] pointer-coarse:items-start">{feed.map((f) => <li key={f.key} className={`px-2 py-0.5 [text-shadow:none] ${f.mine ? 'bg-night/90' : 'bg-night/65'}`}><b className={f.byTeam === team ? 'text-ours' : 'text-theirs'}>{f.by}</b> <span className="text-ash">{f.weapon}{f.head && ', headshot'}</span> <b className={f.toTeam === team ? 'text-ours' : 'text-theirs'}>{f.to}</b></li>)}</ul>;
 }
 
 function Announce() {
@@ -106,7 +127,7 @@ function Board({ over, h }: { over: boolean; h: H }) {
       <div className="flex w-full max-w-xl flex-col gap-6">
         {over && <h2 className="font-display text-7xl">{tie ? 'Stalemate' : won ? 'Victory' : 'Defeat'}</h2>}
         {teams ? [h.myTeam, 1 - h.myTeam].map((t) => <div key={t}>{table(sorted.filter((r) => r.team === t), TEAM_NAMES[t as 0 | 1], t === h.myTeam ? 'text-ours' : 'text-theirs')}</div>) : table(sorted)}
-        {over && <div className="flex flex-wrap items-center gap-5"><button onClick={quit} className="bg-ember px-7 py-3 text-xl font-bold text-night hover:bg-[#f5a066]">Back to the hall</button><p className="text-ash">{me ? `${me.score} score earned. ` : ''}{online && 'The next match starts shortly.'}</p></div>}
+        {over && <div className="flex flex-wrap items-center gap-5"><button onClick={quit} className="bg-ember px-7 py-3 text-xl font-bold text-night hover:bg-[#f0b75f]">Back to the hall</button><p className="text-ash">{me ? `${me.score} score earned. ` : ''}{online && 'The next match starts shortly.'}</p></div>}
       </div>
     </div>
   );
@@ -129,21 +150,22 @@ function Touch({ h }: { h: H }) {
     <div className="controls arena" onContextMenu={(e) => e.preventDefault()}>
       <div className="pointer-events-auto absolute inset-y-0 right-0 w-1/2 touch-none" onPointerDown={look.down} onPointerMove={look.move} onPointerUp={(e) => look.up(e.pointerId)} onPointerCancel={(e) => look.up(e.pointerId)} />
       <div className="pointer-events-auto absolute bottom-0 left-0 h-3/5 w-2/5 touch-none" onPointerDown={(e) => { stick.current = { id: e.pointerId, ...at(e) }; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}>
-        <div className="absolute bottom-10 left-10 grid size-28 place-items-center rounded-full border border-frost/30 bg-night/30"><div ref={knob} className="size-12 rounded-full bg-frost/45" /></div>
+        <div className="absolute bottom-10 left-10 grid size-28 place-items-center rounded-full border-2 border-frost/60 bg-night/40"><div ref={knob} className="size-12 rounded-full bg-frost/80" /></div>
       </div>
       {h.alive && <>
         <Key slot="main" icon={h.melee ? 'blade' : 'gun'} label="Fire" {...hold(Btn.fire)} />
         {h.melee ? <Key key="cleave" slot="diag" icon="heavy" label="Cleave" {...hold(Btn.aim)} /> : <Key key="aim" slot="diag" icon="aim" label="Aim" {...toggle(Btn.aim)} />}
         <Key slot="top" icon="jump" label="Jump" {...tap(Btn.jump)} />
-        <Key slot="side" icon="crouch" label="Crouch" {...toggle(Btn.crouch)} />
-        {/* Under the ammunition they belong to; Reload only when there is something to load. */}
-        <div className="absolute top-[5.6rem] right-4 flex flex-row-reverse gap-2">
-          <Key slot="row" icon="swap" label={`Swap to ${h.other}`} look={look} press={() => { set(Btn.aim, false); rt.input?.swap(); }} />
-          {h.canReload && <Key slot="row" icon="reload" label="Reload" {...tap(Btn.reload)} />}
-        </div>
+        <Key slot="side" icon="crouch" label="Crouch" look={look} on={h.ducked} press={() => rt.input?.toggleDuck()} />
+        {/* The ammunition is the reload button; it answers only when there is something to load. */}
+        <button aria-label={h.melee ? h.weapon : `${h.canReload ? 'Reload, ' : ''}${h.mag} of ${h.reserve}`} aria-disabled={!h.canReload} onPointerDown={() => { if (h.canReload) rt.input?.latch(Btn.reload); }} className={`${PANEL} pointer-events-auto absolute top-[0.6rem] right-[4.4rem] flex h-14 touch-none items-center gap-2.5 px-3 tabular-nums`}>
+          {h.melee ? <b className="text-lg">{h.weapon}</b> : <><span><b className={`text-3xl leading-none ${h.mag === 0 ? 'text-theirs' : ''}`}>{h.mag}</b><span className="text-lg text-ash"> / {h.reserve}</span></span><span className={h.canReload ? 'text-ember' : 'text-frost/30'}><Icon name="reload" className="size-5.5" /></span></>}
+          {(h.reloading > 0 || h.charge > 0) && <span className="absolute inset-x-0 bottom-0 h-1.5 bg-night"><span className="block h-full bg-ember" style={{ width: `${(h.reloading || h.charge) * 100}%` }} /></span>}
+        </button>
+        <div className="absolute top-[4.4rem] right-3"><Key slot="row" icon="swap" label={`Swap to ${h.other}`} look={look} press={() => { set(Btn.aim, false); rt.input?.swap(); }} /></div>
         {h.can && <Key slot="prompt" label={h.can === 'plant' ? 'Hold to plant the keg' : 'Hold to defuse'} {...hold(Btn.use)} />}
       </>}
-      <button aria-label="Menu" className="pointer-events-auto absolute top-3 right-3 grid size-12 place-items-center rounded-full border border-white/40 bg-night/40" onClick={() => useGame.getState().set({ menuOpen: true })}><Icon name="menu" /></button>
+      <button aria-label="Menu" className="pointer-events-auto absolute top-3 right-3 grid size-12 place-items-center rounded-full border-2 border-frost bg-night/60" onClick={() => useGame.getState().set({ menuOpen: true })}><Icon name="menu" /></button>
     </div>
   );
 }

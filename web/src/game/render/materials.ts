@@ -127,6 +127,23 @@ export function bakedMaterial(tex: Assets['tex'], diff: TextureName, set: 'fight
   return new THREE.MeshStandardMaterial({ map: tex[diff], normalMap: tex[`${set}_nor`], aoMap: arm, roughnessMap: arm, metalnessMap: arm, roughness: 1, metalness: 1, ...props });
 }
 
+/**
+ * Lifts a fighter off the dark stone: a little light of their own, and a coloured edge that grows with distance. It is part
+ * of the surface, so it never shows through a wall.
+ */
+export function outlined<T extends THREE.MeshStandardMaterial>(src: T, foe: boolean): T {
+  const m = src.clone() as T;
+  m.onBeforeCompile = (s: Shader) => {
+    s.uniforms.uRim = { value: foe ? new THREE.Color(1.0, 0.2, 0.09) : new THREE.Color(0.16, 0.42, 1.0) };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim;').replace('#include <opaque_fragment>', `
+      float wkFar = smoothstep(3.0, 20.0, length(vViewPosition)), wkRim = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.4);
+      outgoingLight += diffuseColor.rgb * (0.14 + 0.5 * wkFar) + uRim * (wkRim * (0.25 + 0.4 * wkFar) + 0.025 * wkFar);
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'outlined';
+  return m;
+}
+
 /** Shared by every fighter; mail and fur are tinted per house through vertex colours. */
 export function fighterMaterials(tex: Assets['tex']) {
   const face = (n: 'faceA' | 'faceB' | 'faceC') => new THREE.MeshStandardMaterial({ map: tex[`${n}_diff`], normalMap: tex[`${n}_nor`], color: '#cdbbae', roughness: 0.62, metalness: 0 });

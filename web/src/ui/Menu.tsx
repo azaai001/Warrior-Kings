@@ -1,63 +1,73 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { MATCH_SERVER, play } from '@/game/client/runtime';
 import { useGame } from '@/game/client/store';
 import { MODES, MODE_IDS, type ModeId } from '@/game/sim/modes';
 import { levelProgress } from '@/game/sim/progression';
+import { WEAPONS } from '@/game/sim/weapons';
 import { cloud, type LeaderRow } from '@/lib/cloud';
 import { Armoury } from './Armoury';
 import { SettingsPanel } from './Settings';
 
+/** The same picture as the app icon. */
+const LOGO = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/icon-192.png`;
 const TABS = ['Play', 'Armoury', 'Record', 'Settings'] as const;
+
+const EDGE = 'pl-[max(1.5rem,var(--safe-left))] pr-[max(1.5rem,var(--safe-right))] sm:pl-[max(2.75rem,var(--safe-left))] sm:pr-[max(2.75rem,var(--safe-right))]';
 
 export function Menu() {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Play');
   const { loaded, ready, error, career, set } = useGame();
-  const p = levelProgress(career.xp);
+  const p = levelProgress(career.xp), playing = tab === 'Play';
   return (
-    <main className="fixed inset-0 overflow-y-auto bg-linear-to-r from-night/90 via-night/80 to-night/75 sm:via-night/60 sm:to-transparent">
-      <div className="flex min-h-full w-full max-w-2xl flex-col gap-4 px-[max(1.5rem,var(--safe-left))] py-5 sm:gap-7 short:gap-3 short:py-4 sm:px-12 sm:py-12">
-        <header>
-          <h1 className="font-display text-6xl leading-none sm:text-8xl short:text-5xl">Warrior Kings</h1>
-          <div className="mt-4 flex max-w-sm items-center gap-3">
-            <span className="shrink-0 font-bold">Level {p.level}</span>
-            <div className="h-1.5 flex-1 bg-frost/20"><div className="h-full bg-ember" style={{ width: `${p.fraction * 100}%` }} /></div>
-            <span className="shrink-0 text-sm text-ash tabular-nums">{p.fraction < 1 ? `${p.into} / ${p.need}` : 'Max'}</span>
-          </div>
-        </header>
-        <nav className="flex flex-wrap gap-x-7 gap-y-2" aria-label="Main">
-          {TABS.map((t) => <button key={t} onClick={() => setTab(t)} aria-current={t === tab ? 'page' : undefined} className={`min-h-11 border-b-2 pb-1 text-xl transition-colors ${t === tab ? 'border-ember text-frost' : 'border-transparent text-ash hover:text-frost'}`}>{t}</button>)}
+    <main className={`fixed inset-0 flex flex-col overflow-y-auto ${playing ? 'bg-[linear-gradient(to_bottom,rgb(28_15_12/0.88)_0,rgb(28_15_12/0.2)_28%,rgb(28_15_12/0.38)_48%,rgb(28_15_12/0.82)_72%,rgb(28_15_12/0.96)_100%)]' : 'bg-night/90'}`}>
+      <header className={`${EDGE} flex flex-wrap items-center justify-between gap-x-6 gap-y-1 pt-[max(0.75rem,var(--safe-top))] pb-2 sm:pt-[max(1.25rem,var(--safe-top))] short:pt-[max(0.6rem,var(--safe-top))]`}>
+        <div className="flex items-center gap-3">
+          <img src={LOGO} alt="" width={52} height={52} className="size-13 short:size-10" />
+          <h1 className="font-display text-2xl leading-none md:text-3xl short:text-2xl">Warrior Kings</h1>
+        </div>
+        <nav className="flex gap-x-3 md:gap-x-6" aria-label="Main">
+          {TABS.map((t) => <button key={t} onClick={() => setTab(t)} aria-current={t === tab ? 'page' : undefined} className={`min-h-11 border-b-3 px-1 text-lg transition-colors md:text-xl short:text-lg ${t === tab ? 'border-ember font-bold text-frost' : 'border-transparent text-ash hover:text-frost'}`}>{t}</button>)}
         </nav>
-        {error && <p role="alert" className="flex items-start justify-between gap-4 bg-theirs/20 px-4 py-3">{error}<button onClick={() => set({ error: null })} className="font-bold">Dismiss</button></p>}
-        <section className="flex-1">
-          {tab === 'Play' && <Play />}
-          {tab === 'Armoury' && <Armoury />}
-          {tab === 'Record' && <Record />}
-          {tab === 'Settings' && <SettingsPanel />}
-        </section>
-        {!ready && <div className="max-w-sm" role="status"><div className="mb-1 text-sm text-ash">{loaded < 1 ? `Loading the castle, ${Math.round(loaded * 100)}%` : 'Lighting the torches'}</div><div className="h-1 bg-frost/20"><div className="h-full bg-frost transition-[width]" style={{ width: `${loaded * 100}%` }} /></div></div>}
-      </div>
+        <div className="hidden items-center gap-3 md:flex">
+          <span className="font-bold">Level {p.level}</span>
+          <div className="hidden h-2 w-28 bg-frost/25 lg:block short:hidden"><div className="h-full bg-ember" style={{ width: `${p.fraction * 100}%` }} /></div>
+          <span className="hidden text-ash tabular-nums lg:inline short:hidden">{p.fraction < 1 ? `${p.into} / ${p.need}` : 'Max'}</span>
+        </div>
+      </header>
+      {error && <p role="alert" className="mx-[max(1.5rem,var(--safe-left))] flex items-center justify-between gap-4 bg-theirs px-4 py-2 font-bold text-night">{error}<button onClick={() => set({ error: null })} className="min-h-11 shrink-0 underline underline-offset-4">Dismiss</button></p>}
+      {playing ? <Play armoury={() => setTab('Armoury')} loading={ready ? null : <div className="mt-3 max-w-sm" role="status"><div className="mb-1">{loaded < 1 ? `Loading the castle, ${Math.round(loaded * 100)}%` : 'Lighting the torches'}</div><div className="h-1.5 bg-frost/25"><div className="h-full bg-ember transition-[width]" style={{ width: `${loaded * 100}%` }} /></div></div>} />
+        : <section className={`${EDGE} min-h-0 flex-1 overflow-y-auto pt-5 pb-10`}><div className="max-w-2xl">{tab === 'Armoury' ? <Armoury /> : tab === 'Record' ? <Record /> : <SettingsPanel />}</div></section>}
     </main>
   );
 }
 
-function Play() {
-  const { mode, set, ready, screen } = useGame(), busy = !ready || screen === 'joining';
+const KEYS = [['WASD', 'Move'], ['Shift', 'Sprint'], ['C', 'Crouch, take cover'], ['Space', 'Jump'], ['Left mouse', 'Fire'], ['Right mouse', 'Aim'], ['R', 'Reload'], ['1, 2 or wheel', 'Switch weapon'], ['F', 'Plant or defuse'], ['Tab', 'Scores']];
+
+/** The chosen mode is spelled out over the castle; choosing and starting stay in one row at the foot of the screen, always in view. */
+function Play({ armoury, loading }: { armoury: () => void; loading: ReactNode }) {
+  const { mode, set, ready, screen, loadout } = useGame(), busy = !ready || screen === 'joining', m = MODES[mode];
   return (
-    <div className="flex flex-col gap-4 sm:gap-6">
-      <div role="radiogroup" aria-label="Game mode" className="flex flex-col">
-        {MODE_IDS.map((id: ModeId) => (
-          <button key={id} role="radio" aria-checked={id === mode} onClick={() => set({ mode: id })} className={`border-l-4 px-4 py-1.5 sm:py-3 text-left transition-colors ${id === mode ? 'border-ember bg-frost/10' : 'border-frost/15 hover:bg-frost/5'}`}>
-            <span className="block text-xl font-bold">{MODES[id].name}</span><span className="text-ash">{MODES[id].blurb}</span>
-          </button>
-        ))}
+    <>
+      <div className={`${EDGE} flex min-h-0 flex-1 overflow-y-auto`}>
+        <div className="mt-auto flex w-full items-end justify-between gap-8 py-5 short:py-3">
+          <div>
+            <h2 className="font-display text-[clamp(2.1rem,5.9cqw,4.5rem)] leading-none text-balance">{m.name}</h2>
+            <p className="mt-2 text-lg md:text-xl short:mt-1.5 short:text-lg">{m.blurb}</p>
+            <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 short:mt-0"><span><span className="text-ash">You carry</span> <b>{WEAPONS[loadout.primary.id].name}</b> <span className="text-ash">and</span> <b>{WEAPONS[loadout.secondary.id].name}</b></span><button onClick={armoury} className="min-h-11 border-2 border-ash bg-night/60 px-4 font-bold hover:border-frost short:border-0 short:bg-transparent short:px-1 short:underline short:underline-offset-4">Change</button></p>
+            {loading}
+          </div>
+          <dl aria-label="Controls" className="hidden shrink-0 grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 bg-night/85 px-4 py-3 text-[0.95rem] md:grid short:hidden pointer-coarse:hidden">{KEYS.map(([k, v]) => <div key={k} className="contents"><dt className="font-bold">{k}</dt><dd className="text-ash">{v}</dd></div>)}</dl>
+        </div>
       </div>
-      <div className="flex flex-wrap gap-3">
-        <button disabled={busy} onClick={() => void play(mode, false)} className="bg-ember px-7 py-3 text-xl font-bold text-night transition-colors hover:bg-[#f5a066] disabled:opacity-45">Play against bots</button>
-        {MATCH_SERVER && <button disabled={busy} onClick={() => void play(mode, true)} className="border-2 border-frost/40 px-7 py-3 text-xl font-bold transition-colors hover:border-frost disabled:opacity-45">{screen === 'joining' ? 'Finding a match' : 'Find online match'}</button>}
+      <div className={`${EDGE} flex shrink-0 gap-2 pb-[max(1.25rem,var(--safe-bottom))] sm:gap-3 md:pb-[max(2.25rem,var(--safe-bottom))] short:gap-2 short:pb-[max(1.25rem,var(--safe-bottom))]`}>
+        <div role="radiogroup" aria-label="Game mode" className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-4 md:gap-3 short:gap-2">
+          {MODE_IDS.map((id: ModeId) => <button key={id} role="radio" aria-checked={id === mode} onClick={() => set({ mode: id })} className={`min-h-11 px-2 text-left text-sm sm:min-h-14 sm:px-3 sm:text-base leading-tight font-bold transition-colors md:min-h-20 md:text-xl short:min-h-15 short:px-2 short:text-base ${id === mode ? 'bg-frost text-night' : 'bg-clay hover:bg-[#623a2c]'}`}>{MODES[id].name}</button>)}
+        </div>
+        {MATCH_SERVER && <button disabled={busy} onClick={() => void play(mode, true)} className="min-h-14 border-2 border-frost bg-night/80 px-4 text-lg leading-tight font-bold transition-colors hover:bg-clay disabled:opacity-45 sm:max-w-40 short:max-w-28 short:px-2 short:text-base">{screen === 'joining' ? 'Finding a match' : 'Find online match'}</button>}
+        <button disabled={busy} onClick={() => void play(mode, false)} className="min-h-14 max-w-32 shrink-0 bg-ember px-3 text-lg leading-tight font-bold sm:max-w-none sm:px-6 sm:text-xl text-night transition-colors hover:bg-[#f0b75f] disabled:opacity-45 md:px-9 md:text-2xl short:px-3 short:text-lg">Play against bots</button>
       </div>
-      <p className="hidden max-w-lg text-ash sm:block pointer-coarse:hidden">WASD to move, Shift to sprint, C to crouch or slide, Space to jump. Left mouse fires, right mouse aims, R reloads, 1 and 2 or the wheel switch weapons, F plants and defuses, Tab shows scores.</p>
-    </div>
+    </>
   );
 }
 
@@ -65,7 +75,7 @@ function Record() {
   const { career: c, account } = useGame();
   const [rows, setRows] = useState<LeaderRow[] | null>(null), [failed, setFailed] = useState(false), [email, setEmail] = useState(''), [note, setNote] = useState('');
   useEffect(() => { if (cloud.enabled) cloud.leaderboard().then(setRows).catch(() => setFailed(true)); }, []);
-  const stats: [string, string | number][] = [['Matches', c.matches], ['Wins', c.wins], ['Kills', c.kills], ['Deaths', c.deaths], ['Kills per death', (c.kills / Math.max(1, c.deaths)).toFixed(2)], ['Headshots', c.headshots]];
+  const stats: [string, string | number][] = [['Level', levelProgress(c.xp).level], ['Matches', c.matches], ['Wins', c.wins], ['Kills', c.kills], ['Deaths', c.deaths], ['Kills per death', (c.kills / Math.max(1, c.deaths)).toFixed(2)], ['Headshots', c.headshots]];
   return (
     <div className="flex flex-col gap-8">
       <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-3">{stats.map(([k, v]) => <div key={k}><dt className="text-ash">{k}</dt><dd className="text-3xl font-bold tabular-nums">{v}</dd></div>)}</dl>

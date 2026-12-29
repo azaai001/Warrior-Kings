@@ -1,10 +1,11 @@
-import { groundAt, resolve } from './collision';
+import { coverAhead, groundAt, resolve } from './collision';
 import { BOW, CLEAVE, SLASH_HIT_AT, stats, type GunLoadout, type Loadout, defaultLoadout } from './weapons';
 
 export const TICK = 1 / 60;
 export const RADIUS = 0.36;
 export const MOVE = { walk: 4.1, sprint: 6.3, crouch: 2.0, slide: 8.6, slideTime: 0.75, slideCooldown: 0.5, jump: 5.3, gravity: 15.5, ground: 11, air: 2.2 };
-export const EYE = { stand: 1.66, crouch: 1.08, slide: 0.82 };
+/** Crouched, the top of the head is at 1.1 m, just under the lowest crate that counts as cover. `peek`: eyes above the edge. */
+export const EYE = { stand: 1.66, crouch: 0.92, slide: 0.82, peek: 0.26 };
 
 export const Btn = { jump: 1, crouch: 2, sprint: 4, fire: 8, aim: 16, reload: 32, use: 64, slot1: 128, slot2: 256 } as const;
 
@@ -91,10 +92,16 @@ export function stepMove(p: Body, c: Cmd, l: Loadout, frozen = false) {
   resolve(p, RADIUS);
   const floor = groundAt(p.x, p.z, p.y, RADIUS), ny = p.y + p.vy * dt;
   if (ny <= floor || (p.grounded && p.vy <= 0 && ny - floor < STEP_DOWN)) { p.y = floor; p.vy = 0; p.grounded = true; } else { p.y = ny; p.grounded = false; }
-  const eye = p.stance === 2 ? EYE.slide : p.stance === 1 ? EYE.crouch : EYE.stand;
+  const eye = p.stance === 2 ? EYE.slide : p.stance === 1 ? peekHeight(p, on(Btn.aim) || on(Btn.fire), l) || EYE.crouch : EYE.stand;
   p.eye += (eye - p.eye) * (1 - Math.exp(-14 * dt));
 }
 const STEP_DOWN = 0.3;
+/** Crouched behind something low, aiming or firing raises the eyes just over its edge; letting go drops them again. */
+function peekHeight(p: Body, up: boolean, l: Loadout) {
+  if (!up || p.reloadT > 0 || p.drawT > 0 || stats(held(p, l)).type === 'melee') return 0;
+  const h = coverAhead(p.x, p.z, p.y, p.yaw);
+  return h && Math.min(EYE.stand, h + EYE.peek);
+}
 
 export type Fire =
   | { kind: 'bullet'; spread: [number, number]; kick: [number, number] }
@@ -152,7 +159,7 @@ export function stepWeapon(p: Body, c: Cmd, l: Loadout, fire: (f: Fire) => void,
       // Seeded by sequence number: client and server draw the same bullet.
       const a = hash(c.seq) * Math.PI * 2, r = Math.sqrt(hash(c.seq + 0.5)) * cone;
       const side = Math.sin(p.heat * 1.1 + 0.6) + (hash(c.seq + 0.25) - 0.5) * 0.7;
-      const calm = p.stance === 1 ? 0.8 : 1;
+      const calm = p.stance !== 1 ? 1 : p.eye > EYE.crouch + 0.2 ? 0.65 : 0.8; // steadier crouched, steadiest over cover
       fire({ kind: 'bullet', spread: [Math.cos(a) * r, Math.sin(a) * r], kick: [w.kick[0] * calm * (0.8 + Math.min(p.heat, 6) * 0.08), w.kick[1] * calm * side] });
       p.heat = Math.min(9, p.heat + 1);
     } else reload();

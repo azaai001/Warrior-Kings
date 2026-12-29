@@ -25,7 +25,7 @@ export class ViewModel {
     this.root.add(this.hold, ...this.arms);
   }
   /** Each shot drives the gun back into the shoulder and twists it a little, never the same way twice. */
-  fire(big: boolean) { this.kickZ = big ? 0.1 : Math.min(0.06, this.kickZ + 0.034); this.kickR = big ? 0.16 : Math.min(0.06, this.kickR + 0.028); this.kickS = (Math.random() - 0.5) * (big ? 0.03 : 0.022); }
+  fire(big: boolean) { this.kickZ = big ? 0.1 : Math.min(0.085, this.kickZ + 0.05); this.kickR = big ? 0.16 : Math.min(0.075, this.kickR + 0.036); this.kickS = (Math.random() - 0.5) * (big ? 0.03 : 0.022); }
   /** Where spent brass leaves: the right side of the action. */
   port(out: THREE.Vector3) { return this.model ? this.model.group.localToWorld(out.set(0.025, 0.06, -0.08)) : this.muzzle(out); }
   muzzle(out: THREE.Vector3) { return this.model ? this.model.group.localToWorld(out.copy(this.model.muzzle)) : out.setFromMatrixPosition(this.root.matrixWorld); }
@@ -74,7 +74,8 @@ export class ViewModel {
       w.setDraw!(b.mag[b.slot] > 0 ? b.charge : -0.001);
       p.y -= Math.sin(Math.min(1, b.reloadT / s.reload) * Math.PI) * 0.12;
     } else {
-      p.lerp(V(0, -w.sight[0], -0.2 - w.sight[1] * 0.6), ads);
+      // Held low and further out the more the view is zoomed, so the gun never hides the person being aimed at.
+      p.lerp(V(0, -w.sight[0] - 0.022, (-0.2 - w.sight[1] * 0.6) * Math.max(1, s.zoom * 0.95)), ads);
       r.y = 0.045 * (1 - ads);
       if (b.reloadT > 0) { // tip up, work the action, bring it back
         const k = 1 - b.reloadT / s.reload, e = Math.min(1, k * 6) * Math.min(1, (1 - k) * 6);

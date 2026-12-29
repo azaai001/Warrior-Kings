@@ -36,6 +36,22 @@ export function resolve(p: { x: number; y: number; z: number }, r: number) {
   }
 }
 
+/**
+ * Height of the crate or low wall right in front of a body, or 0: tall enough to hide somebody crouched, low enough to
+ * shoot over standing up. `y` is where the feet are.
+ */
+export function coverAhead(x: number, z: number, y: number, yaw: number): number {
+  const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+  for (const d of [0.45, 0.75, 1.05]) {
+    const px = x + dx * d, pz = z + dz * d; let top = 0;
+    for (const [x0, z0, x1, z1, h] of boxes) if (h > top && px > x0 && px < x1 && pz > z0 && pz < z1) top = h;
+    for (const [cx, cz, r, h] of circles) if (h > top && (px - cx) ** 2 + (pz - cz) ** 2 < r * r) top = h;
+    if (top - y > 1.45) return 0;
+    if (top - y > 1) return top - y;
+  }
+  return 0;
+}
+
 /** Entry distance of a ray into a vertical cylinder, or Infinity. Starting inside counts as 0. */
 export function rayCylinder(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, cx: number, cz: number, r: number, y0: number, y1: number): number {
   const fx = ox - cx, fz = oz - cz, a = dx * dx + dz * dz, b = fx * dx + fz * dz, c = fx * fx + fz * fz - r * r;

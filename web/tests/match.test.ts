@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { groundAt, rayWorld } from '../src/game/sim/collision';
+import { canSee } from '../src/game/sim/bots';
+import { coverAhead, groundAt, rayWorld } from '../src/game/sim/collision';
 import { Match, type Player } from '../src/game/sim/match';
 import { FULL_HP, REGEN, MODE_IDS, MODES, PHASE, type ModeId } from '../src/game/sim/modes';
 import { goalFor, walk } from '../src/game/sim/guide';
 import { findPath } from '../src/game/sim/nav';
-import { Btn, MOVE, copyBody, newBody, stepMove, stepWeapon, type Cmd } from '../src/game/sim/player';
+import { Btn, EYE, MOVE, copyBody, newBody, stepMove, stepWeapon, type Cmd } from '../src/game/sim/player';
 import { levelFor, xpForLevel } from '../src/game/sim/progression';
 import { defaultLoadout, gun, sanitizeLoadout, stats, type WeaponId } from '../src/game/sim/weapons';
 import level from '../src/game/world/level.json';
@@ -109,6 +110,33 @@ describe('movement', () => {
     const go = (b: ReturnType<typeof newBody>, c: Cmd[]) => { for (const x of c) { stepMove(b, x, l); stepWeapon(b, x, l, () => {}); } return b; };
     const whole = go(copyBody(start), cmds), mid = go(copyBody(start), cmds.slice(0, 40));
     expect(go(JSON.parse(JSON.stringify(mid)), cmds.slice(40))).toEqual(whole);
+  });
+});
+
+describe('cover', () => {
+  /** `a` right behind the low wall at x -9..-5, z 3.6..4.4, facing it; `b` 9 m beyond. */
+  const wall = () => {
+    const { m, a, b } = duel('repeater');
+    const hold = (n: number, bits: number, enemy: Partial<Cmd> = {}) => { for (let i = 0; i < n; i++) { Object.assign(a.body, { x: -7, z: 4.85 }); Object.assign(b.body, { x: -7, z: -5 }); m.pushCmd(a, cmd(a, { b: bits })); m.pushCmd(b, cmd(b, { yaw: Math.PI, ...enemy })); m.step(); } };
+    hold(30, Btn.crouch);
+    return { m, a, b, hold };
+  };
+  it('a crouched player is hidden behind every low wall and crate that counts as cover', () => {
+    const { a, b } = wall();
+    expect(coverAhead(-7, 4.85, 0, 0)).toBeCloseTo(1.2); expect(coverAhead(-7, 4.85, 0, Math.PI)).toBe(0);
+    expect(a.body.eye).toBeCloseTo(EYE.crouch, 2); expect(canSee(b, a)).toBe(false);
+    const low = [...level.colliders.boxes.map((c) => c[4]), ...level.colliders.circles.map((c) => c[3])].filter((h) => h > 1 && h < 1.45);
+    expect(low.length).toBeGreaterThan(10); for (const h of low) expect(EYE.crouch + 0.18).toBeLessThanOrEqual(h + 1e-9);
+  });
+  it('stops every bullet while hidden, and not one standing up', () => {
+    const shots = (bits: number) => { const { a, hold } = wall(); hold(30, bits); const aim = Math.atan2(a.body.eye - EYE.stand, 9.85); hold(60, bits, { pitch: aim, b: Btn.fire | Btn.aim }); return FULL_HP - a.hp; };
+    expect(shots(Btn.crouch)).toBe(0); expect(shots(0)).toBeGreaterThan(0);
+  });
+  it('aiming raises the eyes over the edge to shoot, and letting go hides again', () => {
+    const { m, a, b, hold } = wall();
+    hold(30, Btn.crouch | Btn.aim); expect(a.body.stance).toBe(1); expect(a.body.eye).toBeCloseTo(1.2 + EYE.peek, 1); expect(canSee(b, a)).toBe(true);
+    m.pushCmd(a, cmd(a, { pitch: Math.atan2(1.2 - a.body.eye, 9.85), b: Btn.crouch | Btn.aim | Btn.fire })); m.step(); expect(b.hp).toBeLessThan(FULL_HP);
+    hold(30, Btn.crouch); expect(a.body.eye).toBeCloseTo(EYE.crouch, 2); expect(canSee(b, a)).toBe(false);
   });
 });
 

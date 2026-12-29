@@ -45,10 +45,14 @@ class Particles {
 const rnd = (k: number) => (Math.random() - 0.5) * 2 * k;
 const fwd = new THREE.Vector3(0, 0, -1), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1);
 
+/** Whose bullet it is. Other people's are drawn thicker and slower, so the eye can follow one back to its gun. */
+export type Side = 'own' | 'mate' | 'foe';
+const TRACER = { own: { c: new THREE.Color(4, 2.3, 0.9), w: 1.3, fly: 0.06, life: 0.09 }, mate: { c: new THREE.Color(0.8, 1.5, 3), w: 1.5, fly: 0.1, life: 0.15 }, foe: { c: new THREE.Color(3.6, 0.85, 0.25), w: 1.7, fly: 0.1, life: 0.15 } };
+
 export class Fx {
   readonly root = new THREE.Group();
   private sparks = new Particles(true); private dust = new Particles(false);
-  private tracers: THREE.InstancedMesh; private shots: { from: THREE.Vector3; to: THREE.Vector3; t: number }[] = [];
+  private tracers: THREE.InstancedMesh; private shots: { from: THREE.Vector3; to: THREE.Vector3; t: number; side: Side }[] = [];
   private flash = new THREE.PointLight('#ffb56a', 0, 13, 1.7);
   private arrows: THREE.Group[] = []; private stuck: THREE.Group[] = []; private lastArrow = new Map<number, THREE.Quaternion>();
   private rings: THREE.Mesh[] = []; private kegMesh: THREE.Group;
@@ -56,8 +60,8 @@ export class Fx {
   private gun = new GunFx((x, z, y) => groundAt(x, z, y, 0.01));
 
   constructor(private parts: WeaponParts, sites: boolean, points: Point[]) {
-    this.tracers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.012, 0.012, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.3, 0.9), transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }), 24);
-    this.tracers.frustumCulled = false; this.tracers.count = 0;
+    this.tracers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.012, 0.012, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }), 24);
+    this.tracers.frustumCulled = false; this.tracers.count = 0; this.tracers.setColorAt(0, TRACER.own.c); // before the first compile
     this.root.add(this.sparks.points, this.dust.points, this.tracers, this.flash, this.gun.root);
     const ring = (x: number, z: number, r: number) => {
       const o = new THREE.Mesh(new THREE.RingGeometry(r - 0.09, r, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#c9c4b8', transparent: true, opacity: 0.55, depthWrite: false }));
@@ -71,13 +75,14 @@ export class Fx {
     this.kegMesh.add(keg); this.kegMesh.visible = false; this.root.add(this.kegMesh);
   }
 
-  /** `own`: the first-person gun, drawn at 40% size right in front of the eye. */
-  muzzle(at: THREE.Vector3, dir: V3, big: boolean, own = false) {
-    this.flash.position.copy(at); this.flash.intensity = big ? 95 : 55; this.gun.flash(at, dir, (big ? 0.75 : 0.42) * (own ? 0.4 : 1));
+  /** `own`: the first-person gun, drawn at 40% size right in front of the eye. `ads`: how far it is raised; the flash shrinks so the target stays in view. */
+  muzzle(at: THREE.Vector3, dir: V3, big: boolean, own = false, ads = 0) {
+    const slim = 1 - 0.72 * ads;
+    this.flash.position.copy(at); this.flash.intensity = big ? 95 : 55; this.gun.flash(at, dir, own ? (big ? 0.32 : 0.21) * slim : big ? 1.25 : 0.85);
     const p: V3 = [at.x, at.y, at.z];
-    this.sparks.emit(p, [0, 0, 0], [3, 1.6, 0.6], 0.6, (big ? 0.5 : 0.3) * (own ? 0.5 : 1), 0.05, 0);
-    for (let i = 0; i < (big ? 14 : 4); i++) this.sparks.emit(p, [dir[0] * 9 + rnd(2), dir[1] * 9 + rnd(2), dir[2] * 9 + rnd(2)], [4, 1.8, 0.5], 1, 0.022, 0.09 + Math.random() * 0.14, 4);
-    for (let i = 0; i < (big ? 8 : 2); i++) this.dust.emit(p, [dir[0] * (1 + Math.random() * 2.4) + rnd(0.3), 0.25 + rnd(0.2), dir[2] * (1 + Math.random() * 2.4) + rnd(0.3)], [0.42, 0.42, 0.43], big ? 0.26 : 0.06, big ? 0.14 : 0.07, (big ? 0.8 : 0.3) + Math.random() * 0.5, -0.1, 0.5);
+    this.sparks.emit(p, [0, 0, 0], [3, 1.6, 0.6], 0.6, own ? (big ? 0.25 : 0.16) * slim : big ? 1 : 0.7, own ? 0.05 : 0.09, 0);
+    for (let i = 0; i < (big ? 14 : 6); i++) this.sparks.emit(p, [dir[0] * 9 + rnd(2), dir[1] * 9 + rnd(2), dir[2] * 9 + rnd(2)], [4, 1.8, 0.5], 1, 0.022, 0.09 + Math.random() * 0.14, 4);
+    for (let i = 0; i < (big ? 8 : 3); i++) this.dust.emit(p, [dir[0] * (1 + Math.random() * 2.4) + rnd(0.3), 0.25 + rnd(0.2), dir[2] * (1 + Math.random() * 2.4) + rnd(0.3)], [0.42, 0.42, 0.43], (big ? 0.26 : 0.1) * (own ? slim : 1), big ? 0.14 : 0.07, (big ? 0.8 : 0.3) + Math.random() * 0.5, -0.1, 0.5);
   }
   shell(at: THREE.Vector3, dir: V3) { this.gun.shell(at, dir, 0.4); }
   /** Leave a hole where a bullet from `o` met the castle. */
@@ -85,10 +90,11 @@ export class Fx {
     const d: V3 = [h[0] - o[0], h[1] - o[1], h[2] - o[2]], t = Math.hypot(...d); if (t < 0.05 || t > 118) return;
     const n = normalAt(o, [d[0] / t, d[1] / t, d[2] / t], t, (q) => rayWorld(...o, ...q, 120)); if (n) this.gun.hole(h, n);
   }
-  tracer(from: THREE.Vector3, to: V3) { this.shots.push({ from: from.clone(), to: new THREE.Vector3(...to), t: 0 }); if (this.shots.length > 24) this.shots.shift(); }
+  tracer(from: THREE.Vector3, to: V3, side: Side = 'own') { this.shots.push({ from: from.clone(), to: new THREE.Vector3(...to), t: 0, side }); if (this.shots.length > 24) this.shots.shift(); }
   impact(h: V3, from: V3, flesh: boolean) {
     a.set(from[0] - h[0], from[1] - h[1], from[2] - h[2]).normalize();
     if (flesh) {
+      for (let i = 0; i < 5; i++) this.dust.emit(h, [a.x * 1.2 + rnd(0.5), 0.35 + rnd(0.4), a.z * 1.2 + rnd(0.5)], [0.34, 0.015, 0.01], 0.6, 0.09, 0.32 + Math.random() * 0.2, 0.8, 0.9); // a puff that reads at any range
       for (let i = 0; i < 11; i++) this.dust.emit(h, [a.x * 1.6 + rnd(1.3), 0.8 + rnd(1.2), a.z * 1.6 + rnd(1.3)], [0.14, 0.008, 0.006], 0.9, 0.03 + Math.random() * 0.03, 0.4 + Math.random() * 0.3, 8);
       for (let i = 0; i < 5; i++) this.sparks.emit(h, [a.x * 4 + rnd(3), 1.4 + rnd(2), a.z * 4 + rnd(3)], [4, 2.2, 0.8], 1, 0.02, 0.15, 9); // plate sparks
       return;
@@ -111,14 +117,15 @@ export class Fx {
   update(dt: number, arrows: Arrow[], points: Point[], keg: { site: string | null; x: number; z: number }, colour: (team: number) => string) {
     this.flash.intensity *= Math.exp(-(this.flash.intensity > 120 ? 6 : 34) * dt);
     let n = 0;
-    this.shots = this.shots.filter((s) => (s.t += dt) < 0.09);
+    this.shots = this.shots.filter((s) => (s.t += dt) < TRACER[s.side].life);
     for (const s of this.shots) {
-      const len = a.copy(s.to).sub(s.from).length(), head = Math.min(len, (s.t / 0.06) * Math.max(len, 20)), tail = Math.max(0, head - 7);
+      const k = TRACER[s.side], len = a.copy(s.to).sub(s.from).length(), head = Math.min(len, (s.t / k.fly) * Math.max(len, 20)), tail = Math.max(0, head - 7);
       if (head - tail < 0.1 || tail > len) continue;
       a.divideScalar(len || 1); q.setFromUnitVectors(fwd, a);
-      this.tracers.setMatrixAt(n++, m.compose(b.copy(s.from).addScaledVector(a, (head + tail) / 2), q, one.set(1, 1, head - tail)));
+      this.tracers.setColorAt(n, k.c);
+      this.tracers.setMatrixAt(n++, m.compose(b.copy(s.from).addScaledVector(a, (head + tail) / 2), q, one.set(k.w, k.w, head - tail)));
     }
-    this.tracers.count = n; this.tracers.instanceMatrix.needsUpdate = true;
+    this.tracers.count = n; this.tracers.instanceMatrix.needsUpdate = true; if (this.tracers.instanceColor) this.tracers.instanceColor.needsUpdate = true;
 
     while (this.arrows.length < arrows.length) { const g = arrowModel(this.parts); this.arrows.push(g); this.root.add(g); }
     this.lastArrow = arrows.length ? new Map() : this.lastArrow;

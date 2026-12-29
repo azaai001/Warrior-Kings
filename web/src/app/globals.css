@@ -1,20 +1,23 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-display: var(--font-display-src), serif;
+  --font-display: var(--font-story-src), serif;
   --font-body: var(--font-body-src), system-ui, sans-serif;
-  --color-night: #0d1014;
-  --color-slate: #1a1f26;
-  --color-frost: #dfe5ec;
-  --color-ash: #98a2ae;
-  --color-ember: #e8894a;
-  --color-ours: #8fb6e6;
-  --color-theirs: #e2654d;
+  /* Red earth, bronze and ivory, in the story and the arena alike */
+  --color-night: #1c0f0c;
+  --color-slate: #341a12;
+  --color-clay: #4a2b20;
+  --color-frost: #f6ead2;
+  --color-ash: #d8c3a4;
+  --color-ember: #e5a23c;
+  --color-ours: #9ccaf5;
+  --color-theirs: #ff8156;
 }
 
 /* Sizes follow the stage, not the window: an upright phone shows a wide stage turned on its side. */
 @custom-variant sm (@container stage (min-width: 640px));
 @custom-variant md (@container stage (min-width: 768px));
+@custom-variant lg (@container stage (min-width: 1100px));
 @custom-variant short (@container stage (max-height: 500px));
 
 html, body { height: 100%; overflow: hidden; background: var(--color-night); color: var(--color-frost); font-family: var(--font-body); font-size: 17px; overscroll-behavior: none; }
@@ -38,6 +41,10 @@ button { cursor: pointer; }
 /* A shooter holds Fire most of the time: larger, and in from the corner to where a thumb rests, clear of the edges a phone keeps for its own gestures. */
 .controls.arena { --pad: clamp(4.25rem, 22cqh, 6.25rem); --in: clamp(1.75rem, 5cqw, 3.5rem); --up: clamp(1.25rem, calc((100cqh - 270px) * 0.4), 4rem); }
 .key { position: absolute; width: var(--key); height: var(--key); display: grid; place-items: center; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.4); pointer-events: auto; touch-action: none; user-select: none; transition: transform 80ms; }
+/* The arena is snow and bright sky: its buttons need a darker face and a clear rim. */
+.controls.arena .key:not([data-slot='prompt']) { border: 2px solid var(--color-frost); }
+.controls.arena .key:not([data-slot='prompt'], [aria-pressed='true']) { background: rgb(28 15 12 / 0.62); }
+.controls.arena .key[data-slot='main'] { border-color: var(--color-ember); color: var(--color-ember); }
 .key svg { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.7)); }
 .key:active { transform: scale(0.92); border-color: currentColor; }
 .key[data-slot='main'] { right: var(--in); bottom: var(--up); width: var(--pad); height: var(--pad); }
@@ -53,14 +60,24 @@ button:disabled { cursor: not-allowed; }
 
 /* World-space markers, positioned by the render loop */
 .markers > div { position: absolute; left: 0; top: 0; }
-.markers .point { width: 30px; height: 30px; display: grid; place-items: center; font-weight: 700; line-height: 1; background: rgb(13 16 20 / 0.62); border: 2px solid currentColor; }
-.markers .none { color: #d9d4c8; }
+.markers .point { width: 30px; height: 30px; display: grid; place-items: center; font-weight: 700; line-height: 1; background: rgb(28 15 12 / 0.85); border: 2px solid currentColor; text-shadow: none; }
+.markers .none { color: var(--color-frost); }
 .markers .ours { color: var(--color-ours); }
 .markers .theirs { color: var(--color-theirs); }
-.markers .next { outline: 3px solid var(--color-ember); outline-offset: 2px; }
-.markers .next::after { content: attr(data-m); position: absolute; top: 34px; font-size: 14px; color: var(--color-ember); white-space: nowrap; }
+.markers .next { width: 38px; height: 38px; font-size: 21px; border: 3px solid var(--color-ember); }
+.markers .next::after { content: attr(data-m); position: absolute; top: 39px; padding: 3px 8px; font-size: 16px; background: var(--color-ember); color: var(--color-night); white-space: nowrap; }
+/* The label is filled with its own colour, which the render loop turns red for an enemy. */
+#arena-way { color: var(--color-ember); background: currentColor; text-shadow: none; }
+/* Digits of one height: this typeface's own ones rise and fall, which is hard to read at a glance. */
+.arena-ui { display: contents; font-feature-settings: 'lnum'; }
 .way-edge { position: absolute; left: 0; top: 0; width: 32px; height: 32px; margin: -16px 0 0 -16px; background: var(--color-ember); clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); }
 .way-edge.foe { background: #ff5a3c; }
+/* An enemy in plain sight who has just fired; `hot` once they have hit you */
+.markers .foe { width: 0; height: 0; border: 7px solid transparent; border-top: 10px solid #ff5a3c; filter: drop-shadow(0 0 2px #000); }
+.markers .foe.hot { border-width: 10px; border-top-width: 14px; }
+/* One arc for each person who hit you, turned towards them */
+.hurt-arcs { position: absolute; top: 50%; left: 50%; width: min(19rem, 44cqh); aspect-ratio: 1; translate: -50% -50%; }
+.hurt-arcs i { position: absolute; inset: 0; opacity: 0; border-radius: 50%; border: 9px solid #ff4326; mask: conic-gradient(from -24deg, transparent, #000 10deg 38deg, transparent 48deg); }
 .markers .mate { width: 0; height: 0; border: 5px solid transparent; border-top: 7px solid var(--color-ours); }
 
 input[type='range'] { accent-color: var(--color-ember); width: 100%; }

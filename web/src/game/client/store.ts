@@ -14,7 +14,11 @@ export interface Hud {
   mag: number; reserve: number; weapon: string; other: string; melee: boolean; canReload: boolean; reloading: number; charge: number; spread: number; ads: number; scoped: boolean;
   phase: Phase; timer: number; scores: [number, number]; round: number; myTeam: Team; attackers: Team; keg: string | null;
   points: { id: string; owner: Team; progress: number; by: Team }[];
-  use: number; can: 'plant' | 'defuse' | null; me: number; ping: number; fps: number;
+  /** Low cover: right in front, or hiding behind it. */
+  cover: 'near' | 'hidden' | null; ducked: boolean;
+  /** The enemy under the sights, and who struck the last fatal blow. */
+  foe: string | null; killer: string | null;
+  use: number; can: 'plant' | 'defuse' | null; me: number; ping: number;
 }
 export interface FeedRow { key: number; by: string; to: string; weapon: string; head: boolean; byTeam: Team; toTeam: Team; mine: boolean }
 export interface Banner { key: number; title: string; sub?: string }

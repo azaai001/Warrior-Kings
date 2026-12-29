@@ -21,9 +21,11 @@ export default function App() {
   return (
     <>
       <GameCanvas />
-      {screen !== 'playing' && <Menu />}
-      {screen === 'playing' && <Hud />}
-      {screen === 'playing' && paused && <PauseMenu />}
+      <div className="arena-ui">
+        {screen !== 'playing' && <Menu />}
+        {screen === 'playing' && <Hud />}
+        {screen === 'playing' && paused && <PauseMenu />}
+      </div>
     </>
   );
 }

@@ -8,14 +8,16 @@ import { BOW, stats } from './weapons';
 
 export interface Brain {
   path: [number, number][]; repath: number; look: number; target: number; seen: number;
-  errX: number; errY: number; strafe: number; burst: number; skill: number; stuck: number; lx: number; lz: number; goal: [number, number];
+  errX: number; errY: number; strafe: number; burst: number; skill: number; stuck: number; /** Only the head of the target shows. */ high: boolean; lx: number; lz: number; goal: [number, number];
 }
-export const newBrain = (random: () => number): Brain => ({ path: [], repath: 0, look: random() * 0.2, target: 0, seen: 0, errX: 0, errY: 0, strafe: 1, burst: 0, skill: 0.35 + random() * 0.45, stuck: 0, lx: 0, lz: 0, goal: [0, 0] });
+export const newBrain = (random: () => number): Brain => ({ path: [], repath: 0, look: random() * 0.2, target: 0, seen: 0, errX: 0, errY: 0, strafe: 1, burst: 0, skill: 0.35 + random() * 0.45, stuck: 0, high: false, lx: 0, lz: 0, goal: [0, 0] });
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function canSee(a: Player, b: Player): boolean {
-  const dx = b.body.x - a.body.x, dy = b.body.y + b.body.eye * 0.85 - (a.body.y + a.body.eye), dz = b.body.z - a.body.z, d = Math.hypot(dx, dy, dz) || 1e-6;
+export const canSee = (a: Player, b: Player) => shows(a, b, 0.78) || shows(a, b, 1);
+/** Whether the part of `b` at `part` of eye height is in plain sight of `a`. */
+function shows(a: Player, b: Player, part: number): boolean {
+  const dx = b.body.x - a.body.x, dy = b.body.y + b.body.eye * part - (a.body.y + a.body.eye), dz = b.body.z - a.body.z, d = Math.hypot(dx, dy, dz) || 1e-6;
   return rayWorld(a.body.x, a.body.y + a.body.eye, a.body.z, dx / d, dy / d, dz / d, d) >= d - 0.4;
 }
 
@@ -36,6 +38,7 @@ export function botThink(m: Match, p: Player): Cmd {
     }
     if (best !== b.target) b.seen = 0;
     b.target = best;
+    { const e = best ? m.byId(best) : undefined; b.high = !!e && !shows(p, e, 0.78); }
     const slop = 0.075 * (1.15 - b.skill);
     b.errX = (m.random() - 0.5) * 2 * slop; b.errY = (m.random() - 0.5) * 1.4 * slop;
     if (m.random() < 0.12) b.strafe *= -1;
@@ -58,7 +61,7 @@ export function botThink(m: Match, p: Player): Cmd {
   if (foe?.alive) {
     b.seen += dt;
     const dx = foe.body.x - me.x, dz = foe.body.z - me.z, d = Math.hypot(dx, dz) || 1e-6;
-    let dy = foe.body.y + foe.body.eye * 0.78 - (me.y + me.eye);
+    let dy = foe.body.y + foe.body.eye * (b.high ? 1 : 0.78) - (me.y + me.eye);
     if (w.type === 'bow') { const t = d / (BOW.maxSpeed * 0.95); dy += 0.5 * BOW.gravity * t * t - 0.012 * d; }
     yaw = Math.atan2(-dx, -dz) + b.errX; pitch = Math.atan2(dy, d) + b.errY;
     const want = melee ? 1.2 : w.type === 'auto' ? 9 : 15, side = b.strafe * 0.75;

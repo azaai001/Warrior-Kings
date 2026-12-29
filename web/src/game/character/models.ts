@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Assets } from '../render/assets';
-import { fighterMaterials, type House } from '../render/materials';
+import { fighterMaterials, outlined, type House } from '../render/materials';
 import { BONES } from './skeleton';
 
 /** 0: great helm, 1 and 3: open helm over a scanned face, 2: crested plate with a fur mantle. */
@@ -53,9 +53,11 @@ export class Models {
   private fighters = new Map<string, FighterModel>();
   private arms = new Map<string, THREE.BufferGeometry>();
   private materials: ReturnType<typeof fighterMaterials>;
+  private sides: Record<'foe' | 'mate', ReturnType<typeof fighterMaterials>>;
 
   constructor(assets: Assets) {
-    this.materials = fighterMaterials(assets.tex);
+    const base = (this.materials = fighterMaterials(assets.tex)), side = (foe: boolean) => Object.fromEntries(Object.entries(base).map(([k, m]) => [k, outlined(m, foe)])) as typeof base;
+    this.sides = { foe: side(true), mate: side(false) };
     for (const o of assets.models.fighters.children) {
       const mesh = o as THREE.Mesh;
       this.parts.set(mesh.userData.name ?? mesh.name, mesh.geometry);
@@ -76,11 +78,13 @@ export class Models {
     });
   }
 
-  fighter(house: House, variant: number): FighterModel {
-    const key = `${house}${variant}`, hit = this.fighters.get(key);
+  fighter(house: House, variant: number, foe = true): FighterModel {
+    const key = `${house}${variant}${foe}`, hit = this.fighters.get(key);
     if (hit) return hit;
     // Two faces per house, so no face fights on both sides.
     const face = variant === 1 ? (house === 'varrow' ? 'faceA' : 'faceC') : variant === 3 ? 'faceB' : null, white = new THREE.Color(1, 1, 1);
+    const m = this.sides[foe ? 'foe' : 'mate'], materials = [m[house], m.mail, m.fur, face ? m[face] : m.fur], twin = this.fighters.get(`${house}${variant}${!foe}`);
+    if (twin) { const model = { ...twin, materials }; this.fighters.set(key, model); return model; }
     const build = (lod: string) => {
       const list = this.pick([...BODY, ...PARTS[variant]], house, lod), used = list.map((g, i) => ({ g, i })).filter((x) => x.g);
       if (face) used.push({ g: unpack(this.parts.get(`${face}|${face}${lod}`)!, white), i: 3 });
@@ -88,7 +92,7 @@ export class Models {
       g.groups.forEach((grp, k) => { grp.materialIndex = used[k].i; });
       return g;
     };
-    const m = this.materials, model = { near: build(''), far: build('_lod'), materials: [m[house], m.mail, m.fur, face ? m[face] : m.fur] };
+    const model = { near: build(''), far: build('_lod'), materials };
     this.fighters.set(key, model);
     return model;
   }

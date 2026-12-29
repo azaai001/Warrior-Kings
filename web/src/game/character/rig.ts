@@ -25,7 +25,7 @@ export class Rig {
   private vx = 0; private vz = 0;
   private fall = Math.random() < 0.5 ? 1 : -1;
   private weapon?: WeaponModel;
-  private recoil = 0;
+  private recoil = 0; private flinch = 0; private twist = 0;
   private lag = 0;
 
   constructor(private model: FighterModel, private parts: WeaponParts) {
@@ -42,6 +42,8 @@ export class Rig {
   }
 
   kick() { this.recoil = 1; }
+  /** Struck: the upper body jerks back. */
+  hit(head: boolean) { this.flinch = head ? 1 : 0.65; this.twist = Math.random() - 0.5; }
   /** World position of the muzzle, for flashes and tracers. */
   muzzle(out: THREE.Vector3) { return this.weapon ? this.weapon.group.localToWorld(out.copy(this.weapon.muzzle)) : out.copy(this.root.position).setY(this.root.position.y + 1.4); }
 
@@ -78,7 +80,7 @@ export class Rig {
     this.crouch = damp(this.crouch, p.alive ? 1.66 - p.eye : 0.35, 14, dt);
     this.slide = damp(this.slide, p.stance === 2 && p.alive ? 1 : 0, 12, dt);
     this.ads = damp(this.ads, p.ads, 16, dt);
-    this.recoil = damp(this.recoil, 0, 14, dt);
+    this.recoil = damp(this.recoil, 0, 14, dt); this.flinch = damp(this.flinch, 0, 8, dt);
 
     // Velocity in the fighter's own frame. The model faces +Z; the sim's yaw 0 faces -Z.
     const heading = p.yaw + Math.PI, s = Math.sin(heading), c = Math.cos(heading);
@@ -97,8 +99,8 @@ export class Rig {
     rot.hips.setFromEuler(e1.set(lean * 0.4, Math.sin(sway) * 0.1 * move + 0.28 * (1 - this.run), -this.vx * 0.012, 'YXZ'));
     const child = (b: Bone, p0: Bone) => pos[b].set(BIND[b][0] - BIND[p0][0], BIND[b][1] - BIND[p0][1], BIND[b][2] - BIND[p0][2]).applyQuaternion(rot[p0]).add(pos[p0]);
     child('spine', 'hips'); rot.spine.setFromEuler(e1.set(lean * 0.8 - p.pitch * 0.25, 0.3 * (1 - this.run), 0, 'YXZ'));
-    child('chest', 'spine'); rot.chest.setFromEuler(e1.set(lean - p.pitch * 0.55 + Math.sin(performance.now() * 0.0016 + this.fall) * 0.012, 0.35 * (1 - this.run) - Math.sin(sway) * 0.12 * move, 0, 'YXZ'));
-    child('head', 'chest'); rot.head.setFromEuler(e1.set(-p.pitch * 0.9 + this.ads * 0.12, this.ads * -0.1, this.ads * -0.14, 'YXZ'));
+    child('chest', 'spine'); rot.chest.setFromEuler(e1.set(lean - this.flinch * 0.42 - p.pitch * 0.55 + Math.sin(performance.now() * 0.0016 + this.fall) * 0.012, 0.35 * (1 - this.run) - Math.sin(sway) * 0.12 * move + this.flinch * this.twist * 0.7, 0, 'YXZ'));
+    child('head', 'chest'); rot.head.setFromEuler(e1.set(-p.pitch * 0.9 - this.flinch * 0.3 + this.ads * 0.12, this.ads * -0.1, this.ads * -0.14, 'YXZ'));
 
     // ---- legs
     for (const [T, S, F, off, side] of [['thighL', 'shinL', 'footL', 0, 1], ['thighR', 'shinR', 'footR', 0.5, -1]] as const) {
