@@ -78,6 +78,8 @@ supabase/          database schema and row security
 ## Phones and tablets
 
 Touch screens get on-screen sticks and buttons (`src/story/ui/Touch.tsx`, `Touch` in `src/ui/Hud.tsx`) and start on low graphics.
+Both share the round buttons in `src/ui/Keys.tsx`: the main action in the corner, up to three more on a curve around it, rare ones
+in a row at the top right, and each only while it can do something. Sizes and places are the `.key` rules in `src/app/globals.css`.
 The game is always drawn sideways: `#stage` in `src/app/globals.css` turns a quarter on an upright phone or tablet, and a tall
 window on a computer shows a wide picture. Browsers refuse fullscreen until the player acts, so the first tap, click or key
 anywhere starts it (`src/ui/Stage.tsx`), and Begin, Play and Resume return to it after Esc; iPhones

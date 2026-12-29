@@ -33,6 +33,18 @@ canvas { touch-action: none; user-select: none; }
 button { cursor: pointer; }
 /* On-screen controls stay clear of notches and rounded corners, and a long press is just a long press. */
 .controls { position: absolute; inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); pointer-events: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+/* The right thumb rests on the main button; the others sit on a curve around it, so the middle of the picture stays free. */
+.controls { --pad: clamp(4rem, 19cqh, 5.5rem); --key: clamp(2.9rem, 13cqh, 3.75rem); --hub: calc(1rem + var(--pad) / 2); --arc: calc((var(--pad) + var(--key)) / 2 + 1.1rem); --bend: calc(var(--arc) * 0.7071); }
+.key { position: absolute; width: var(--key); height: var(--key); display: grid; place-items: center; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.4); pointer-events: auto; touch-action: none; user-select: none; transition: transform 80ms; }
+.key svg { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.7)); }
+.key:active { transform: scale(0.92); border-color: currentColor; }
+.key[data-slot='main'] { right: 1rem; bottom: 1rem; width: var(--pad); height: var(--pad); }
+.key[data-slot='side'] { right: calc(var(--hub) + var(--arc) - var(--key) / 2); bottom: calc(var(--hub) - var(--key) / 2); }
+.key[data-slot='diag'] { right: calc(var(--hub) + var(--bend) - var(--key) / 2); bottom: calc(var(--hub) + var(--bend) - var(--key) / 2); }
+.key[data-slot='top'] { right: calc(var(--hub) - var(--key) / 2); bottom: calc(var(--hub) + var(--arc) - var(--key) / 2); }
+.key[data-slot='row'] { position: relative; }
+.key[data-slot='prompt'] { top: 36%; left: 0.75rem; width: auto; max-width: 34cqw; height: auto; min-height: 3rem; border-radius: 0; }
+@media (prefers-reduced-motion: reduce) { .key { transition: none; } }
 button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--color-ember); outline-offset: 2px; }
 .hud { text-shadow: 0 1px 3px rgb(0 0 0 / 0.9), 0 0 12px rgb(0 0 0 / 0.5); }

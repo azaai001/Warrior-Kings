@@ -1,11 +1,12 @@
 'use client';
 import { at } from '@/lib/mobile';
-import { useRef, useSyncExternalStore, type PointerEvent as PE } from 'react';
+import { useReducer, useRef, useSyncExternalStore, type PointerEvent as PE } from 'react';
 import { quit, rt } from '@/game/client/runtime';
 import { useGame, type Hud as H } from '@/game/client/store';
 import { live2d } from '@/game/render/Scene';
 import { MODES, PHASE, TEAM_NAMES } from '@/game/sim/modes';
 import { Btn } from '@/game/sim/player';
+import { Icon, Key, useLook } from './Keys';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const coarse = () => matchMedia('(pointer: coarse)');
@@ -26,10 +27,10 @@ export function Hud() {
         <Top h={h} mode={mode} />
         <Feed />
         <Announce />
-        {h.can && h.alive && <div className="absolute top-[62%] left-1/2 w-60 -translate-x-1/2 text-center"><p>Hold {touch ? 'Use' : 'F'} to {h.can === 'plant' ? 'plant the keg' : 'defuse'}</p>{h.use > 0 && <div className="mt-2 h-2 bg-night/70"><div className="h-full bg-ember" style={{ width: `${h.use * 100}%` }} /></div>}</div>}
+        {h.can && h.alive && <div className="absolute top-[62%] left-1/2 w-60 -translate-x-1/2 text-center">{!touch && <p>Hold F to {h.can === 'plant' ? 'plant the keg' : 'defuse'}</p>}{h.use > 0 && <div className="mt-2 h-2 bg-night/70"><div className="h-full bg-ember" style={{ width: `${h.use * 100}%` }} /></div>}</div>}
         {!h.alive && <div className="absolute top-[58%] w-full text-center"><p className="font-display text-5xl">You have fallen</p><p className="mt-1 text-lg">{m.respawn > 0 ? (h.respawn > 0 ? `Back in ${h.respawn}` : 'Returning') : 'Watch for the next round'}</p></div>}
         {h.alive && <Vitals h={h} />}
-        {touch && <Touch />}
+        {touch && <Touch h={h} />}
         {board && <Board over={false} h={h} />}
         <p className="absolute bottom-2 left-1/2 -translate-x-1/2 text-xs text-frost/60 tabular-nums">{h.fps} FPS{online && `, ${h.ping} ms`}</p>
       </>}
@@ -80,7 +81,7 @@ function Vitals({ h }: { h: H }) {
 
 function Feed() {
   const feed = useGame((s) => s.feed), team = useGame((s) => s.hud?.myTeam);
-  return <ul className="absolute top-3 right-4 flex flex-col items-end gap-1 text-sm pointer-coarse:top-20">{feed.map((f) => <li key={f.key} className={`px-2 py-0.5 ${f.mine ? 'bg-night/75' : 'bg-night/35'}`}><b className={f.byTeam === team ? 'text-ours' : 'text-theirs'}>{f.by}</b> <span className="text-frost/75">{f.weapon}{f.head && ', headshot'}</span> <b className={f.toTeam === team ? 'text-ours' : 'text-theirs'}>{f.to}</b></li>)}</ul>;
+  return <ul className="absolute top-3 right-4 flex flex-col items-end gap-1 text-sm pointer-coarse:top-[calc(5rem+var(--safe-top))] pointer-coarse:right-auto pointer-coarse:left-[max(1.5rem,var(--safe-left))] pointer-coarse:items-start">{feed.map((f) => <li key={f.key} className={`px-2 py-0.5 ${f.mine ? 'bg-night/75' : 'bg-night/35'}`}><b className={f.byTeam === team ? 'text-ours' : 'text-theirs'}>{f.by}</b> <span className="text-frost/75">{f.weapon}{f.head && ', headshot'}</span> <b className={f.toTeam === team ? 'text-ours' : 'text-theirs'}>{f.to}</b></li>)}</ul>;
 }
 
 function Announce() {
@@ -110,17 +111,11 @@ function Board({ over, h }: { over: boolean; h: H }) {
 }
 
 /** Left thumb walks, right thumb looks, also while it holds Fire. */
-function Touch() {
-  const stick = useRef<{ id: number; x: number; y: number } | null>(null), look = useRef<{ id: number; x: number; y: number } | null>(null), knob = useRef<HTMLDivElement>(null);
-  const lookDown = (e: PE) => { if (look.current) return; look.current = { id: e.pointerId, ...at(e) }; e.currentTarget.setPointerCapture(e.pointerId); };
-  const lookMove = (e: PE) => { const l = look.current; if (l?.id !== e.pointerId) return; const p = at(e); rt.input?.look((p.x - l.x) * 2.4, (p.y - l.y) * 2.4); l.x = p.x; l.y = p.y; };
-  const lookUp = (e: PE) => { if (look.current?.id === e.pointerId) look.current = null; };
-  const button = (label: string, bits: number, cls: string, mode: 'hold' | 'tap' | 'toggle' = 'hold') => (
-    <button className={`pointer-events-auto absolute grid touch-none place-items-center rounded-full border border-frost/40 bg-night/45 text-sm active:bg-frost/30 ${cls}`}
-      onPointerMove={lookMove}
-      onPointerDown={(e) => { const i = rt.input; if (!i) return; if (bits === Btn.fire) lookDown(e); e.currentTarget.setPointerCapture(e.pointerId); if (mode === 'toggle') i.touch.b ^= bits; else { i.latch(bits); if (mode === 'hold') i.touch.b |= bits; } }}
-      onPointerUp={(e) => { lookUp(e); if (rt.input && mode === 'hold') rt.input.touch.b &= ~bits; }} onPointerCancel={(e) => { lookUp(e); if (rt.input && mode === 'hold') rt.input.touch.b &= ~bits; }}>{label}</button>
-  );
+function Touch({ h }: { h: H }) {
+  const stick = useRef<{ id: number; x: number; y: number } | null>(null), knob = useRef<HTMLDivElement>(null), look = useLook((x, y) => rt.input?.look(x, y)), [, redraw] = useReducer((n: number) => n + 1, 0);
+  const set = (bits: number, on: boolean) => { if (rt.input) rt.input.touch.b = on ? rt.input.touch.b | bits : rt.input.touch.b & ~bits; };
+  const hold = (bits: number) => ({ look, press: () => { rt.input?.latch(bits); set(bits, true); }, release: () => set(bits, false) }), tap = (bits: number) => ({ look, press: () => rt.input?.latch(bits) });
+  const toggle = (bits: number) => ({ look, on: !!((rt.input?.touch.b ?? 0) & bits), press: () => { set(bits, !((rt.input?.touch.b ?? 0) & bits)); redraw(); } });
   const move = (e: PE) => {
     const s = stick.current, i = rt.input; if (!s || s.id !== e.pointerId || !i) return;
     const p = at(e), dx = Math.max(-1, Math.min(1, (p.x - s.x) / 55)), dy = Math.max(-1, Math.min(1, (p.y - s.y) / 55));
@@ -130,13 +125,23 @@ function Touch() {
   const drop = () => { stick.current = null; if (rt.input) { rt.input.touch.mx = rt.input.touch.mz = 0; rt.input.touch.b &= ~Btn.sprint; } if (knob.current) knob.current.style.transform = ''; };
   return (
     <div className="controls" onContextMenu={(e) => e.preventDefault()}>
-      <div className="pointer-events-auto absolute inset-y-0 right-0 w-1/2 touch-none" onPointerDown={lookDown} onPointerMove={lookMove} onPointerUp={lookUp} onPointerCancel={lookUp} />
+      <div className="pointer-events-auto absolute inset-y-0 right-0 w-1/2 touch-none" onPointerDown={look.down} onPointerMove={look.move} onPointerUp={(e) => look.up(e.pointerId)} onPointerCancel={(e) => look.up(e.pointerId)} />
       <div className="pointer-events-auto absolute bottom-0 left-0 h-3/5 w-2/5 touch-none" onPointerDown={(e) => { stick.current = { id: e.pointerId, ...at(e) }; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}>
         <div className="absolute bottom-10 left-10 grid size-28 place-items-center rounded-full border border-frost/30 bg-night/30"><div ref={knob} className="size-12 rounded-full bg-frost/45" /></div>
       </div>
-      {button('Fire', Btn.fire, 'right-6 bottom-20 size-20')}{button('Aim', Btn.aim, 'right-28 bottom-28 size-16', 'toggle')}{button('Jump', Btn.jump, 'right-6 bottom-44 size-14', 'tap')}{button('Crouch', Btn.crouch, 'right-28 bottom-10 size-14', 'toggle')}{button('Reload', Btn.reload, 'right-24 bottom-48 size-14', 'tap')}{button('Use', Btn.use, 'right-48 bottom-10 size-14')}
-      <button className="pointer-events-auto absolute right-48 bottom-28 grid size-14 touch-none place-items-center rounded-full border border-frost/40 bg-night/45 text-sm" onPointerDown={() => rt.input?.swap()}>Swap</button>
-      <button className="pointer-events-auto absolute top-3 right-3 size-11 border border-frost/40 bg-night/45 text-sm" onClick={() => useGame.getState().set({ menuOpen: true })}>Menu</button>
+      {h.alive && <>
+        <Key slot="main" icon={h.melee ? 'blade' : 'gun'} label="Fire" {...hold(Btn.fire)} />
+        {h.melee ? <Key key="cleave" slot="diag" icon="heavy" label="Cleave" {...hold(Btn.aim)} /> : <Key key="aim" slot="diag" icon="aim" label="Aim" {...toggle(Btn.aim)} />}
+        <Key slot="top" icon="jump" label="Jump" {...tap(Btn.jump)} />
+        <Key slot="side" icon="crouch" label="Crouch" {...toggle(Btn.crouch)} />
+        {/* Under the ammunition they belong to; Reload only when there is something to load. */}
+        <div className="absolute top-[5.6rem] right-4 flex flex-row-reverse gap-2">
+          <Key slot="row" icon="swap" label={`Swap to ${h.other}`} look={look} press={() => { set(Btn.aim, false); rt.input?.swap(); }} />
+          {h.canReload && <Key slot="row" icon="reload" label="Reload" {...tap(Btn.reload)} />}
+        </div>
+        {h.can && <Key slot="prompt" label={h.can === 'plant' ? 'Hold to plant the keg' : 'Hold to defuse'} {...hold(Btn.use)} />}
+      </>}
+      <button aria-label="Menu" className="pointer-events-auto absolute top-3 right-3 grid size-12 place-items-center rounded-full border border-white/40 bg-night/40" onClick={() => useGame.getState().set({ menuOpen: true })}><Icon name="menu" /></button>
     </div>
   );
 }

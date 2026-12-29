@@ -11,12 +11,14 @@ import { PEOPLE, TIMELINE, VOICES } from '../sim/people';
 import { useStory, type Hud } from '../store';
 import { Install } from './Install';
 import { MapPage } from './Map';
+import { FLAG } from '@/lib/flag';
+import { Icon, type IconName } from '@/ui/Keys';
 import { Touch, useCoarse } from './Touch';
 
 const StoryCanvas = dynamic(() => import('../render/Scene'), { ssr: false });
 const WEAPON = { ada: 'Ada', rifle: 'Rifle', assault: 'Assault', eben: 'Eben', none: '' } as const;
 const KEYS: [string, string][] = [['W A S D', 'Move'], ['Shift', 'Run'], ['Space', 'Dodge'], ['Mouse', 'Look'], ['Left click', 'Ada combo. Hold to chain, keep holding for a heavy cleave. Hold to fire the assault rifle'], ['V', 'Heavy ada strike'], ['Tab or middle click', 'Lock onto a nearby foe'], ['Right click', 'Aim'], ['1, 2, 3 or wheel', 'Ada, rifle, assault rifle'], ['E', 'Pick up, use, or greet someone nearby'], ['Q', 'Vanish, with a mask'], ['F', 'Stop enemy fire, with the Idia mask'], ['H', 'Sound the war horn'], ['Enter or click', 'Next line'], ['R', 'Retry the fight'], ['Esc', 'Pause']];
-const TOUCH_KEYS: [string, string][] = [['Left thumb', 'Move. Push to the edge to run'], ['Right thumb', 'Look'], ['Attack', 'Ada combo. Hold to chain, keep holding for a heavy cleave. Hold to fire the assault rifle'], ['Heavy', 'A slower, stronger ada strike'], ['Lock', 'Keep a nearby foe in view'], ['Aim', 'Tap to start or stop aiming'], ['Dodge', 'Dash aside, then strike back'], ['Weapon name', 'Switch weapon'], ['Talk', 'The button that appears when you stand near a person or an object'], ['Vanish', 'Go unseen, with a mask'], ['Stop fire', 'Stop enemy fire, with the Idia mask'], ['Horn', 'Sound the war horn']];
+const TOUCH_KEYS: [string, string, IconName?][] = [['Left thumb', 'Move. Push to the edge to run'], ['Right thumb', 'Look. You can also drag from any button'], ['Attack', 'Ada combo. Hold to chain, keep holding for a heavy cleave. Hold to fire the assault rifle', 'blade'], ['Dodge', 'Dash aside, then strike back', 'dodge'], ['Heavy', 'A slower, stronger ada strike', 'heavy'], ['Aim', 'Tap to start or stop aiming a rifle', 'aim'], ['Switch', 'Change weapon', 'swap'], ['Lock', 'Keep a nearby foe in view. Appears when one is close', 'lock'], ['Horn', 'Sound the war horn', 'horn'], ['Vanish', 'Go unseen, with a mask', 'vanish'], ['Stop fire', 'Stop enemy fire, with the Idia mask', 'ceasefire'], ['Talk', 'The button that appears when you stand near a person or an object']];
 
 const Primary = ({ children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button {...p} className="min-h-12 bg-(--color-coral) px-7 py-3 text-left text-xl font-bold text-white transition-colors duration-150 hover:bg-[#a82a16] active:bg-[#8c2010] disabled:opacity-70">{children}</button>;
 const Plain = ({ children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button {...p} className="min-h-11 py-1.5 text-left text-lg text-frost underline-offset-4 transition-colors duration-150 hover:text-ember hover:underline active:text-white">{children}</button>;
@@ -34,7 +36,7 @@ function Settings() {
     <fieldset><legend className="mb-2">Picture quality</legend><div className="flex gap-2">{(['low', 'medium', 'high'] as const).map((q) => <button key={q} aria-pressed={s.quality === q} onClick={() => put({ quality: q })} className={`min-h-11 px-5 capitalize ${s.quality === q ? 'bg-ember font-bold text-night' : 'bg-slate hover:bg-[#4a271a]'}`}>{q}</button>)}</div></fieldset>
   </div>;
 }
-const Controls = () => { const touch = useCoarse(); return <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">{(touch ? TOUCH_KEYS : KEYS).map(([k, v]) => <div key={k} className="contents"><dt className="font-bold text-ember">{k}</dt><dd>{v}</dd></div>)}</dl>; };
+const Controls = () => { const touch = useCoarse(); return <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">{(touch ? TOUCH_KEYS : (KEYS as typeof TOUCH_KEYS)).map(([k, v, icon]) => <div key={k} className="contents"><dt className="flex items-start gap-2 font-bold text-ember">{icon && <Icon name={icon} className="mt-0.5 size-5 shrink-0" />}{k}</dt><dd>{v}</dd></div>)}</dl>; };
 
 function Sheet({ title, back, children }: { title: string; back: () => void; children: ReactNode }) {
   return <section className="absolute inset-0 overflow-y-auto bg-night/92 px-6 py-8 sm:px-14 sm:py-12"><div className="mx-auto max-w-4xl"><div className="mb-7 flex items-baseline justify-between gap-6"><h2 className="font-display text-4xl sm:text-5xl">{title}</h2><Plain autoFocus onClick={back}>Back</Plain></div>{children}</div></section>;
@@ -51,6 +53,8 @@ function Title() {
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.code === 'Escape') setPage(null); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   return <>
     <div className="absolute inset-y-0 left-0 flex w-full flex-col [justify-content:safe_end] overflow-y-auto pl-[max(1.5rem,var(--safe-left))] bg-linear-to-r from-night/95 via-night/60 to-transparent pr-6 py-8 sm:w-[46rem] sm:pl-14 sm:py-12 short:py-5" style={{ visibility: page ? 'hidden' : undefined }} inert={page !== null}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={FLAG} alt="Flag of the Benin Kingdom: two white figures, one with a sword, on red" width={226} height={152} className="mb-5 h-28 w-auto shrink-0 self-start shadow-[0_2px_14px_rgb(0_0_0/0.55)] short:mb-3 short:h-16" />
       <h1 className="font-display text-6xl leading-none sm:text-8xl short:text-5xl">Warrior Kings</h1>
       <p className="mt-4 mb-8 max-w-md text-xl text-frost/90 short:max-w-[20rem] short:mt-2 short:mb-4 short:text-lg">The Benin Kingdom, from the return of a prince to the fire of 1897.</p>
       {error ? <p role="alert" className="mb-4 max-w-md text-lg font-bold">{error}</p> : <div className="mb-3"><Primary disabled={!ready} onClick={() => begin(at)}>{!ready ? `Loading ${Math.round(loaded * 100)}%` : done.length === 0 ? 'Begin the story' : next < 0 ? 'Play again from the start' : `Continue: ${CHAPTERS[at].title}`}</Primary></div>}
@@ -83,8 +87,8 @@ function Play() {
     <div id="story-marks" className={`pointer-events-none absolute inset-0 overflow-hidden ${talk || paused ? 'hidden' : ''}`} />
     {h && !talk && !paused && <div className="hud pointer-events-none absolute inset-0 p-5 sm:p-7 pointer-coarse:pl-[max(1.25rem,var(--safe-left))]">
       {h.task && <div className="max-w-sm pointer-coarse:max-w-[55cqw]"><p className="font-display text-2xl leading-tight">{h.task}</p>{h.hold > 0 ? <p className="mt-1 text-xl font-bold text-ember">{Math.floor(h.hold / 60)}:{String(h.hold % 60).padStart(2, '0')}</p> : h.left > 1 ? <p className="mt-1 text-lg">{h.left} left</p> : null}</div>}
-      {h.boss && <div className="absolute inset-x-0 top-6 mx-auto w-[min(26rem,60cqw)] text-center short:top-3"><p className="mb-1 font-display text-xl">{h.boss.name}</p><Bar value={h.boss.hp} color="#d23a22" label={h.boss.name} /></div>}
-      {!h.ghost && <div className="absolute bottom-5 left-5 w-60 bg-night/75 px-4 py-3 pointer-coarse:top-18 pointer-coarse:right-[max(1rem,var(--safe-right))] short:pointer-coarse:top-4 short:pointer-coarse:right-[calc(7rem+var(--safe-right))] pointer-coarse:bottom-auto pointer-coarse:left-auto pointer-coarse:w-32 pointer-coarse:py-2"><Bar value={h.hp / 100} color={h.hp > 35 ? '#e5a23c' : '#d23a22'} label="Health" /><p className="mt-1 text-lg font-bold">{h.hp}</p></div>}
+      {h.boss && <div className="absolute inset-x-0 top-6 mx-auto w-[min(26rem,60cqw)] text-center short:top-3 pointer-coarse:top-auto! pointer-coarse:bottom-[calc(1rem+var(--safe-bottom))] pointer-coarse:w-[min(26rem,38cqw)]"><p className="mb-1 font-display text-xl">{h.boss.name}</p><Bar value={h.boss.hp} color="#d23a22" label={h.boss.name} /></div>}
+      {!h.ghost && <div className="absolute bottom-5 left-5 w-60 bg-night/75 px-4 py-3 pointer-coarse:top-[calc(1rem+var(--safe-top))] pointer-coarse:right-[calc(4.5rem+var(--safe-right))] pointer-coarse:bottom-auto pointer-coarse:left-auto pointer-coarse:w-32 pointer-coarse:py-2"><Bar value={h.hp / 100} color={h.hp > 35 ? '#e5a23c' : '#d23a22'} label="Health" /><p className="mt-1 text-lg font-bold">{h.hp}</p></div>}
       {!h.ghost && <div className="absolute right-5 bottom-5 bg-night/75 px-4 py-3 text-right text-lg pointer-coarse:hidden">
         <ul className="mb-2 grid gap-0.5 empty:hidden">{(h.weapon === 'ada' || h.weapon === 'eben') && <Power k="V" name="Heavy strike" rest={0} />}{(h.weapon === 'ada' || h.weapon === 'eben') && <Power k="Tab" name="Lock on" rest={0} />}{h.horn && <Power k="H" name="War horn" rest={h.hornRest} />}{h.mask !== 'none' && <Power k="Q" name="Vanish" rest={h.vanishRest} on={h.vanish} />}{h.mask === 'idia' && <Power k="F" name="Stop enemy fire" rest={h.pauseRest} on={h.pause} />}</ul>
         <ul className="flex justify-end gap-5">{h.arms.map((a, i) => <li key={a} className={h.weapon === a ? 'font-display text-2xl text-ember' : 'self-end'}>{h.arms.length > 1 && <b className="mr-1.5 text-base">{i + 1}</b>}{WEAPON[a]}</li>)}</ul>{h.weapon === 'assault' && <p className="mt-1">{h.mag} / {h.reserve}</p>}{h.reload > 0 && <p className="mt-1">Reloading</p>}</div>}
@@ -93,7 +97,7 @@ function Play() {
       {toast && <p key={toast.key} role="status" className="story-toast absolute inset-x-6 top-1/4 text-center font-display text-2xl">{toast.text}</p>}
       {!locked && !card && !touch && <p className="absolute inset-x-0 bottom-20 text-center text-lg">Click to look around with the mouse</p>}
     </div>}
-    {touch && h && !talk && !paused && !h.fallen && <Touch h={h} names={WEAPON} />}
+    {touch && h && !talk && !paused && !h.fallen && <Touch h={h} />}
     {h && talk && !paused && <Talk h={h} />}
     {card && !paused && <div className="hud pointer-events-none absolute inset-x-0 top-[18%] text-center"><p className="text-xl">{c.years}</p><p className="font-display text-5xl sm:text-7xl short:text-5xl">{c.title}</p></div>}
     {h?.fallen && !paused && <div className="pointer-events-none absolute inset-0 grid place-content-center gap-3 bg-night/65 text-center"><p className="font-display text-6xl">You have fallen</p>{touch ? <button className="pointer-events-auto min-h-12 bg-(--color-coral) px-7 py-3 text-xl font-bold text-white" onClick={() => ctl.input?.tap('retry')}>Try this fight again</button> : <p className="text-xl">Press R or Enter to try this fight again</p>}</div>}

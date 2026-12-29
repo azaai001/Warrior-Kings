@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ALTAR, CAMPS, COLUMNS, HALL, HOUSES, LAMPS, PALACE, PALMS, STALLS, TREES, GATE, GATES, LOTS, WALL, beyond, inBlock } from '../sim/place';
 import { litAll, type Flame } from './bake';
+import { flag } from './flag';
 import { Batch, at, clock, flames, lathe, paint, smoke } from './paint';
 import { bronzeHead, plaqueTextures, tusk } from './sculpt';
 
@@ -247,6 +248,9 @@ export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
   const headG = bronzeHead(), headM = new THREE.MeshStandardMaterial({ color: '#8a5426', metalness: 0.85, roughness: 0.38 }), tuskM = new THREE.MeshStandardMaterial({ color: IVORY, roughness: 0.5 }), tuskG = tusk();
   const heads = [0, -1.05, 1.05, -2.1, 2.1].map((x, i) => { const g = new THREE.Group(), h = new THREE.Mesh(headG, headM), k = new THREE.Mesh(tuskG, tuskM); h.castShadow = k.castShadow = true; k.position.y = 0.38; g.add(h, k); g.position.set(ALTAR[0] + x, 0.86, ALTAR[1] - 1.25 + Math.abs(x) * 0.08); g.rotation.y = -x * 0.12; g.scale.setScalar(i ? 1.25 : 1.5); root.add(g); return g; });
   if (eben) { eben.scale.setScalar(2.5); eben.position.set(7, 0.3, -48.6); eben.traverse((o) => { o.castShadow = true; }); root.add(eben); }
+
+  // The kingdom's flag over the great gate and at the palace gate
+  root.add(flag(-6, 14, 42.5, 6.4, 2.9, 0.18), flag(6, 14, 42.5, 6.4, 2.9, 0.18), flag(-5.6, 0, -28.4, 9, 2, 0.1), flag(5.6, 0, -28.4, 9, 2, 0.1));
 
   // War camps
   const camps = CAMPS.map(([x, z], i) => { const c = new Batch(); for (let k = 0; k < 4; k++) { const a = k * 1.57 + i + 0.5, px = x + Math.cos(a) * 6, pz = z + Math.sin(a) * 6; c.add(new THREE.ConeGeometry(1.9, 2.5, 7, 3), ['#7a3a20', '#a8763a', '#5c4a2a', '#8a2c1c'][k], at(px, 1.2, pz, 0, k)); c.add(new THREE.CircleGeometry(0.62, 3, Math.PI / 2), '#160a08', at(px, 0, pz, 0, -a - Math.PI / 2).multiply(at(0, 0.42, 1.55, -0.65, 0, 0, [0.8, 1.35, 1]))); } for (let k = 0; k < 9; k++) c.add(new THREE.IcosahedronGeometry(0.22, 1), '#5a4038', at(x + Math.cos(k * 0.7) * 0.8, 0.08, z - 1.6 + Math.sin(k * 0.7) * 0.8)); const g = new THREE.Group(); g.add(c.mesh(solid), flames([[x, 0.1, z - 1.6, 1.3]])); root.add(g); return g; });

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CASKS, HUTS, JETTY, RIVER_PALMS, RIVER_TREES, SHEDS, SHORE } from '../sim/place';
 import { litAll, type Flame } from './bake';
 import { drop, hash, horizon, instanced, jar, lamp, palmGeometry, stack, thatch, treeGeometry, type Place } from './city';
+import { flag } from './flag';
 import { Batch, at, clock, drift, flames, lathe, paint, smoke } from './paint';
 
 const WOOD = '#5a3420', PLANK = '#8a5c34', RAFFIA = '#b08a4e', MUD = '#8a4a28', LEVEL = -0.75, FAR = 92;
@@ -92,6 +93,8 @@ export function buildRiver(): Place {
   const shoreBoat = new Batch(); dugout(shoreBoat, 6.4); const beached = shoreBoat.geometry(); for (const [x, z, r] of [[-14, 11, 0.5], [-17.2, 10.4, 0.25], [11.5, 11.2, -0.4]]) b.add(beached, '#d8b48a', at(x, 0.02, z, 0.02, r, 0.09), () => 0.45);
   root.add(ground(), river(), b.mesh(solid), roofs.mesh(straw), bronze.mesh(metal), horizon(), flames([...LIGHTS.map(([x, z]) => [x, 2.52, z, 0.5]), ...racks.map(([x, z]) => [x, 0.05, z, 0.5])]), smoke(racks.map(([x, z]) => [x, 1.3, z, 0.28])));
 
+  root.add(flag(4.6, 0, 11.6, 7.5, 1.9, 0.15));
+
   // Forest behind, mangrove across the water
   const tint = (i: number) => new THREE.Color().setHSL(0.2 + hash(i) * 0.16, 0.45, 0.6 + hash(i + 3) * 0.3), near = RIVER_TREES.map(([x, z, h, k]) => at(x, 0, z, 0, k * 6.3, 0, h)), far: THREE.Matrix4[] = [];
   for (let i = 0; i < 330; i++) { const over = i < 150, x = (hash(i * 1.9) - 0.5) * 280, z = over ? FAR + 3 + hash(i * 2.7) * 34 + Math.sin(x * 0.06) * 6 : 6 - hash(i * 2.7) * 108, h = over ? 7 + hash(i + 9) * 9 : 12 + hash(i + 9) * 12; if (!over && Math.abs(x) < 46 && z > -70) continue; far.push(at(x, over ? -0.6 : -0.4, z, 0, i, 0, [h * 1.1, h, h * 1.1])); }
@@ -106,7 +109,7 @@ export function buildRiver(): Place {
 
   // Everything that floats keeps moving, so it is added after the still parts are fixed.
   const afloat: { o: THREE.Object3D; y: number; n: number; turn: number }[] = [], float = (o: THREE.Object3D, x: number, z: number, turn: number) => { o.position.set(x, LEVEL - 0.12, z); o.rotation.y = turn; afloat.push({ o, y: LEVEL - 0.12, n: afloat.length * 17.3, turn }); root.add(o); };
-  const plain = new Batch(), laden = new Batch(); dugout(plain, 6.8, '#5a3220'); dugout(laden, 8, '#4a2a18'); for (let k = 0; k < 4; k++) cask(laden, 0, 0.14, -1.9 + k * 0.85, k); const A = plain.mesh(solid), C = laden.mesh(solid);
+  const plain = new Batch(), laden = new Batch(); dugout(plain, 6.8, '#5a3220'); dugout(laden, 8, '#4a2a18'); for (let k = 0; k < 4; k++) cask(laden, 0, 0.14, -1.9 + k * 0.85, k); const A = plain.mesh(solid), C = laden.mesh(solid); C.add(flag(0, 0.3, 3.1, 1.9, 0.62, 0.5));
   for (const [m, x, z, r] of [[A, 3.6, 18, 0.05], [C, -3.7, 23, -0.06], [A, 3.7, 27.5, 0.02], [C, 14, 38, 1.2], [A, -19, 34, 1.75], [A, 33, 47, 1.4], [C, -36, 58, 1.6]] as const) float(m.clone(), x, z, r);
   const steam = launch(); float(steam, -10, 47, Math.PI / 2 + 0.12); const puff = smoke([[-9.6, LEVEL + 5, 47, 0.4]]); root.add(puff); litAll(steam);
   for (const { o } of afloat) o.traverse((q) => { q.receiveShadow = true; q.castShadow = false; });

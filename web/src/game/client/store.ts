@@ -11,7 +11,7 @@ export interface Career { xp: number; kills: number; deaths: number; wins: numbe
 
 export interface Hud {
   hp: number; alive: boolean; respawn: number; shield: boolean;
-  mag: number; reserve: number; weapon: string; other: string; melee: boolean; reloading: number; charge: number; spread: number; ads: number; scoped: boolean;
+  mag: number; reserve: number; weapon: string; other: string; melee: boolean; canReload: boolean; reloading: number; charge: number; spread: number; ads: number; scoped: boolean;
   phase: Phase; timer: number; scores: [number, number]; round: number; myTeam: Team; attackers: Team; keg: string | null;
   points: { id: string; owner: Team; progress: number; by: Team }[];
   use: number; can: 'plant' | 'defuse' | null; me: number; ping: number; fps: number;

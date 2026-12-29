@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { FLAG } from '@/lib/flag';
 import { CHAPTERS } from '../sim/chapters';
 import { GATES, HOUSES, LOTS, WALL } from '../sim/place';
 
@@ -42,7 +43,7 @@ export function MapPage({ open, begin }: { open: (i: number) => boolean; begin?:
         {[[-15, -61], [0, -61], [15, -61], [-21, -82], [7, -82], [-7, -106], [21, -94]].map(([x, z]) => <path key={`t${x} ${z}`} d={`M${X(x) - 7} ${Y(z) + 7}L${X(x)} ${Y(z) - 17}L${X(x) + 7} ${Y(z) + 7}Z`} fill="#e5a23c" stroke="#5c2412" strokeWidth="2" />)}
         {GATES.map(([x, z], i) => <rect key={`g${i}`} x={X(x) - (i ? 7 : 12)} y={Y(z) - (i ? 7 : 10)} width={i ? 14 : 24} height={i ? 14 : 20} fill="#f6ead2" stroke="#5c2412" strokeWidth="4" />)}
         <g stroke="#4a2a18" strokeWidth="5" strokeLinecap="round"><path d="M262 640V668M222 652l22 6M286 660l24-3" /></g>
-        <g fill="#f6ead2" stroke="#24140c" strokeWidth="5" paintOrder="stroke" fontFamily="var(--font-body)" fontWeight="700" fontSize="24"><text x="545" y="46">Benin City</text><text x="80" y="722">The Benin River</text><text x="150" y="604">Gelegele</text><text x="338" y="552">Ughoton</text><text x="24" y="590" fontSize="19">To the sea</text><text x="24" y="40" fontSize="19">North is up. Not to scale.</text></g><circle cx="392" cy="584" r="8" fill="#f6ead2" stroke="#24140c" strokeWidth="4" />
+        <g fill="#f6ead2" stroke="#24140c" strokeWidth="5" paintOrder="stroke" fontFamily="var(--font-body)" fontWeight="700" fontSize="24"><image href={FLAG} x="488" y="18" width="50" height="33.6" /><text x="548" y="44">Benin City</text><text x="80" y="722">The Benin River</text><text x="150" y="604">Gelegele</text><text x="338" y="552">Ughoton</text><text x="24" y="590" fontSize="19">To the sea</text><text x="24" y="40" fontSize="19">North is up. Not to scale.</text></g><circle cx="392" cy="584" r="8" fill="#f6ead2" stroke="#24140c" strokeWidth="4" />
       </svg>
       {pins.map(({ c, i, p }) => <button key={c.id} aria-pressed={on === i} aria-label={`${p.name}: ${c.title}`} onClick={() => setOn(i)} className="absolute grid size-11 -translate-1/2 place-items-center" style={{ left: `${(p.at[0] / W) * 100}%`, top: `${(p.at[1] / H) * 100}%` }}><span className={`grid size-8 place-items-center rounded-full border-2 border-night text-base font-bold ${on === i ? 'bg-(--color-coral) text-white' : 'bg-frost text-night'}`}>{i + 1}</span></button>)}
     </div>

@@ -122,7 +122,7 @@ export function Scene({ assets }: { assets: Assets }) {
       l.hudT = 0;
       const mv = speed / 4.1, hud: Hud = {
         hp: Math.ceil(me.hp), alive, respawn: Math.ceil(me.respawn), shield: me.shield > 0,
-        mag: b.mag[b.slot], reserve: b.reserve[b.slot], weapon: w.name, other: WEAPONS[(b.slot === 0 ? me.loadout.secondary : me.loadout.primary).id].name, melee: w.type === 'melee',
+        mag: b.mag[b.slot], reserve: b.reserve[b.slot], weapon: w.name, other: WEAPONS[(b.slot === 0 ? me.loadout.secondary : me.loadout.primary).id].name, melee: w.type === 'melee', canReload: !reloading && w.type !== 'melee' && b.mag[b.slot] < w.magazine && b.reserve[b.slot] > 0,
         reloading: reloading ? Math.round((1 - b.reloadT / w.reload) * 20) / 20 : 0, charge: Math.round(b.charge * 20) / 20,
         spread: Math.round((w.type === 'bow' ? 0.03 * (1.1 - b.charge) : w.hip * (1 - b.ads) + w.bloom * b.heat + 0.012 * mv + (b.grounded ? 0 : 0.05)) * 200) / 200, ads: Math.round(b.ads * 5) / 5, scoped,
         phase: snap.phase, timer: Math.max(0, Math.ceil(snap.timer)), scores: snap.scores, round: snap.round, myTeam: snap.players.find((p) => p.id === s.me)!.team, attackers: snap.attackers, keg: snap.keg.site,
