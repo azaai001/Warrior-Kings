@@ -75,16 +75,16 @@ export class Fx {
     this.kegMesh.add(keg); this.kegMesh.visible = false; this.root.add(this.kegMesh);
   }
 
-  /** `own`: the first-person gun, drawn at 40% size right in front of the eye. `ads`: how far it is raised; the flash shrinks so the target stays in view. */
+  /** `own`: the player's gun, close to the camera. `ads`: how far it is raised; the flash shrinks so the target stays in view. */
   muzzle(at: THREE.Vector3, dir: V3, big: boolean, own = false, ads = 0) {
-    const slim = 1 - 0.72 * ads;
-    this.flash.position.copy(at); this.flash.intensity = big ? 95 : 55; this.gun.flash(at, dir, own ? (big ? 0.32 : 0.21) * slim : big ? 1.25 : 0.85);
+    const slim = 1 - 0.45 * ads;
+    this.flash.position.copy(at); this.flash.intensity = big ? 95 : 55; this.gun.flash(at, dir, own ? (big ? 0.9 : 0.55) * slim : big ? 1.25 : 0.85);
     const p: V3 = [at.x, at.y, at.z];
-    this.sparks.emit(p, [0, 0, 0], [3, 1.6, 0.6], 0.6, own ? (big ? 0.25 : 0.16) * slim : big ? 1 : 0.7, own ? 0.05 : 0.09, 0);
+    this.sparks.emit(p, [0, 0, 0], [3, 1.6, 0.6], 0.6, own ? (big ? 0.6 : 0.4) * slim : big ? 1 : 0.7, own ? 0.05 : 0.09, 0);
     for (let i = 0; i < (big ? 14 : 6); i++) this.sparks.emit(p, [dir[0] * 9 + rnd(2), dir[1] * 9 + rnd(2), dir[2] * 9 + rnd(2)], [4, 1.8, 0.5], 1, 0.022, 0.09 + Math.random() * 0.14, 4);
     for (let i = 0; i < (big ? 8 : 3); i++) this.dust.emit(p, [dir[0] * (1 + Math.random() * 2.4) + rnd(0.3), 0.25 + rnd(0.2), dir[2] * (1 + Math.random() * 2.4) + rnd(0.3)], [0.42, 0.42, 0.43], (big ? 0.26 : 0.1) * (own ? slim : 1), big ? 0.14 : 0.07, (big ? 0.8 : 0.3) + Math.random() * 0.5, -0.1, 0.5);
   }
-  shell(at: THREE.Vector3, dir: V3) { this.gun.shell(at, dir, 0.4); }
+  shell(at: THREE.Vector3, dir: V3) { this.gun.shell(at, dir); }
   /** Leave a hole where a bullet from `o` met the castle. */
   mark(o: V3, h: V3) {
     const d: V3 = [h[0] - o[0], h[1] - o[1], h[2] - o[2]], t = Math.hypot(...d); if (t < 0.05 || t > 118) return;

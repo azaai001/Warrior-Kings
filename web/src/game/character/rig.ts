@@ -44,6 +44,8 @@ export class Rig {
   kick() { this.recoil = 1; }
   /** Struck: the upper body jerks back. */
   hit(head: boolean) { this.flinch = head ? 1 : 0.65; this.twist = Math.random() - 0.5; }
+  /** Where spent brass leaves: the right side of the action. */
+  port(out: THREE.Vector3) { return this.weapon ? this.weapon.group.localToWorld(out.set(0.025, 0.06, -0.08)) : this.muzzle(out); }
   /** World position of the muzzle, for flashes and tracers. */
   muzzle(out: THREE.Vector3) { return this.weapon ? this.weapon.group.localToWorld(out.copy(this.weapon.muzzle)) : out.copy(this.root.position).setY(this.root.position.y + 1.4); }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Recoil } from '../src/game/client/recoil';
 import { canSee } from '../src/game/sim/bots';
 import { coverAhead, groundAt, rayWorld } from '../src/game/sim/collision';
 import { Match, type Player } from '../src/game/sim/match';
@@ -110,6 +111,22 @@ describe('movement', () => {
     const go = (b: ReturnType<typeof newBody>, c: Cmd[]) => { for (const x of c) { stepMove(b, x, l); stepWeapon(b, x, l, () => {}); } return b; };
     const whole = go(copyBody(start), cmds), mid = go(copyBody(start), cmds.slice(0, 40));
     expect(go(JSON.parse(JSON.stringify(mid)), cmds.slice(40))).toEqual(whole);
+  });
+});
+
+describe('recoil', () => {
+  it.each(['repeater', 'longrifle', 'musket'] as const)('holding the trigger on a %s never walks the aim away', (id) => {
+    const l = { primary: gun(id), secondary: gun('ada') }, b = newBody(l), r = new Recoil(); b.reserve[0] = 999;
+    let pitch = 0, yaw = 0, top = 0, wide = 0, shots = 0;
+    for (let i = 0; i < 60 * 8; i++) {
+      stepWeapon(b, { seq: i + 1, mx: 0, mz: 0, yaw: 0, pitch: 0, b: id === 'repeater' || i % 2 ? Btn.fire : 0, vt: 0 }, l, (f) => { if (f.kind === 'bullet') { shots++; pitch += f.kick[0]; yaw += f.kick[1]; r.kick(...f.kick); } });
+      top = Math.max(top, pitch); wide = Math.max(wide, Math.abs(yaw));
+      const [u, s] = r.settle(1 / 60); pitch -= u; yaw -= s;
+    }
+    expect(shots).toBeGreaterThan(1); const deg = 180 / Math.PI;
+    expect(top * deg).toBeLessThan(id === 'repeater' ? 1.2 : 3.5); expect(wide * deg).toBeLessThan(1);
+    for (let i = 0; i < 60; i++) { const [u, s] = r.settle(1 / 60); pitch -= u; yaw -= s; }
+    expect(Math.abs(pitch) * deg).toBeLessThan(0.01); expect(Math.abs(yaw) * deg).toBeLessThan(0.01);
   });
 });
 

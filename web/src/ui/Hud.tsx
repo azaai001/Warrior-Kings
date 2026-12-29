@@ -24,6 +24,7 @@ export function Hud() {
       {h && !over && <>
         {h.scoped && <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0,transparent_37vmin,#050607_38vmin)]"><div className="absolute top-1/2 left-1/2 h-px w-[74vmin] -translate-x-1/2 bg-black/80" /><div className="absolute top-1/2 left-1/2 h-[74vmin] w-px -translate-y-1/2 bg-black/80" /></div>}
         {h.alive && !h.scoped && <Crosshair h={h} />}
+        {h.alive && !h.melee && <Ammo h={h} touch={touch} />}
         {h.alive && h.foe && <p className="absolute top-[calc(50%+2.4rem)] left-1/2 -translate-x-1/2 text-lg leading-none font-bold whitespace-nowrap text-theirs">{h.foe}</p>}
         {guide && h.alive && !h.can && h.cover && <p className={`${PANEL} absolute top-[68%] left-1/2 -translate-x-1/2 px-3 py-1 text-lg leading-tight whitespace-nowrap short:text-base`}>{h.cover === 'near' ? <>{!touch && <b className="mr-2 bg-frost px-1.5 text-night">C</b>}{touch ? 'Crouch to take cover' : 'Take cover'}</> : 'In cover. Aim to look over'}</p>}
         <Top h={h} mode={mode} />
@@ -41,11 +42,24 @@ export function Hud() {
   );
 }
 
+/** Rounds left beside the crosshair, where the eyes already are, and how long a reload still takes. */
+function Ammo({ h, touch }: { h: H; touch: boolean }) {
+  const bow = h.weapon.includes('Warbow'), empty = h.mag === 0, low = h.mag <= Math.max(1, h.size * 0.25) && h.size > 1, spent = empty && h.reserve === 0;
+  const note = spent ? 'Out of ammo. Swap weapon' : h.reloading || bow ? null : empty ? 'Reload' : low && h.reserve > 0 ? 'Low ammo' : low ? 'Last rounds' : null;
+  return (
+    <>
+      <p className={`absolute top-[calc(50%+1rem)] left-[calc(50%+3.4rem)] leading-none whitespace-nowrap tabular-nums ${low || spent ? 'text-theirs' : ''}`}><b className="text-2xl">{bow ? h.mag + h.reserve : h.mag}</b><span className="text-base"> {bow ? 'arrows' : `/ ${h.reserve}`}</span></p>
+      {h.reloading > 0 && !bow ? <div role="status" className={`${PANEL} absolute top-[calc(50%+4.4rem)] left-1/2 w-44 -translate-x-1/2 px-3 pt-1.5 pb-2`}><p className="flex justify-between leading-tight"><b>Reloading</b><span className="tabular-nums">{h.wait.toFixed(1)} s</span></p><div className="mt-1 h-1.5 bg-frost/20"><div className="h-full bg-ember" style={{ width: `${h.reloading * 100}%` }} /></div></div>
+        : note && <p className="absolute top-[calc(50%+4.4rem)] left-1/2 -translate-x-1/2 text-lg leading-tight font-bold whitespace-nowrap text-theirs">{!touch && !spent && h.canReload && <b className="mr-2 bg-frost px-1.5 text-night [text-shadow:none]">R</b>}{note}</p>}
+    </>
+  );
+}
+
 function Crosshair({ h }: { h: H }) {
   if (h.melee) return <div className="absolute top-1/2 left-1/2 size-1.5 -translate-1/2 rounded-full bg-frost" />;
-  const sights = h.ads > 0.6 && !h.weapon.includes('Warbow'), tint = h.foe ? 'bg-theirs' : 'bg-frost';
-  if (sights) return <div className={`absolute top-1/2 left-1/2 size-1.5 -translate-1/2 rounded-full shadow-[0_0_3px_#000] ${h.foe ? 'bg-theirs' : 'bg-ember'}`} />;
-  const gap = 4 + h.spread * (document.getElementById('stage')?.clientHeight ?? innerHeight) * 0.75, bar = `absolute ${tint} shadow-[0_0_2px_#000]`;
+  const sights = h.ads > 0.6 && !h.weapon.includes('Warbow'), tint = h.foe ? 'bg-theirs' : h.blocked ? 'bg-ash' : 'bg-frost';
+  if (sights) return <div className={`absolute top-1/2 left-1/2 size-1.5 -translate-1/2 rounded-full shadow-[0_0_3px_#000] ${h.foe ? 'bg-theirs' : h.blocked ? 'bg-ash' : 'bg-ember'}`} />;
+  const gap = 4 + h.spread * (document.getElementById('stage')?.clientHeight ?? innerHeight) * 0.83, bar = `absolute ${tint} shadow-[0_0_2px_#000]`;
   return (
     <div className="absolute top-1/2 left-1/2 opacity-90">
       <i className={`${bar} h-0.5 w-2.5 -translate-y-1/2`} style={{ left: gap }} /><i className={`${bar} h-0.5 w-2.5 -translate-y-1/2`} style={{ right: gap }} />
@@ -95,6 +109,7 @@ function Vitals({ h }: { h: H }) {
       {/* On a touch screen the ammunition is a button, see Touch. */}
       <div className={`${PANEL} absolute right-[max(1.4rem,var(--safe-right))] bottom-[max(1.4rem,var(--safe-bottom))] px-4 py-3 text-right pointer-coarse:hidden`}>
         {!h.melee && <p className="mb-2 leading-none tabular-nums"><b className={`text-6xl leading-none ${h.mag === 0 ? 'text-theirs' : ''}`}>{h.mag}</b><span className="text-2xl text-ash"> / {h.reserve}</span></p>}
+        {h.size > 1 && !h.melee && <div className="mb-2 flex h-3 gap-px" aria-hidden>{Array.from({ length: h.size }, (_, i) => <i key={i} className={`flex-1 ${i < h.mag ? (h.mag <= h.size * 0.25 ? 'bg-theirs' : 'bg-frost') : 'bg-frost/20'}`} />)}</div>}
         <p className="flex justify-end gap-1.5"><b className="bg-frost px-3 py-1 text-night">{h.weapon}</b><span className="bg-frost/15 px-3 py-1">{h.other}</span></p>
         <div className={`mt-2 h-1.5 bg-frost/20 ${busy > 0 ? '' : 'invisible'}`}><div className="h-full bg-ember" style={{ width: `${busy * 100}%` }} /></div>
       </div>

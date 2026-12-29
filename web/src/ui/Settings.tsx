@@ -16,7 +16,7 @@ export function SettingsPanel() {
       <label className="grid grid-cols-[9rem_1fr] items-center gap-4"><span>Graphics</span><select value={s.quality} onChange={(e) => change({ quality: e.target.value as Quality })} className="border border-frost/30 bg-slate px-3 py-2"><option value="low">Low: older laptops and phones</option><option value="medium">Medium</option><option value="high">High: dedicated graphics card</option></select></label>
       {range('Brightness', 'brightness', 0.6, 2, 0.05, (v) => `${Math.round(v * 100)}%`)}
       {range('Mouse sensitivity', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2))}
-      {range('Field of view', 'fov', 60, 100, 1, (v) => `${v}°`)}
+      {range('Field of view', 'fov', 60, 100, 1, (v) => `${Math.round(62 + (v - 78) / 2)}°`)}
       {range('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`)}
       {range('Music', 'music', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`)}
       {range('Voices', 'voice', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`)}

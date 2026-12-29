@@ -1,4 +1,6 @@
 import { Btn } from '../sim/player';
+import { turned } from '../sim/view';
+import { Recoil } from './recoil';
 import { useGame } from './store';
 
 const KEYS: Record<string, number> = {
@@ -11,13 +13,17 @@ export class Input {
   yaw = 0; pitch = 0;
   /** Reduced while aiming so the same hand movement covers the same screen distance. */
   zoom = 1;
+  /** From where the camera looks to where the fighter must face to hit the same spot: yaw, pitch. Set by the renderer. */
+  lead: [number, number] = [0, 0];
+  get aimYaw() { return this.yaw + this.lead[0]; }
+  get aimPitch() { return Math.max(-1.5, Math.min(1.5, this.pitch + this.lead[1])); }
   touch = { mx: 0, mz: 0, b: 0 };
   /** Crouch stays on until it is pressed again, or the player jumps or runs. Ctrl crouches only while held. */
   duck = false;
   private keys = new Set<string>();
   private mouse = 0;
   private latched = 0;
-  private recoil = 0;
+  private recoil = new Recoil();
   private slot = 1;
   private pad = { mx: 0, mz: 0, b: 0 };
   private off: (() => void)[] = [];
@@ -58,7 +64,7 @@ export class Input {
     try { void Promise.resolve(this.canvas.requestPointerLock()).catch(() => {}); } catch { /* unsupported */ }
   }
   toggleDuck() { this.duck = !this.duck; if (this.duck) this.latched |= Btn.crouch; }
-  clear() { this.duck = false; this.keys.clear(); this.mouse = 0; this.latched = 0; this.touch.b = 0; this.touch.mx = this.touch.mz = 0; }
+  clear() { this.recoil.clear(); this.duck = false; this.keys.clear(); this.mouse = 0; this.latched = 0; this.touch.b = 0; this.touch.mx = this.touch.mz = 0; }
   /** Remember short taps so a press between two ticks is never lost. */
   latch(b: number) { this.latched |= b; if (b & (Btn.jump | Btn.sprint)) this.duck = false; if (b & Btn.slot1) this.slot = 1; if (b & Btn.slot2) this.slot = 2; }
   swap() { this.latch(this.slot === 1 ? Btn.slot2 : Btn.slot1); }
@@ -67,13 +73,15 @@ export class Input {
     const { sensitivity, invertY } = useGame.getState().settings, k = (0.0021 * sensitivity) / this.zoom;
     this.yaw -= dx * k;
     this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * k * (invertY ? -1 : 1)));
-    if (dy > 0) this.recoil = Math.max(0, this.recoil - dy * k); // pulling down counts as recovery
+    const down = dy * k * (invertY ? -1 : 1); if (down > 0) this.recoil.pull(down);
   }
 
-  kick(v: number, h: number) { this.pitch = Math.min(1.5, this.pitch + v); this.yaw += h; this.recoil += v * 0.6; }
+  /** Forget any kick still to be undone, after the view has been turned for a new life. */
+  steady() { this.recoil.clear(); this.lead = [0, 0]; }
+  kick(v: number, h: number) { const p = this.pitch; this.pitch = Math.min(1.5, p + v); this.yaw += h; this.recoil.kick(this.pitch - p, h); }
 
   frame(dt: number) {
-    if (!(this.buttons() & Btn.fire) && this.recoil > 0) { const r = Math.min(this.recoil, (this.recoil * 9 + 0.02) * dt); this.pitch -= r; this.recoil -= r; }
+    const [rise, drift] = this.recoil.settle(dt); this.pitch -= rise; this.yaw -= drift;
     const p = navigator.getGamepads?.()[0];
     this.pad.mx = this.pad.mz = this.pad.b = 0;
     if (!p) return;
@@ -99,7 +107,9 @@ export class Input {
     for (const k of this.keys) { const m = MOVE_KEYS[k]; if (m) { mx += m[0]; mz += m[1]; } }
     const b = this.buttons() | this.latched;
     this.latched = 0;
-    return { mx: Math.max(-1, Math.min(1, mx)), mz: Math.max(-1, Math.min(1, mz)), yaw: this.yaw, pitch: this.pitch, b };
+    // Walking follows the camera, whichever way the gun has to point.
+    [mx, mz] = turned(Math.max(-1, Math.min(1, mx)), Math.max(-1, Math.min(1, mz)), this.lead[0]);
+    return { mx, mz, yaw: this.aimYaw, pitch: this.aimPitch, b };
   }
   dispose() { this.off.forEach((f) => f()); }
 }

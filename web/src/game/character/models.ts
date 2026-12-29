@@ -10,6 +10,9 @@ const BODY = ['base', 'arm', 'leg', 'coat', 'skirt'];
 const PARTS = [['plate', 'pauldron', 'helm0'], ['jerkin', 'helm1'], ['plate', 'pauldron', 'mantle', 'helm2'], ['plate', 'helm1']];
 /** The right side is the left side mirrored, sharing its texture space. */
 const MIRRORED = new Set(['arm', 'leg', 'pauldron']);
+const SIDES = ['foe', 'mate', 'self'] as const;
+/** How a fighter is drawn for this player: outlined as an enemy or a comrade, or plain for the player's own. */
+export type Side = (typeof SIDES)[number];
 const SURFACES = ['baked', 'mail', 'fur'] as const;
 const FUR = { varrow: '#4a443c', ashmark: '#2c241e' };
 
@@ -53,11 +56,13 @@ export class Models {
   private fighters = new Map<string, FighterModel>();
   private arms = new Map<string, THREE.BufferGeometry>();
   private materials: ReturnType<typeof fighterMaterials>;
-  private sides: Record<'foe' | 'mate', ReturnType<typeof fighterMaterials>>;
+  private sides: Record<Side, ReturnType<typeof fighterMaterials>>;
 
   constructor(assets: Assets) {
     const base = (this.materials = fighterMaterials(assets.tex)), side = (foe: boolean) => Object.fromEntries(Object.entries(base).map(([k, m]) => [k, outlined(m, foe)])) as typeof base;
-    this.sides = { foe: side(true), mate: side(false) };
+    // The player's own back fills a good part of the screen: no outline, and mail that does not glare in the snow light.
+    const self = Object.fromEntries(Object.entries(base).map(([k, src]) => { const m = src.clone(); if (k === 'mail') { m.color.multiplyScalar(0.4); m.envMapIntensity = 0.7; } else if (k !== 'fur') m.color.multiplyScalar(0.75); return [k, m]; })) as typeof base;
+    this.sides = { foe: side(true), mate: side(false), self };
     for (const o of assets.models.fighters.children) {
       const mesh = o as THREE.Mesh;
       this.parts.set(mesh.userData.name ?? mesh.name, mesh.geometry);
@@ -78,12 +83,12 @@ export class Models {
     });
   }
 
-  fighter(house: House, variant: number, foe = true): FighterModel {
-    const key = `${house}${variant}${foe}`, hit = this.fighters.get(key);
+  fighter(house: House, variant: number, side: Side = 'foe'): FighterModel {
+    const key = `${house}${variant}${side}`, hit = this.fighters.get(key);
     if (hit) return hit;
     // Two faces per house, so no face fights on both sides.
     const face = variant === 1 ? (house === 'varrow' ? 'faceA' : 'faceC') : variant === 3 ? 'faceB' : null, white = new THREE.Color(1, 1, 1);
-    const m = this.sides[foe ? 'foe' : 'mate'], materials = [m[house], m.mail, m.fur, face ? m[face] : m.fur], twin = this.fighters.get(`${house}${variant}${!foe}`);
+    const m = this.sides[side], materials = [m[house], m.mail, m.fur, face ? m[face] : m.fur], twin = SIDES.map((o) => this.fighters.get(`${house}${variant}${o}`)).find(Boolean);
     if (twin) { const model = { ...twin, materials }; this.fighters.set(key, model); return model; }
     const build = (lod: string) => {
       const list = this.pick([...BODY, ...PARTS[variant]], house, lod), used = list.map((g, i) => ({ g, i })).filter((x) => x.g);

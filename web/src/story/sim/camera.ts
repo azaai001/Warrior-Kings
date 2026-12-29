@@ -5,6 +5,8 @@ export interface RigOpts {
   sprint?: number;
   lockX?: number;
   lockZ?: number;
+  /** Only ever move closer near a wall, never round the fighter: in the arena the view must hold still to shoot. */
+  steady?: boolean;
 }
 
 export interface Rig {
@@ -68,7 +70,7 @@ export function rig(x: number, z: number, yaw: number, pitch: number, aim: numbe
       if (q.raw > best.raw + 0.05 || (q.raw >= best.raw && q.back > best.back + 0.15)) best = q;
     }
   }
-  if (best.back < 1.35 || cameraInside(map, best.x, best.z, best.y)) {
+  if (!opts.steady && (best.back < 1.35 || cameraInside(map, best.x, best.z, best.y))) {
     const spun = orbit(x, z, yaw, map, best.x, best.z);
     if (spun) best = { ...best, ...spun, raw: 1 };
     else {
