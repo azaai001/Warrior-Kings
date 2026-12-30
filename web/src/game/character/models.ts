@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Assets } from '../render/assets';
-import { fighterMaterials, outlined, type House } from '../render/materials';
+import { fading, fighterMaterials, outlined, type House } from '../render/materials';
 import { BONES } from './skeleton';
 
 /** 0: great helm, 1 and 3: open helm over a scanned face, 2: crested plate with a fur mantle. */
@@ -56,12 +56,14 @@ export class Models {
   private fighters = new Map<string, FighterModel>();
   private arms = new Map<string, THREE.BufferGeometry>();
   private materials: ReturnType<typeof fighterMaterials>;
+  /** How solid the player's own fighter is drawn, 0 to 1. */
+  readonly solid = { value: 1 };
   private sides: Record<Side, ReturnType<typeof fighterMaterials>>;
 
   constructor(assets: Assets) {
     const base = (this.materials = fighterMaterials(assets.tex)), side = (foe: boolean) => Object.fromEntries(Object.entries(base).map(([k, m]) => [k, outlined(m, foe)])) as typeof base;
     // The player's own back fills a good part of the screen: no outline, and mail that does not glare in the snow light.
-    const self = Object.fromEntries(Object.entries(base).map(([k, src]) => { const m = src.clone(); if (k === 'mail') { m.color.multiplyScalar(0.4); m.envMapIntensity = 0.7; } else if (k !== 'fur') m.color.multiplyScalar(0.75); return [k, m]; })) as typeof base;
+    const self = Object.fromEntries(Object.entries(base).map(([k, src]) => { const m = fading(src, this.solid); if (k === 'mail') { m.color.multiplyScalar(0.4); m.envMapIntensity = 0.7; } else if (k !== 'fur') m.color.multiplyScalar(0.75); return [k, m]; })) as typeof base;
     this.sides = { foe: side(true), mate: side(false), self };
     for (const o of assets.models.fighters.children) {
       const mesh = o as THREE.Mesh;

@@ -5,7 +5,7 @@ export interface RigOpts {
   sprint?: number;
   lockX?: number;
   lockZ?: number;
-  /** Only ever move closer near a wall, never round the fighter: in the arena the view must hold still to shoot. */
+  /** Near a wall only move closer or in behind, never round the fighter or to the left shoulder: in the arena the view must hold still to shoot. */
   steady?: boolean;
 }
 
@@ -65,7 +65,7 @@ export function rig(x: number, z: number, yaw: number, pitch: number, aim: numbe
   const dist = 3.6 - 1.75 * aim + 0.95 * combat + 0.22 * sprint;
   let best = place(x, z, yaw, pitch, aim, map, side, dist + 0.12 * combat);
   if (best.raw < 0.72 || best.back < 1.45) {
-    for (const alt of [side * 0.35, -side * 0.55, 0.12, -0.2, side + 0.35]) {
+    for (const alt of opts.steady ? [side * 0.7, side * 0.4, 0.12] : [side * 0.35, -side * 0.55, 0.12, -0.2, side + 0.35]) {
       const q = place(x, z, yaw, pitch, aim, map, alt, dist);
       if (q.raw > best.raw + 0.05 || (q.raw >= best.raw && q.back > best.back + 0.15)) best = q;
     }

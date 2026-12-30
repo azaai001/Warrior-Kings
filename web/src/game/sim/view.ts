@@ -28,6 +28,12 @@ export class Shoulder {
   }
 }
 
+/** How solid to draw the player's own fighter, 0.2 to 1: they fade when the camera is close or right behind them, where they would hide the crosshair. */
+export function solidity(cam: V3, b: Stand, yaw: number): number {
+  const dx = cam[0] - b.x, dy = cam[1] - b.y - b.eye, dz = cam[2] - b.z, ease = (v: number, a: number, z: number) => { const k = Math.max(0, Math.min(1, (v - a) / (z - a))); return k * k * (3 - 2 * k); };
+  return 0.2 + 0.8 * Math.min(ease(Math.hypot(dx, dy, dz), 0.8, 1.6), ease(dx * Math.cos(yaw) - dz * Math.sin(yaw), 0.1, 0.42));
+}
+
 export interface Sight { yaw: number; pitch: number; /** Enemy under the crosshair, or 0. */ foe: number; /** Something stands between the gun and what the crosshair is on. */ blocked: boolean }
 /**
  * Shots leave from a fighter's eyes, but the crosshair belongs to a camera beside them. This finds what the crosshair is on

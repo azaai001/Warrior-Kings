@@ -144,6 +144,18 @@ export function outlined<T extends THREE.MeshStandardMaterial>(src: T, foe: bool
   return m;
 }
 
+/** Lets a surface thin out in a fine dot pattern. Unlike blending, it needs no sorting and never shows the inside of the body. */
+export function fading<T extends THREE.MeshStandardMaterial>(src: T, solid: { value: number }): T {
+  const m = src.clone() as T;
+  m.onBeforeCompile = (s: Shader) => {
+    s.uniforms.uSolid = solid;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSolid;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (uSolid < 0.995 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) > uSolid) discard;`);
+  };
+  m.customProgramCacheKey = () => 'fading';
+  return m;
+}
+
 /** Shared by every fighter; mail and fur are tinted per house through vertex colours. */
 export function fighterMaterials(tex: Assets['tex']) {
   const face = (n: 'faceA' | 'faceB' | 'faceC') => new THREE.MeshStandardMaterial({ map: tex[`${n}_diff`], normalMap: tex[`${n}_nor`], color: '#cdbbae', roughness: 0.62, metalness: 0 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { rayCylinder, rayWorld } from '../src/game/sim/collision';
+import { rayCylinder, rayWorld, resolve } from '../src/game/sim/collision';
 import { EYE, direction, newBody, stepMove, type Cmd } from '../src/game/sim/player';
-import { ARENA, Shoulder, sight, turned } from '../src/game/sim/view';
+import { ARENA, Shoulder, sight, solidity, turned } from '../src/game/sim/view';
 import { defaultLoadout } from '../src/game/sim/weapons';
 import level from '../src/game/world/level.json';
 import { cameraInside } from '../src/story/sim/camera';
@@ -36,6 +36,15 @@ describe('arena camera', () => {
     for (const [x, z] of [...Object.values(level.spawns).flat(), ...Object.values(level.points), ...Object.values(level.sites)]) for (let yaw = 0; yaw < 6.28; yaw += 0.35) for (const pitch of [-0.6, 0, 0.6]) {
       const c = settle({ x, y: 0, z, eye: EYE.stand }, yaw, pitch); expect(cameraInside(ARENA, c[0], c[2], c[1], 0), `${x},${z} yaw ${yaw} pitch ${pitch}`).toBe(false); expect(c[1]).toBeGreaterThan(0.4);
     }
+  });
+  it('never crosses to the left shoulder, and fades the fighter only when they would hide the crosshair', () => {
+    let faded = 0;
+    for (let x = -21; x <= 21; x += 1.5) for (let z = -13; z <= 21; z += 1.5) for (let yaw = 0; yaw < 6.28; yaw += 0.52) for (const aim of [0, 1]) {
+      const p = { x, z, y: 0 }; resolve(p, 0.36); const b = { ...p, eye: EYE.stand }, c = settle(b, yaw, 0, aim), side = (c[0] - b.x) * Math.cos(yaw) - (c[2] - b.z) * Math.sin(yaw), k = solidity(c, b, yaw);
+      expect(side, `${x},${z} yaw ${yaw}`).toBeGreaterThan(0.05); expect(k).toBeGreaterThanOrEqual(0.2); expect(k).toBeLessThanOrEqual(1); if (k < 0.6) faded++;
+    }
+    expect(faded).toBeGreaterThan(0);
+    for (const aim of [0, 1]) expect(solidity(settle(open, 0, 0, aim), open, 0)).toBe(1);
   });
   it('walks where the camera faces while the gun points elsewhere', () => {
     const go = (yaw: number, m: [number, number]) => { const b = Object.assign(newBody(), { x: 0, z: 18 }), l = defaultLoadout(); for (let i = 0; i < 30; i++) { const c: Cmd = { seq: i + 1, mx: m[0], mz: m[1], yaw, pitch: 0, b: 0, vt: 0 }; stepMove(b, c, l); } return b; };

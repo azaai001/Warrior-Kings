@@ -14,7 +14,7 @@ import { HERALD, MATES, POINT_NAMES, SHOUTS, say } from '../sim/herald';
 import type { MatchEvent } from '../sim/match';
 import { FULL_HP, MODES, PHASE, TEAM_NAMES } from '../sim/modes';
 import { EYE, direction, held, type Fire } from '../sim/player';
-import { Shoulder, sight, type Sight } from '../sim/view';
+import { Shoulder, sight, solidity, type Sight } from '../sim/view';
 import { WEAPONS, stats } from '../sim/weapons';
 import { fieldOfView, spring } from '@/story/sim/camera';
 import type { Assets } from './assets';
@@ -127,8 +127,9 @@ export function Scene({ assets }: { assets: Assets }) {
       if (!r) { r = l.self = { rig: new Rig(kit.models.fighter(house, OWN, 'self'), kit.parts), look: house }; l.group.add(r.rig.root); l.faceYaw = input.aimYaw; }
       l.faceYaw += Math.atan2(Math.sin(input.aimYaw - l.faceYaw), Math.cos(input.aimYaw - l.faceYaw)) * (1 - Math.exp(-22 * dt)); l.facePitch = spring(l.facePitch, input.aimPitch, dt, 22);
       r.rig.update({ ...own, alive, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, eye: b.eye, stance: b.stance, grounded: b.grounded, yaw: l.faceYaw, pitch: l.facePitch, weapon: load.id, ads: b.ads, charge: b.charge, swing: b.swing, cleave: b.cleave, reloading }, dt);
+      kit.models.solid.value = spring(kit.models.solid.value, solidity([cam.position.x, cam.position.y, cam.position.z], b, input.yaw), dt, 14);
       // Pressed against a wall the camera comes right up to the head; never look at it from the inside.
-      r.rig.root.visible = !scoped && Math.hypot(cam.position.x - b.x, cam.position.y - b.y - b.eye, cam.position.z - b.z) > 0.75;
+      r.rig.root.visible = !scoped && Math.hypot(cam.position.x - b.x, cam.position.y - b.y - b.eye, cam.position.z - b.z) > 0.6;
     }
     if (reloading && !l.reloading && w.type !== 'bow') sound.reload(w.reload);
     l.reloading = reloading;
