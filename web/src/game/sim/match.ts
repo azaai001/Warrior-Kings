@@ -304,7 +304,8 @@ export class Match {
 
   /** Whether that crate holds anything this fighter could use. */
   wants(p: Player, kind: SupplyKind): boolean {
-    if (kind === 'armour') return p.armour < ARMOUR.full;
+    // Bots leave the armour to people until they are badly hurt, even when they walk right past it.
+    if (kind === 'armour') return p.bot ? p.armour <= 0 && p.hp < FULL_HP * ARMOUR.bots : p.armour < ARMOUR.full;
     return p.body.bombs < (p.bot ? 1 : GRENADE.carried) || p.body.reserve.some((n, i) => n < stats(i ? p.loadout.secondary : p.loadout.primary).reserve);
   }
   /** Whoever comes up to a full crate and needs it empties it. Nearest first, so the order of joining decides nothing. */

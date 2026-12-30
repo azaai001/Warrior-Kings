@@ -30,5 +30,9 @@ describe('crates', () => {
     m.hurt(a, b, 50, 'repeater', true); expect(b.hp).toBeCloseTo(FULL_HP - 70); expect(b.armour).toBeCloseTo(45); m.hurt(a, b, 100, 'musket', false); expect(b.armour).toBe(0); expect(b.hp).toBeCloseTo(FULL_HP - 125); go(1);
     expect(heard.filter((e) => e.e === 'hit').map((e) => e.plate)).toEqual([true, false, true]); m.spawn(b); expect(b.armour).toBe(0);
   });
+  it('of armour are left alone by bots until they are badly hurt', () => {
+    const m = new Match('tdm', 5); m.join('A'); m.fillBots(); m.phase = PHASE.live; const bot = m.players.find((p) => p.bot)!, person = m.players.find((p) => !p.bot)!;
+    expect(m.wants(person, 'armour')).toBe(true); expect(m.wants(bot, 'armour')).toBe(false); bot.hp = FULL_HP * 0.3; expect(m.wants(bot, 'armour')).toBe(true); bot.armour = 10; expect(m.wants(bot, 'armour')).toBe(false);
+  });
   it('are found by soldiers as well', () => { const m = new Match('tdm', 11); m.join('A'); m.fillBots(); const got = new Set<string>(); for (let i = 0; i < 60 * 240; i++) { m.step(); for (const e of m.events) if (e.e === 'take') got.add(e.kind); m.events = []; } expect(got.has('armour')).toBe(true); });
 });

@@ -8,6 +8,6 @@ export const SUPPLIES: readonly Supply[] = [
 ];
 export const SUPPLY = { reach: 1.75, wait: { arms: 30, armour: 45 }, deep: 0.56, wide: 0.96, high: 0.5 };
 /** `soak`: the share of a blow the armour takes until it is worn out. It covers the body and legs, not the head. */
-export const ARMOUR = { full: 75, soak: 0.6 };
+export const ARMOUR = { full: 75, soak: 0.6, /** Bots want it only below this share of their health. */ bots: 0.4 };
 /** As the level's own boxes: x0, z0, x1, z1, height. */
 export const supplyBoxes = SUPPLIES.map(({ x, z }): [number, number, number, number, number] => [x - SUPPLY.deep / 2, z - SUPPLY.wide / 2, x + SUPPLY.deep / 2, z + SUPPLY.wide / 2, SUPPLY.high]);

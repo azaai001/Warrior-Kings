@@ -101,7 +101,7 @@ function goal(m: Match, p: Player): [number, number] {
   const jitter = () => (m.random() - 0.5) * 2;
   const kind = MODES[m.mode].kind;
   // A crate close by is worth a detour, when it holds something needed.
-  if (!m.keg.site) for (let i = 0; i < SUPPLIES.length; i++) { const s = SUPPLIES[i], arms = s.kind === 'arms'; if (m.waits[i] <= 0 && Math.hypot(s.x - p.body.x, s.z - p.body.z) < (arms ? 14 : 7) && (arms ? p.body.reserve[0] < stats(p.loadout.primary).reserve * 0.4 : p.armour <= 0)) return [s.x + s.face, s.z]; }
+  if (!m.keg.site) for (let i = 0; i < SUPPLIES.length; i++) { const s = SUPPLIES[i], arms = s.kind === 'arms'; if (m.waits[i] <= 0 && Math.hypot(s.x - p.body.x, s.z - p.body.z) < (arms ? 14 : 7) && (arms ? p.body.reserve[0] < stats(p.loadout.primary).reserve * 0.4 : m.wants(p, s.kind))) return [s.x + s.face, s.z]; }
   if (kind === 'domination') {
     const open = m.points.filter((q) => q.owner !== p.team || q.progress < 1);
     const list = open.length ? open : m.points;
