@@ -17,5 +17,12 @@ export function Stage({ children }: { children: ReactNode }) {
     addEventListener('pointerup', first, true); addEventListener('click', click); addEventListener('keydown', key, true); document.addEventListener('fullscreenchange', change);
     return () => { removeEventListener('pointerup', first, true); removeEventListener('click', click); removeEventListener('keydown', key, true); document.removeEventListener('fullscreenchange', change); };
   }, []);
+  // Safari on iPhone and iPad ignores the page's own "no zoom" setting, so a pinch is refused here as well.
+  useEffect(() => {
+    const refuse = (e: Event) => e.preventDefault(), kinds = ['gesturestart', 'gesturechange'];
+    const pinch = (e: TouchEvent) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); };
+    kinds.forEach((k) => document.addEventListener(k, refuse, { passive: false })); document.addEventListener('touchmove', pinch, { passive: false });
+    return () => { kinds.forEach((k) => document.removeEventListener(k, refuse)); document.removeEventListener('touchmove', pinch); };
+  }, []);
   return <div id="stage">{children}</div>;
 }

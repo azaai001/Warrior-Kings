@@ -52,7 +52,7 @@ export class Input {
       this.mouse |= b; this.latch(b);
     });
     on(window, 'mouseup', (e) => { this.mouse &= ~(e.button === 0 ? Btn.fire : e.button === 2 ? Btn.aim : 0); });
-    on(canvas, 'wheel', (e) => { if (Math.abs(e.deltaY) > 4) this.swap(); });
+    on(canvas, 'wheel', (e) => { e.preventDefault(); /* Ctrl is crouch, and Ctrl with the wheel would zoom the page */ if (Math.abs(e.deltaY) > 4) this.swap(); });
     on(canvas, 'contextmenu', (e) => e.preventDefault());
     const change = () => { if (!this.locked && useGame.getState().screen === 'playing') { this.clear(); useGame.getState().set({ menuOpen: true }); } };
     document.addEventListener('pointerlockchange', change);

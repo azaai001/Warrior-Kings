@@ -26,7 +26,7 @@ export class StoryInput {
     on(window, 'mouseup', (e) => { if (e.button === 0) this.left = false; if (e.button === 2) this.right = false; });
     on(window, 'mousemove', (e) => { if (!live() || (!document.pointerLockElement && !e.buttons)) return; this.look(e.movementX, e.movementY); });
     on(el, 'contextmenu', (e) => e.preventDefault());
-    on(el, 'wheel', (e) => { const t = performance.now(); if (!live() || t - this.wheelT < 160) return; this.wheelT = t; this.press.push(e.deltaY > 0 ? 'cycle' : 'cycleBack'); }, { passive: true });
+    on(el, 'wheel', (e) => { e.preventDefault(); /* or Ctrl with the wheel zooms the page */ const t = performance.now(); if (!live() || t - this.wheelT < 160) return; this.wheelT = t; this.press.push(e.deltaY > 0 ? 'cycle' : 'cycleBack'); }, { passive: false });
     const lock = () => { const on2 = document.pointerLockElement === el, s = useStory.getState(); s.set({ locked: on2 }); if (!on2 && s.screen === 'playing' && !s.hud?.choice && !s.paused) this.pause(true); };
     document.addEventListener('pointerlockchange', lock); this.off.push(() => document.removeEventListener('pointerlockchange', lock));
   }
