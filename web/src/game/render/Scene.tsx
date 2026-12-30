@@ -19,7 +19,7 @@ import { WEAPONS, stats } from '../sim/weapons';
 import { fieldOfView, spring } from '@/story/sim/camera';
 import type { Assets } from './assets';
 import { Fx } from './fx';
-import { FOG, globals } from './materials';
+import { FOG, fading, globals } from './materials';
 import { grade } from './PostFx';
 import { Trail, onEdge, showWay } from './trail';
 import { weaponParts } from './weaponModels';
@@ -130,7 +130,7 @@ export function Scene({ assets }: { assets: Assets }) {
       if (r && r.look !== dressed) { r.rig.dispose(); dropBanner(l.banner); r = null; }
       if (!r) {
         const look = currentLook(), model = kit.models.fighter(house, OWN, 'self'); r = l.self = { rig: new Rig({ ...model, materials: model.materials.map((m) => plated(m, look.armor, look.metal)) }, kit.parts, look.ada), look: dressed };
-        l.banner = look.banner ? bannerCloth(look.banner) : undefined; if (l.banner) r.rig.pin(l.banner, 'chest');
+        l.banner = look.banner ? bannerCloth(look.banner) : undefined; if (l.banner) { l.banner.material = fading(l.banner.material as THREE.MeshStandardMaterial, kit.models.solid); r.rig.pin(l.banner, 'chest'); }
         l.group.add(r.rig.root); l.faceYaw = input.aimYaw; }
       l.faceYaw += Math.atan2(Math.sin(input.aimYaw - l.faceYaw), Math.cos(input.aimYaw - l.faceYaw)) * (1 - Math.exp(-22 * dt)); l.facePitch = spring(l.facePitch, input.aimPitch, dt, 22);
       r.rig.update({ ...own, alive, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, eye: b.eye, stance: b.stance, grounded: b.grounded, yaw: l.faceYaw, pitch: l.facePitch, weapon: load.id, ads: b.ads, charge: b.charge, swing: b.swing, cleave: b.cleave, reloading }, dt);
