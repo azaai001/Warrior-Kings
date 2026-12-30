@@ -13,7 +13,7 @@ export interface Drill { gun: readonly GunKey[]; left: readonly HandKey[]; right
 
 const HOME: readonly HandKey[] = [[0, 'home'], [1, 'home']], STILL: readonly GunKey[] = [[0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0]];
 /** Where the left hand takes hold of the repeater's magazine, and when it leaves the gun, is swapped at the belt, and goes home. */
-export const MAGAZINE = { at: [0, -0.1, -0.15] as const, out: 0.17, gone: 0.4, fresh: 0.48, in: 0.73 };
+export const MAGAZINE = { at: [0, -0.09, -0.16] as const, out: 0.17, gone: 0.4, fresh: 0.48, in: 0.73 };
 
 export const RELOADS: Partial<Record<WeaponId, Drill>> = {
   repeater: { // old magazine out, a fresh one from the belt, then the cocking handle
@@ -33,6 +33,14 @@ export const RELOADS: Partial<Record<WeaponId, Drill>> = {
   },
   bow: { gun: STILL, left: HOME, right: [[0, 'home'], [0.35, 'hips', -0.27, 0.02, 0.04], [0.5, 'hips', -0.27, 0.08, 0.06], [1, 'home']] },
 };
+/** The pump shotgun: two shells pushed in from below, then the fore-end back and forward. */
+export const SHELLS: Drill = {
+  gun: [[0, 0, 0, 0, 0, 0, 0], [0.12, 0.02, 0.02, 0, -0.16, 0.15, -0.55], [0.74, 0.02, 0.02, 0, -0.16, 0.15, -0.55], [0.83, 0, 0, 0, -0.05, 0, 0], [0.88, 0, 0, -0.025, -0.02, 0, 0], [0.94, 0, 0, 0.01, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0]],
+  left: [[0, 'home'], [0.82, 'home'], [0.88, 'gun', 0, -0.02, -0.235], [0.94, 'gun', 0, -0.02, -0.325], [0.98, 'home'], [1, 'home']],
+  right: [[0, 'home'], [0.06, 'home'], [0.18, 'hips', -0.21, 0.03, 0.17], [0.25, 'hips', -0.21, 0.03, 0.17], [0.36, 'gun', 0.02, -0.07, -0.11], [0.42, 'gun', 0.01, -0.035, -0.15], [0.52, 'hips', -0.21, 0.03, 0.17], [0.57, 'hips', -0.21, 0.03, 0.17], [0.67, 'gun', 0.02, -0.07, -0.11], [0.73, 'gun', 0.01, -0.035, -0.15], [0.81, 'home'], [1, 'home']],
+};
+/** How far back the fore-end is drawn. */
+export const pumped = (t: number) => (t > 0.82 && t < 0.94 ? Math.sin(((t - 0.82) / 0.12) * Math.PI) * 0.09 : 0);
 /** The story's rifle hangs from the right hand, so there the left hand does the work. */
 export const BREECH: readonly HandKey[] = [[0, 'home'], [0.1, 'gun', -0.035, 0.07, 0], [0.2, 'gun', -0.035, 0.09, 0.08], [0.36, 'hips', 0.2, 0.03, 0.17], [0.46, 'hips', 0.2, 0.03, 0.17], [0.64, 'gun', -0.01, 0.15, -0.03], [0.73, 'gun', -0.01, 0.085, -0.03], [0.82, 'gun', -0.035, 0.08, 0.02], [0.93, 'home'], [1, 'home']];
 /** Working the longrifle's bolt between shots, over BOLT_TIME seconds. */

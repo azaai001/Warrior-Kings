@@ -21,7 +21,7 @@ import { tune, useTheme, wake } from '@/ui/theme';
 import { useVoice } from './voice';
 
 const StoryCanvas = dynamic(() => import('../render/Scene'), { ssr: false });
-const WEAPON = { ada: 'Ada', rifle: 'Rifle', assault: 'Assault', eben: 'Eben', none: '' } as const;
+const WEAPON = { ada: 'Ada', rifle: 'Rifle', assault: 'AK-47', eben: 'Eben', none: '' } as const;
 const KEYS: [string, string][] = [['W A S D', 'Move'], ['Shift', 'Run'], ['Space', 'Dodge'], ['Mouse', 'Look'], ['Left click', 'Ada combo. Hold to chain, keep holding for a heavy cleave. Hold to fire the assault rifle'], ['V', 'Heavy ada strike'], ['Tab or middle click', 'Lock onto a nearby foe'], ['Right click', 'Aim'], ['1, 2, 3 or wheel', 'Ada, rifle, assault rifle'], ['E', 'Pick up, use, or greet someone nearby'], ['Q', 'Vanish, with a mask'], ['F', 'Stop enemy fire, with the Idia mask'], ['H', 'Sound the war horn'], ['Enter or click', 'Next line'], ['R', 'Retry the fight'], ['Esc', 'Pause']];
 const TOUCH_KEYS: [string, string, IconName?][] = [['Left thumb', 'Move. Push to the edge to run'], ['Right thumb', 'Look. You can also drag from any button'], ['Attack', 'Ada combo. Hold to chain, keep holding for a heavy cleave. Hold to fire the assault rifle', 'blade'], ['Dodge', 'Dash aside, then strike back', 'dodge'], ['Heavy', 'A slower, stronger ada strike', 'heavy'], ['Aim', 'Tap to start or stop aiming a rifle', 'aim'], ['Switch', 'Change weapon', 'swap'], ['Lock', 'Keep a nearby foe in view. Appears when one is close', 'lock'], ['Horn', 'Sound the war horn', 'horn'], ['Vanish', 'Go unseen, with a mask', 'vanish'], ['Stop fire', 'Stop enemy fire, with the Idia mask', 'ceasefire'], ['Talk', 'The button that appears when you stand near a person or an object']];
 

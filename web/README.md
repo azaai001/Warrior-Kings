@@ -41,6 +41,7 @@ readable stack traces from the built site, also set `SENTRY_ORG`, `SENTRY_PROJEC
 | `npm run assets:castle` | Rebuild the castle and re-bake its lighting (about 10 s) |
 | `npm run assets:fetch` | Rebuild textures and props; needs the [`ktx`](https://github.com/KhronosGroup/KTX-Software) CLI (`KTX_BIN=...`) |
 | `npm run assets:models` | Rebuild fighters and weapons in Blender 4.5 (`BLENDER_BIN`, `KTX_BIN`; about 15 min). Needs three head models, see below |
+| `npm run assets:guns` | Fit the AK-47 and pump shotgun from the bought Fab pack (`scripts/models/weapoms*.fbx`, `BLENDER_BIN`; seconds) |
 
 ## Folder structure
 
@@ -148,3 +149,9 @@ The story and the arena share one purse. **Cowries** are the common currency, ea
 - Castle, armour, cloth, musket, Ada and sound are made by the scripts in this folder. The story's assault rifle is built in `src/story/render/arms.ts`.
 
 To rebuild the models, download `rocketbox-threejs-mid.zip` from the rocketbox-threejs v0.3.0 release and unzip `Delivery_Male_01`, `Male_Adult_12` and `Police_Male_07` into `.asset-cache/rocketbox/`.
+
+### Bought guns
+
+The AK-47 and the pump shotgun come from "LOW POLY GUNS" by SNDK STUDIOS BR on Fab (Fab Standard licence). The licence lets the
+game use them but not share the files, so the pack and `public/assets/models/armoury.glb` are ignored by git: **never commit them**.
+Without them the game still runs, with its own older guns. Build the live site on a computer that has `armoury.glb`.

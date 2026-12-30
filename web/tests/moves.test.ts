@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOLT, BREECH, RELOADS, between, contactOf, stanceOf, step } from '../src/game/character/moves';
+import { BOLT, BREECH, RELOADS, SHELLS, between, contactOf, stanceOf, step } from '../src/game/character/moves';
 
 describe('fighters on the move', () => {
   it('keeps a planted foot still on the ground at every pace', () => {
@@ -11,7 +11,7 @@ describe('fighters on the move', () => {
     expect(stanceOf(1.4)).toBeGreaterThan(0.5); expect(stanceOf(4.1)).toBeLessThan(0.5);
   });
   it('starts and ends every reload with both hands on the weapon and the weapon where it was', () => {
-    const drills = [...Object.values(RELOADS), BOLT];
+    const drills = [...Object.values(RELOADS), SHELLS, BOLT];
     for (const keys of [...drills.flatMap((d) => [d.left, d.right]), BREECH]) { expect([keys[0][1], keys.at(-1)![1]]).toEqual(['home', 'home']); expect([keys[0][0], keys.at(-1)![0]]).toEqual([0, 1]); for (let i = 1; i < keys.length; i++) expect(keys[i][0]).toBeGreaterThan(keys[i - 1][0]); }
     for (const { gun } of drills) for (const k of [gun[0], gun.at(-1)!]) expect(k.slice(1).every((v) => v === 0)).toBe(true);
     expect(between(BOLT.right, 2)[2]).toBe(1); expect(between(BOLT.right, -1)[2]).toBe(0);

@@ -6,6 +6,7 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { COMBO, COUNTER, HEAVY, SWING, type Actor, type Weapon } from '../sim/world';
 import { BREECH, MAGAZINE, RELOADS, between, type HandKey } from '@/game/character/moves';
+import { loadArmoury } from '@/game/render/armoury';
 import { barrel, gun, type Guns } from './arms';
 import { sameSkin, woundable, Wounds, type Strike } from './gore';
 import { lighter, simplifierReady } from './lod';
@@ -24,12 +25,12 @@ export function loadStory(gl: THREE.WebGLRenderer, progress: (p: number) => void
 async function load(gl: THREE.WebGLRenderer, progress: (p: number) => void): Promise<StoryAssets> {
   const ktx = new KTX2Loader().setTranscoderPath(`${BASE}/decoders/`).setWorkerLimit(2).detectSupport(gl), draco = new DRACOLoader().setDecoderPath(`${BASE}/decoders/`).setWorkerLimit(2), gltf = new GLTFLoader().setKTX2Loader(ktx).setDRACOLoader(draco);
   let n = 0; const tick = <T,>(v: T) => { progress(++n / 16); return v; }, tex = async (f: string) => { const t = await ktx.loadAsync(`${BASE}/assets/tex/${f}.ktx2`); t.wrapS = t.wrapT = THREE.RepeatWrapping; return tick(t); };
-  const [warrior, eben, heads, beads, beadsArm, hide, earthMap, earthNor, hdr, arsenal, ...skins] = await Promise.all([gltf.loadAsync(`${BASE}/assets/story/warrior.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/eben.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/heads.glb`).then(tick), tex('mail_nor'), tex('mail_arm'), tex('leather_nor'), tex('mud_diff'), tex('mud_nor'), new HDRLoader().loadAsync(`${BASE}/assets/sky/ibl.hdr`).then(tick), gltf.loadAsync(`${BASE}/assets/models/weapons.glb`).then(tick), ...['rifle_diff', 'rifle_nor', 'rifle_arm', 'kit_diff', 'kit_nor', 'kit_arm'].map(tex)]);
+  const [warrior, eben, heads, beads, beadsArm, hide, earthMap, earthNor, hdr, arsenal, bought, ...skins] = await Promise.all([gltf.loadAsync(`${BASE}/assets/story/warrior.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/eben.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/heads.glb`).then(tick), tex('mail_nor'), tex('mail_arm'), tex('leather_nor'), tex('mud_diff'), tex('mud_nor'), new HDRLoader().loadAsync(`${BASE}/assets/sky/ibl.hdr`).then(tick), gltf.loadAsync(`${BASE}/assets/models/weapons.glb`).then(tick), loadArmoury((u) => gltf.loadAsync(u)), ...['rifle_diff', 'rifle_nor', 'rifle_arm', 'kit_diff', 'kit_nor', 'kit_arm'].map(tex)]);
   ktx.dispose(); draco.dispose(); await simplifierReady();
   for (const [k, v] of Object.entries({ earthMap, earthNor })) { v.anisotropy = Math.min(2, gl.capabilities.getMaxAnisotropy()); SCANS[k as keyof typeof SCANS].value = v; }
   SCANS.straw.value = strawTexture(); SCANS.straw.value.anisotropy = Math.min(4, gl.capabilities.getMaxAnisotropy());
   const metal = (i: number) => new THREE.MeshStandardMaterial({ map: skins[i], normalMap: skins[i + 1], aoMap: skins[i + 2], roughnessMap: skins[i + 2], metalnessMap: skins[i + 2], roughness: 1, metalness: 1, envMapIntensity: 1.35 });
-  const guns: Guns = { geo: new Map(arsenal.scene.children.map((o) => [(o.userData.name ?? o.name) as string, (o as THREE.Mesh).geometry])), rifle: metal(0), kit: metal(3) };
+  const guns: Guns = { geo: new Map(arsenal.scene.children.map((o) => [(o.userData.name ?? o.name) as string, (o as THREE.Mesh).geometry])), rifle: metal(0), kit: metal(3), bought };
   const pm = new THREE.PMREMGenerator(gl); halves(hdr); hdr.mapping = THREE.EquirectangularReflectionMapping; const env = pm.fromEquirectangular(hdr).texture; hdr.dispose(); pm.dispose();
   return { warrior, eben: eben.scene, heads: new Map(heads.scene.children.map((o) => [o.name, o as THREE.Mesh])), beads, beadsArm, hide, env, guns, idia: idiaMask(), war: warMask() };
 }
