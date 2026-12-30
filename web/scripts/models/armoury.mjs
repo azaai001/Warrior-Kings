@@ -31,4 +31,5 @@ await doc.transform(weld(), draco({ quantizePosition: 14, quantizeNormal: 10, qu
 await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'draco3d.encoder': await draco3d.createEncoderModule(), 'draco3d.decoder': await draco3d.createDecoderModule() }).write(OUT, doc);
 console.log('armoury', ((await stat(OUT)).size / 1024).toFixed(0), 'KB');
 const TEX = path.join(ROOT, 'public/assets/tex');
-for (const gun of ['ak', 'shotgun']) await Promise.all([['diff', 2048, 'color'], ['nor', 2048, 'normal'], ['arm', 1024, 'data']].map(async ([k, size, kind]) => { const to = `${TEX}/armoury_${gun}_${k}.ktx2`; await toKtx2(`${WORK}/armoury_${gun}_${k}.png`, to, size, kind); console.log(path.basename(to), ((await stat(to)).size / 1024).toFixed(0), 'KB'); }));
+// ONLY=revolver,sawnoff redoes just those pictures; the two small guns need half the size.
+for (const [gun, full] of [['ak', 2048], ['shotgun', 2048], ['revolver', 1024], ['sawnoff', 1024]].filter(([g]) => !process.env.ONLY || process.env.ONLY.split(',').includes(g))) await Promise.all([['diff', full, 'color'], ['nor', full, 'normal'], ['arm', full / 2, 'data']].map(async ([k, size, kind]) => { const to = `${TEX}/armoury_${gun}_${k}.ktx2`; await toKtx2(`${WORK}/armoury_${gun}_${k}.png`, to, size, kind); console.log(path.basename(to), ((await stat(to)).size / 1024).toFixed(0), 'KB'); }));

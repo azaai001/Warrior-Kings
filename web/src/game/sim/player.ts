@@ -106,7 +106,7 @@ function peekHeight(p: Body, up: boolean, l: Loadout) {
 }
 
 export type Fire =
-  | { kind: 'bullet'; spread: [number, number]; kick: [number, number] }
+  | { kind: 'bullet'; spread: [number, number]; /** Where the rest of a load of shot goes. */ pellets?: [number, number][]; kick: [number, number] }
   | { kind: 'arrow'; power: number; kick: [number, number] }
   | { kind: 'swing'; cleave: boolean }
   | { kind: 'bomb' }
@@ -163,10 +163,10 @@ export function stepWeapon(p: Body, c: Cmd, l: Loadout, fire: (f: Fire) => void,
       const moving = Math.hypot(p.vx, p.vz) / MOVE.walk;
       const cone = w.hip + (w.aimed - w.hip) * p.ads + w.bloom * p.heat + (p.grounded ? 0.012 * moving * (1 - 0.8 * p.ads) : 0.05);
       // Seeded by sequence number: client and server draw the same bullet.
-      const a = hash(c.seq) * Math.PI * 2, r = Math.sqrt(hash(c.seq + 0.5)) * cone;
+      const ray = (n: number): [number, number] => { const a = hash(n) * Math.PI * 2, r = Math.sqrt(hash(n + 0.5)) * cone; return [Math.cos(a) * r, Math.sin(a) * r]; };
       const side = Math.sin(p.heat * 1.1 + 0.6) + (hash(c.seq + 0.25) - 0.5) * 0.7;
       const calm = p.stance !== 1 ? 1 : p.eye > EYE.crouch + 0.2 ? 0.65 : 0.8; // steadier crouched, steadiest over cover
-      fire({ kind: 'bullet', spread: [Math.cos(a) * r, Math.sin(a) * r], kick: [w.kick[0] * calm * (0.8 + Math.min(p.heat, 6) * 0.08), w.kick[1] * calm * side] });
+      fire({ kind: 'bullet', spread: ray(c.seq), ...(w.pellets && { pellets: Array.from({ length: w.pellets - 1 }, (_, i) => ray(c.seq + (i + 1) * 0.037)) }), kick: [w.kick[0] * calm * (0.8 + Math.min(p.heat, 6) * 0.08), w.kick[1] * calm * side] });
       p.heat = Math.min(9, p.heat + 1);
     } else reload();
   }

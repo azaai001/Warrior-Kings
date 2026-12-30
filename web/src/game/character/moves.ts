@@ -39,6 +39,24 @@ export const SHELLS: Drill = {
   left: [[0, 'home'], [0.82, 'home'], [0.88, 'gun', 0, -0.02, -0.235], [0.94, 'gun', 0, -0.02, -0.325], [0.98, 'home'], [1, 'home']],
   right: [[0, 'home'], [0.06, 'home'], [0.18, 'hips', -0.21, 0.03, 0.17], [0.25, 'hips', -0.21, 0.03, 0.17], [0.36, 'gun', 0.02, -0.07, -0.11], [0.42, 'gun', 0.01, -0.035, -0.15], [0.52, 'hips', -0.21, 0.03, 0.17], [0.57, 'hips', -0.21, 0.03, 0.17], [0.67, 'gun', 0.02, -0.07, -0.11], [0.73, 'gun', 0.01, -0.035, -0.15], [0.81, 'home'], [1, 'home']],
 };
+/** The revolver: the cylinder swings out to the left, two loads of rounds go in, and it is pushed home. */
+export const CYLINDER: Drill = {
+  gun: [[0, 0, 0, 0, 0, 0, 0], [0.12, 0.03, -0.05, -0.04, -0.5, -0.15, 0.35], [0.28, 0.03, -0.05, -0.04, -0.75, -0.15, 0.3], [0.38, 0.03, -0.05, -0.04, 0.3, -0.15, 0.35], [0.84, 0.03, -0.05, -0.04, 0.3, -0.15, 0.35], [0.9, 0.01, -0.03, -0.02, 0, 0, -0.2], [1, 0, 0, 0, 0, 0, 0]],
+  left: [[0, 'home'], [0.08, 'gun', -0.03, 0.05, -0.08], [0.16, 'gun', -0.075, 0.05, -0.08], [0.24, 'gun', -0.07, 0.05, -0.12], [0.36, 'hips', 0.21, 0.03, 0.17], [0.42, 'hips', 0.21, 0.03, 0.17], [0.52, 'gun', -0.05, 0.06, -0.03], [0.57, 'gun', -0.05, 0.055, -0.05], [0.65, 'hips', 0.21, 0.03, 0.17], [0.75, 'gun', -0.05, 0.06, -0.03], [0.8, 'gun', -0.05, 0.055, -0.05], [0.84, 'gun', -0.08, 0.05, -0.08], [0.9, 'gun', -0.035, 0.05, -0.08], [0.97, 'home'], [1, 'home']],
+  right: HOME,
+};
+/** The sawn-off: broken open at the hinge, two shells pushed into the breech, snapped shut. */
+export const BROKEN: Drill = {
+  gun: [[0, 0, 0, 0, 0, 0, 0], [0.12, 0.02, -0.04, -0.03, 0.1, -0.1, 0.2], [0.8, 0.02, -0.04, -0.03, 0.1, -0.1, 0.2], [0.86, 0.01, 0.01, 0, -0.16, 0, 0], [1, 0, 0, 0, 0, 0, 0]],
+  left: [[0, 'home'], [0.1, 'home'], [0.2, 'gun', 0, -0.09, -0.27], [0.34, 'hips', 0.21, 0.03, 0.17], [0.42, 'hips', 0.21, 0.03, 0.17], [0.56, 'gun', 0, 0.13, -0.09], [0.66, 'gun', 0, 0.115, -0.13], [0.76, 'gun', 0, -0.09, -0.27], [0.86, 'home'], [1, 'home']],
+  right: HOME,
+};
+const open = (t: number, a: number, b: number, c: number, d: number) => (t <= a || t >= d ? 0 : t < b ? ease((t - a) / (b - a)) : t > c ? ease((d - t) / (d - c)) : 1);
+/** How far the cylinder has swung out, in metres, and the barrels have dropped, in radians. */
+export const swung = (t: number) => 0.045 * open(t, 0.08, 0.16, 0.84, 0.9);
+export const dropped = (t: number) => 0.62 * open(t, 0.1, 0.2, 0.78, 0.85);
+/** The pin the barrels turn on: height, and distance along the gun. */
+export const HINGE = [0.007, -0.23] as const;
 /** How far back the fore-end is drawn. */
 export const pumped = (t: number) => (t > 0.82 && t < 0.94 ? Math.sin(((t - 0.82) / 0.12) * Math.PI) * 0.09 : 0);
 /** The story's rifle hangs from the right hand, so there the left hand does the work. */

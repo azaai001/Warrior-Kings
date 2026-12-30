@@ -20,7 +20,7 @@ export function Armoury() {
       {(['primary', 'secondary'] as const).map((which) => {
         const g = loadout[which], w = stats(g);
         const bars: [string, number][] = w.type === 'melee' ? [['Damage', w.damage / 120], ['Speed', 0.52 / w.interval], ['Mobility', w.mobility / 1.1]]
-          : [['Damage', w.damage / 120], ['Fire rate', Math.min(1, 0.1 / (w.interval + (w.magazine === 1 ? w.reload : 0)) * 1 + (w.type === 'auto' ? 0 : 0.06))], ['Range', Math.min(1, w.falloff[1] / 80)], ['Control', 1 - w.kick[0] / 0.085], ['Mobility', w.mobility / 1.1]];
+          : [['Damage', Math.min(1, (w.damage * (w.pellets ?? 1)) / 120)], ['Fire rate', Math.min(1, 0.1 / (w.interval + (w.magazine === 1 ? w.reload : 0)) * 1 + (w.type === 'auto' ? 0 : 0.06))], ['Range', Math.min(1, w.falloff[1] / 80)], ['Control', 1 - w.kick[0] / 0.085], ['Mobility', w.mobility / 1.1]];
         return (
           <fieldset key={which} className="flex flex-col gap-4">
             <legend className="pb-3 text-xl font-bold">{which === 'primary' ? 'First weapon' : 'Second weapon'}</legend>

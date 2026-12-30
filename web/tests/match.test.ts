@@ -71,6 +71,23 @@ describe('weapons', () => {
     for (let i = 0; i < 40; i++) { m.pushCmd(a, cmd(a, { b: i < 2 ? Btn.fire : 0 })); m.pushCmd(b, cmd(b, { yaw: Math.PI })); m.step(); }
     expect(b.hp).toBe(FULL_HP - 55);
   });
+  it('the sawn-off strikes as one blow, ruinous up close and feeble far off', () => {
+    const blast = (apart: number) => { const { m, a, b } = duel('sawnoff'); Object.assign(a.body, { x: 2, z: 14, ads: 1 }); Object.assign(b.body, { x: 2, z: 14 - apart }); for (let i = 0; i < 12; i++) { m.pushCmd(a, cmd(a)); m.pushCmd(b, cmd(b)); m.step(); } a.body.ads = 1; m.events = []; m.pushCmd(a, cmd(a, { pitch: -Math.atan2(0.45, apart), b: Btn.fire | Btn.aim })); m.step(); return { m, a, b }; };
+    const { m, a, b } = blast(2), shots = m.events.filter((e) => e.e === 'shot'), w = stats(gun('sawnoff'));
+    expect(shots).toHaveLength(1); expect(shots[0].e === 'shot' && shots[0].more).toHaveLength(w.pellets! - 1); expect(m.events.filter((e) => e.e === 'hit')).toHaveLength(1);
+    expect(b.hp).toBeCloseTo(FULL_HP - w.damage * w.pellets!, 0); expect(a.body.mag[0]).toBe(1);
+    expect(FULL_HP - blast(9).b.hp).toBeLessThan(w.damage * w.pellets! * 0.6);
+  });
+  it('the revolver fires once a press, six times, and needs four to the body', () => {
+    const { m, a, b } = duel('revolver'); b.hp = 1e6; let shots = 0;
+    for (let i = 0; i < 30; i++) { m.pushCmd(a, cmd(a, { pitch: down, b: Btn.fire })); m.step(); } expect(a.body.mag[0]).toBe(5);
+    for (let i = 0; i < 110; i++) { m.events = []; m.pushCmd(a, cmd(a, { pitch: down, b: i % 2 ? Btn.fire : 0 })); m.step(); shots += m.events.filter((e) => e.e === 'shot').length; } expect(shots).toBe(5);
+    expect(Math.ceil(FULL_HP / stats(gun('revolver')).damage)).toBe(4);
+  });
+  it('keeps the new guns for those who have earned them', () => {
+    const at = (level: number) => { const l = sanitizeLoadout({ primary: gun('sawnoff'), secondary: gun('revolver') }, level); return [l.primary.id, l.secondary.id]; };
+    expect(at(1)).toEqual(['repeater', 'ada']); expect(at(2)).toEqual(['repeater', 'revolver']); expect(at(4)).toEqual(['sawnoff', 'revolver']);
+  });
   it('walls stop bullets', () => {
     expect(rayWorld(0, 1.6, -12, 0, 0, -1, 100)).toBeLessThan(5);
     expect(rayWorld(-7, 0.6, 8, 0, 0, -1, 100)).toBeLessThan(4);  // low wall blocks a crouched shot
@@ -115,7 +132,7 @@ describe('movement', () => {
 });
 
 describe('recoil', () => {
-  it.each(['repeater', 'longrifle', 'musket'] as const)('holding the trigger on a %s never walks the aim away', (id) => {
+  it.each(['repeater', 'longrifle', 'musket', 'revolver', 'sawnoff'] as const)('holding the trigger on a %s never walks the aim away', (id) => {
     const l = { primary: gun(id), secondary: gun('ada') }, b = newBody(l), r = new Recoil(); b.reserve[0] = 999;
     let pitch = 0, yaw = 0, top = 0, wide = 0, shots = 0;
     for (let i = 0; i < 60 * 8; i++) {

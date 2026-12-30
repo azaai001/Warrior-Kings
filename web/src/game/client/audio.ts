@@ -106,7 +106,7 @@ class Sound {
   shot(w: WeaponId, quiet: boolean, at?: [number, number, number]) {
     if (!quiet && (w === 'repeater' || w === 'longrifle')) return this.gun(w === 'repeater', at);
     const p = this.place(at); if (!p) return;
-    const big = w === 'musket' ? 1.5 : w === 'longrifle' ? 1.2 : 0.75, k = quiet ? 0.25 : 1, dull = 1 - p.far * 0.8;
+    const big = w === 'musket' || w === 'sawnoff' ? 1.5 : w === 'revolver' ? 0.95 : w === 'longrifle' ? 1.2 : 0.75, k = quiet ? 0.25 : 1, dull = 1 - p.far * 0.8;
     this.burst(p.node, { f: 7000 * dull * (quiet ? 0.3 : 1), f1: 260, gain: 0.7 * k * big, time: 0.09 + 0.09 * big });
     this.tone(p.node, 170, 42, 0.75 * k * big, 0.14 * big);
     if (!quiet) this.burst(p.node, { f: 900, f1: 110, gain: 0.2 * big, time: 0.6 * big, delay: 0.04 }); // echo off the walls

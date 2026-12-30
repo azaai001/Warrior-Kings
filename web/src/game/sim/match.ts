@@ -44,7 +44,7 @@ export interface Point { id: string; x: number; z: number; owner: Team; progress
 export interface Keg { site: 'A' | 'B' | null; x: number; z: number; fuse: number }
 
 export type MatchEvent =
-  | { e: 'shot'; id: number; w: WeaponId; o: [number, number, number]; h: [number, number, number]; flesh: boolean; quiet: boolean }
+  | { e: 'shot'; id: number; w: WeaponId; o: [number, number, number]; h: [number, number, number]; flesh: boolean; quiet: boolean; /** Where the other pellets of a load of shot landed. */ more?: { h: [number, number, number]; flesh: boolean }[] }
   | { e: 'swing'; id: number; cleave: boolean }
   | { e: 'loose'; id: number; o: [number, number, number] }
   | { e: 'stick'; h: [number, number, number]; flesh: boolean }
@@ -137,7 +137,7 @@ export class Match {
     for (let bot; force().length > size && (bot = force().find((p) => p.bot)); ) this.leave(bot.id);
     while (force().length < size) {
       const used = new Set(this.players.map((p) => p.name)), guns = BOT_GUNS[side], l = defaultLoadout();
-      l.primary = gun(guns[Math.floor(this.random() * guns.length)]); if (side) l.secondary = gun(l.primary.id === 'longrifle' ? 'musket' : 'longrifle');
+      l.primary = gun(guns[Math.floor(this.random() * guns.length)]); if (side) l.secondary = gun('revolver');
       this.join(BOT_NAMES[side].find((n) => !used.has(n)) ?? (side ? 'Private Smith' : 'Osas'), l, true, side);
     }
   }
@@ -279,11 +279,15 @@ export class Match {
       }
       return;
     }
-    const d = direction(c.yaw + f.spread[0], Math.max(-1.55, Math.min(1.55, c.pitch + f.spread[1])));
-    const r = this.trace(p, o, d, 120, vt);
-    const h: [number, number, number] = [o[0] + d[0] * r.t, o[1] + d[1] * r.t, o[2] + d[2] * r.t];
-    this.events.push({ e: 'shot', id: p.id, w: g.id, o, h, flesh: !!r.hit, quiet: w.quiet });
-    if (r.hit) this.hurt(p, r.hit, damageAt(w, r.t, r.head) * (r.legs ? LEGS : 1), g.id, r.head);
+    // Each pellet flies alone, but whoever is struck takes one blow: everything that hit them together.
+    const struck = new Map<Player, { damage: number; hits: number; heads: number }>();
+    const [first, ...more] = [f.spread, ...(f.pellets ?? [])].map(([x, y]) => {
+      const d = direction(c.yaw + x, Math.max(-1.55, Math.min(1.55, c.pitch + y))), r = this.trace(p, o, d, 120, vt);
+      if (r.hit) { const s = struck.get(r.hit) ?? { damage: 0, hits: 0, heads: 0 }; s.damage += damageAt(w, r.t, r.head) * (r.legs ? LEGS : 1); s.hits++; if (r.head) s.heads++; struck.set(r.hit, s); }
+      return { h: [o[0] + d[0] * r.t, o[1] + d[1] * r.t, o[2] + d[2] * r.t] as [number, number, number], flesh: !!r.hit };
+    });
+    this.events.push({ e: 'shot', id: p.id, w: g.id, o, ...first, quiet: w.quiet, ...(more.length && { more }) });
+    for (const [e, s] of struck) this.hurt(p, e, s.damage, g.id, s.heads * 2 > s.hits);
   }
 
   private stepArrows() {
@@ -466,4 +470,4 @@ export class Match {
 
 const BOT_NAMES = [['Osaro', 'Efosa', 'Osagie', 'Eghosa', 'Iyare', 'Nosa', 'Osaze', 'Uyi'], ['Private Hughes', 'Private Webb', 'Corporal Marsh', 'Private Doyle', 'Sergeant Pike', 'Private Lamb', 'Private Shaw', 'Corporal Finch', 'Private Reed', 'Private Cole', 'Private Hart', 'Private Moss']] as const;
 /** Guns each side's bots carry. Bows and the ada belong to Benin. */
-const BOT_GUNS: WeaponId[][] = [['repeater', 'repeater', 'longrifle', 'repeater', 'musket', 'bow'], ['repeater', 'repeater', 'longrifle', 'repeater', 'musket']];
+const BOT_GUNS: WeaponId[][] = [['repeater', 'repeater', 'longrifle', 'repeater', 'musket', 'bow', 'sawnoff'], ['repeater', 'repeater', 'longrifle', 'repeater', 'musket', 'sawnoff']];

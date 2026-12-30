@@ -4,7 +4,7 @@ import { weaponModel, type WeaponModel, type WeaponParts } from '../render/weapo
 import type { FighterModel } from './models';
 import { finish } from '../../economy/dress';
 import { WEAPONS } from '../sim/weapons';
-import { BOLT, BOLT_TIME, MAGAZINE, RELOADS, SHELLS, between, pumped, contactOf, landing, stanceOf, step, type Drill, type HandKey } from './moves';
+import { BOLT, BOLT_TIME, BROKEN, CYLINDER, HINGE, MAGAZINE, RELOADS, SHELLS, between, dropped, pumped, swung, contactOf, landing, stanceOf, step, type Drill, type HandKey } from './moves';
 import { BONES, type Bone } from './skeleton';
 
 /** Beyond this distance a fighter uses the lighter mesh. */
@@ -101,9 +101,11 @@ export class Rig {
     this.aim(low, this.pos[end].clone().sub(mid), f);
   }
 
+  /** The gun in hand is the mesh with its moving part. */
+  private full = false;
   private arm(id: PublicPlayer['weapon'], full: boolean) {
     if (this.weapon) this.root.remove(this.weapon.group);
-    this.weapon = weaponModel(id, this.parts, !full);
+    this.weapon = weaponModel(id, this.parts, !full); this.full = full;
     this.weapon.group.traverse((o) => { o.castShadow = true; const m = o as THREE.Mesh; if (this.blade && id === 'ada' && m.isMesh) m.material = finish(m.material as THREE.Material, this.blade, 0.85); });
     this.root.add(this.weapon.group);
   }
@@ -125,9 +127,9 @@ export class Rig {
     // ---- reload and weapon in hand
     const drilling = p.reloading && p.alive;
     if (!this.weapon || this.weapon.id !== p.weapon) { this.draw = this.weapon ? 1 : 0; this.bolt = 9; this.load = -1; this.loadK = 0; this.arm(p.weapon, false); }
-    if (!drilling) { this.load = -1; if ((this.weapon!.magazine || this.weapon!.pump) && distance > FAR + 2) this.arm(p.weapon, false); }
+    if (!drilling) { this.load = -1; if (this.full && this.weapon!.moves && distance > FAR + 2) this.arm(p.weapon, false); }
     else {
-      if (this.load < 0) { this.load = 0; if ((p.weapon === 'repeater' || this.weapon!.shells) && distance < FAR && !this.weapon!.magazine && !this.weapon!.pump) this.arm(p.weapon, true); } // its magazine comes out, or its pump slides
+      if (this.load < 0) { this.load = 0; if (this.weapon!.moves && distance < FAR && !this.full) this.arm(p.weapon, true); } // its magazine comes out, its pump slides, or it opens
       this.load = loaded >= 0 ? loaded : Math.min(1, this.load + dt / WEAPONS[p.weapon].reload); this.bolt = 9;
     }
     this.loadK = damp(this.loadK, drilling ? 1 : 0, 22, dt); this.bolt += dt; this.draw = damp(this.draw, 0, 9, dt);
@@ -209,7 +211,7 @@ export class Rig {
     // ---- weapon and arms
     child('armL', 'chest'); child('armR', 'chest');
     const pivot = V(shift * 0.01, 1.42 - crouch * 0.9 + this.bob * 0.7 + breath * 0.004, this.slide * -0.25), pitch = -p.pitch;
-    const drill: Drill | null = this.loadK > 0.02 && this.load >= 0 ? (w.shells ? SHELLS : RELOADS[p.weapon]) ?? null : this.bolt < BOLT_TIME && w.id === 'longrifle' ? BOLT : null, T0 = drill === BOLT ? this.bolt / BOLT_TIME : this.load, much = drill === BOLT ? 1 : this.loadK;
+    const drill: Drill | null = this.loadK > 0.02 && this.load >= 0 ? (w.shells ? SHELLS : w.id === 'revolver' ? CYLINDER : w.id === 'sawnoff' ? BROKEN : RELOADS[p.weapon]) ?? null : this.bolt < BOLT_TIME && w.id === 'longrifle' ? BOLT : null, T0 = drill === BOLT ? this.bolt / BOLT_TIME : this.load, much = drill === BOLT ? 1 : this.loadK;
     const grip = V(), look = q1;
     let leftOn = true;
     if (w.melee) {
@@ -249,6 +251,7 @@ export class Rig {
       grip.x += v(1); grip.y += v(2); grip.z += v(3); look.multiply(q2.setFromEuler(e1.set(v(4), v(5), v(6), 'YXZ')));
     }
     g.position.copy(pivot).add(grip);
+    if (w.melee && this.first) { const S = pos.armR, far = g.position.distanceTo(S), reach = (arm[0] + arm[1]) * 0.98 + hold.handR.length() * 0.8; if (far > reach) g.position.sub(S).multiplyScalar(reach / far).add(S); } // the hand never leaves the handle
     // Weapon models point down -Z, the body faces +Z.
     g.quaternion.copy(look).multiply(q2.setFromAxisAngle(UP, Math.PI));
     g.updateMatrix();
@@ -289,6 +292,8 @@ export class Rig {
       this.limb(A, F, H, hold[H].clone().applyQuaternion(rot[H]).negate().add(at), ...arm, V(side * 0.75, -1, -0.35), -1);
     }
     if (w.pump) w.pump.position.z = drill === SHELLS ? pumped(T0) : 0;
+    if (w.drum) w.drum.position.x = drill === CYLINDER ? -swung(T0) : 0;
+    if (w.barrels) { const a = drill === BROKEN ? -dropped(T0) : 0, [y, z] = HINGE; w.barrels.rotation.x = a; w.barrels.position.set(0, y - y * Math.cos(a) + z * Math.sin(a), z - y * Math.sin(a) - z * Math.cos(a)); }
     if (w.magazine && !drill) { w.magazine.position.set(0, 0, 0); w.magazine.visible = true; }
 
     this.bones.head.scale.setScalar(this.first && p.alive ? 0.001 : 1);

@@ -67,13 +67,13 @@ export function botThink(m: Match, p: Player): Cmd {
     yaw = Math.atan2(-dx, -dz) + b.errX; pitch = Math.atan2(dy, d) + b.errY;
     // Now and then a grenade, at somebody neither too near nor too far, and never onto a comrade.
     if (me.bombs > 0 && d > 8 && d < 15 && b.seen > 0.8 && m.phase === 1 && m.random() < 0.0035 && Math.abs(wrap(yaw - me.yaw)) < 0.2 && !m.players.some((q) => q !== p && q.alive && !m.hostile(p, q) && Math.hypot(q.body.x - foe.body.x, q.body.z - foe.body.z) < 6)) cmd.b |= Btn.bomb;
-    const want = melee ? 1.2 : w.type === 'auto' ? 9 : 15, side = b.strafe * 0.75;
+    const want = melee ? 1.2 : w.pellets ? 4 : w.type === 'auto' ? 9 : 15, side = b.strafe * 0.75;
     const push = d > want + 2 ? 0.8 : d < want - 3 ? -0.6 : 0;
-    if (kind === 'slayer' || d < 6) { wx = (dx / d) * push - (dz / d) * side; wz = (dz / d) * push + (dx / d) * side; }
+    if (kind === 'slayer' || d < 6 || (w.pellets && d < 14)) { wx = (dx / d) * push - (dz / d) * side; wz = (dz / d) * push + (dx / d) * side; }
     const aligned = Math.abs(wrap(yaw - me.yaw)) < 0.09, reaction = 0.55 - b.skill * 0.35;
     if (melee) { if (d < 2.2) cmd.b |= Btn.fire; } else {
       if (d > 7) cmd.b |= Btn.aim;
-      if (b.seen > reaction && aligned && m.phase === 1) {
+      if (b.seen > reaction && aligned && m.phase === 1 && !(w.pellets && d > 11)) {
         if (w.type === 'auto') { if (b.burst < -0.35) b.burst = 0.35 + m.random() * 0.4; if (b.burst > 0) cmd.b |= Btn.fire; } else if (w.type === 'bow') { if (me.charge < 0.97) cmd.b |= Btn.fire; } else if (!(me.prev & Btn.fire)) cmd.b |= Btn.fire;
       } else if (w.type === 'bow' && me.charge > 0) cmd.b |= Btn.fire;
     }

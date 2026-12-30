@@ -234,16 +234,16 @@ export function Scene({ assets }: { assets: Assets }) {
   /** Our own weapon: shown immediately, without waiting for the server. */
   function fired(s: Session, f: Fire) {
     const l = live.current, input = rt.input!, me = s.snap?.me; if (!me) return;
-    const load = held(s.view, me.loadout), big = load.id === 'musket' || load.id === 'longrifle';
+    const load = held(s.view, me.loadout), big = load.id === 'musket' || load.id === 'longrifle' || load.id === 'sawnoff';
     if (f.kind === 'swing') { sound.whoosh(f.cleave); return; }
     if (f.kind === 'melee') return;
     if (f.kind === 'bomb') { l.self?.rig.toss(); sound.whoosh(false); return; }
     if (f.kind === 'arrow') { sound.twang(); input.kick(...f.kick); l.self?.rig.kick(); return; }
-    const w = stats(load), d = direction(input.aimYaw + f.spread[0], input.aimPitch + f.spread[1]), v = s.view, o = { x: v.x, y: v.y + v.eye, z: v.z }, t = rayWorld(o.x, o.y, o.z, ...d, 120), h = [o.x + d[0] * t, o.y + d[1] * t, o.z + d[2] * t] as const;
+    const w = stats(load), v = s.view, o = { x: v.x, y: v.y + v.eye, z: v.z }, rays = [f.spread, ...(f.pellets ?? [])].map(([x, y]) => { const d = direction(input.aimYaw + x, input.aimPitch + y), t = rayWorld(o.x, o.y, o.z, ...d, 120); return { d, t, h: [o.x + d[0] * t, o.y + d[1] * t, o.z + d[2] * t] as const }; }), { d } = rays[0];
     const at = l.self ? l.self.rig.muzzle(new THREE.Vector3()) : new THREE.Vector3(o.x, o.y, o.z);
     if (!w.quiet) l.fx!.muzzle(at, d, big, true, s.view.ads);
-    l.fx!.tracer(at, h); if (load.id === 'repeater') l.fx!.shell(l.self ? l.self.rig.port(new THREE.Vector3()) : at, d);
-    if (t < 119) { l.fx!.impact(h, [o.x, o.y, o.z], false); l.fx!.mark([o.x, o.y, o.z], h); }
+    for (const r of rays) l.fx!.tracer(at, r.h); if (load.id === 'repeater') l.fx!.shell(l.self ? l.self.rig.port(new THREE.Vector3()) : at, d);
+    for (const { t, h } of rays) if (t < 119) { l.fx!.impact(h, [o.x, o.y, o.z], false); l.fx!.mark([o.x, o.y, o.z], h); }
     if (load.id === 'repeater' && !w.quiet) sound.gun(true, undefined, s.view.mag[s.view.slot]); else sound.shot(load.id, w.quiet);
     l.self?.rig.kick(); l.shake = Math.max(l.shake, big ? 0.75 : 0.28); l.punch = big ? 3.4 : 1.6; l.roll = (Math.random() - 0.5) * (big ? 0.03 : 0.014);
     input.kick(...f.kick);
@@ -253,15 +253,16 @@ export function Scene({ assets }: { assets: Assets }) {
     const l = live.current, g = useGame.getState(), other = (id: number) => s.others.find((p) => p.id === id), spot = (id: number): [number, number, number] | undefined => { const p = other(id); return p && [p.x, p.y + 1, p.z]; };
     switch (e.e) {
       case 'shot': {
-        l.lead = e.flesh ? { at: e.h } : null;
-        if (e.id === s.me) { if (e.flesh) l.fx?.impact(e.h, e.o, true); break; }
+        { const hit = [e, ...(e.more ?? [])].find((q) => q.flesh); l.lead = hit ? { at: hit.h } : null; }
+        if (e.id === s.me) { for (const q of [e, ...(e.more ?? [])]) if (q.flesh) l.fx?.impact(q.h, e.o, true); break; }
         const r = l.rigs.get(e.id), at = r ? r.rig.muzzle(new THREE.Vector3()) : new THREE.Vector3(...e.o), dir = new THREE.Vector3(...e.h).sub(at).normalize();
         r?.rig.kick();
         const mine = s.snap?.players.find((q) => q.id === s.me)?.team, enemy = !MODES[s.mode].teams || other(e.id)?.team !== mine;
         if (enemy) { if (!e.quiet) l.shooters.set(e.id, globals.uTime.value); graze(e.o, e.h); }
         { const foe = other(e.id), d = Math.hypot(e.o[0] - s.view.x, e.o[2] - s.view.z); if (!e.quiet && foe && foe.team !== mine && (!l.heard || globals.uTime.value - l.heard.t > 1.5 || d < Math.hypot(l.heard.at[0] - s.view.x, l.heard.at[1] - s.view.z))) l.heard = { at: [e.o[0], e.o[2]], t: globals.uTime.value }; if (d < 14) l.fight = Math.max(l.fight, 4); }
-        if (!e.quiet) l.fx?.muzzle(at, [dir.x, dir.y, dir.z], e.w !== 'repeater');
+        if (!e.quiet) l.fx?.muzzle(at, [dir.x, dir.y, dir.z], e.w !== 'repeater' && e.w !== 'revolver');
         l.fx?.tracer(at, e.h, enemy ? 'foe' : 'mate'); l.fx?.impact(e.h, e.o, e.flesh, Math.hypot(e.h[0] - s.view.x, e.h[2] - s.view.z) < 0.8); if (!e.flesh) l.fx?.mark(e.o, e.h);
+        for (const q of e.more ?? []) { l.fx?.tracer(at, q.h, enemy ? 'foe' : 'mate'); l.fx?.impact(q.h, e.o, q.flesh, false); if (!q.flesh) l.fx?.mark(e.o, q.h); }
         sound.shot(e.w, e.quiet, e.o); if (!e.flesh) sound.dirt(e.h); break;
       }
       case 'swing': l.lead = null; if (e.id !== s.me) sound.whoosh(e.cleave, spot(e.id)); break;

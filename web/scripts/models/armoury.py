@@ -1,8 +1,9 @@
 """Run inside Blender: blender -b -P armoury.py -- <pack.fbx> <work dir> [size] [preview.png]
-Fits the bought low-poly guns (Fab, "LOW POLY GUNS" by SNDK STUDIOS BR) to the game: the AK-47 and the pump shotgun, with
-rounded edges, real sizes, the grip at the origin and the muzzle towards -Z. The magazine and the pump come out as parts.
+Fits the bought low-poly guns (Fab, "LOW POLY GUNS" by SNDK STUDIOS BR) to the game: the AK-47, the pump shotgun, the revolver and the sawn-off, with
+rounded edges, real sizes, the grip at the origin and the muzzle towards -Z. The parts that move come out on their own.
+ONLY=revolver,sawnoff bakes just those; the shapes of all are always written.
 The pack has shapes and flat colours only, so steel, wood and small parts (rivets, ribs, the ejection port) are baked here."""
-import bpy, bmesh, json, math, sys, time
+import bpy, bmesh, json, math, os, sys, time
 from mathutils import Matrix
 
 SRC, WORK, *REST = sys.argv[sys.argv.index('--') + 1:]
@@ -18,10 +19,14 @@ def ak(m, x, z):
 def shotgun(m, x, z):
     if x < -0.2 and m not in ('Wood', 'DarkWood'): return 'rubber'
     return 'pump' if m in ('Wood', 'DarkWood') and x > 0.2 else 'wood' if m in ('Wood', 'DarkWood') else 'steel'
+def revolver(m, x, z): return 'wood' if m == 'DarkWood' else 'steel'
+def sawnoff(m, x, z): return 'wood' if m == 'Brown' else 'steel'
 # name in the pack: scale to metres, grip (x, y, z), lean about the upright axis, the loose part by its reach along the gun
 GUNS = {
     'AssaultRIfle_01_Cube.002': dict(name='ak', scale=0.062, grip=(-3.9, 19.85, -1.0), lean=0.043, role=ak, part=('akmag', lambda lo, hi, wood: wood and lo > -2.3)),
     'Shotgun_2': dict(name='shotgun', scale=0.072, grip=(-0.1, 0.0, 0.05), lean=0.0, role=shotgun, part=('pump', lambda lo, hi, wood: 3.2 < lo < 5.6 and hi < 6.2 and wood)),
+    'Revolver_3': dict(name='revolver', scale=0.07, grip=(0.05, -6.015, 0.0), lean=0.0, role=revolver, size=0.5, part=('drum', lambda lo, hi, wood: 0.85 < lo < 0.95 and 1.6 < hi < 1.7)),
+    'Shotgun_03_Cylinder': dict(name='sawnoff', scale=0.072, grip=(-5.4, 8.465, -2.6), lean=0.0, role=sawnoff, size=0.5, part=('barrels', lambda lo, hi, wood: hi > 0)),
 }
 WOODEN = ('Brown', 'Wood', 'DarkWood')
 
@@ -90,6 +95,12 @@ def surface(gun, role):
             port = n.mul(n.right(), n.box(0.112, 0.196, 0.0925, 0.107)); bolt = n.mul(port, n.ramp(n.z, 0.094, 0.0955)); dimple = n.mul(side, n.box(0.128, 0.182, 0.056, 0.0715, 0.002))
             ribs = n.mul(n.ramp(n.z, 0.093, 0.096), n.ramp(n.x, 0.1, 0.095), n.ramp(n.x, -0.012, -0.007), n.lines(n.x, 0.021, 0.0045)); seam = n.mul(n.ramp(n.abs(n.sub(n.z, 0.0905)), 0.0011, 0.0004), n.ramp(n.x, 0.2, 0.197)); stamp = n.mul(side, n.box(0.142, 0.17, 0.0605, 0.0672), n.lines(n.x, 0.0036, 0.0013), n.ramp(n.noise(330, 0), 0.4, 0.46))
             vent = n.mul(n.ramp(n.x, 0.402, 0.404), n.ramp(n.z, 0.088, 0.09), n.spot(0.43, 0.1, 0.0035)); up = n.add(n.mul(side, pins, 0.0011), n.mul(lever, 0.0018), n.mul(ribs, 0.0013)); down = n.add(n.mul(side, rings, 0.0006), n.mul(port, 0.003), n.mul(dimple, 0.0014), n.mul(seam, 0.0014), n.mul(stamp, 0.0004)); dark = n.most(n.mul(n.sub(port, bolt), 0.95), n.mul(seam, 0.8), n.mul(stamp, 0.6), vent); shine = bolt
+        elif gun == 'revolver':
+            side = n.flat(); pins = n.most(*[n.spot(x, z, 0.0026) for x, z in ((0.03, 0.03), (0.052, 0.019), (0.122, 0.022))]); slot = n.mul(pins, n.ramp(n.abs(n.sub(n.z, 0.0235)), 0.0009, 0.0005)); stamp = n.mul(side, n.box(0.165, 0.235, 0.063, 0.071), n.lines(n.x, 0.0042, 0.0014), n.ramp(n.noise(330, 0), 0.4, 0.46))
+            up = n.mul(side, pins, 0.0007); down = n.add(n.mul(slot, side, 0.0008), n.mul(stamp, 0.0004)); dark = n.mul(stamp, 0.6)
+        elif gun == 'sawnoff':
+            side = n.flat(); frame = n.mul(side, n.sub(n.box(0.118, 0.232, 0.008, 0.034), n.box(0.1198, 0.2302, 0.0098, 0.0322))); scroll = n.mul(side, n.box(0.122, 0.228, 0.011, 0.031), n.ramp(n.abs(n.sub(n.m('FRACT', n.mul(n.noise(34, 1, warp=1.6), 7)), 0.5)), 0.09, 0.05))
+            down = n.add(n.mul(frame, 0.0007), n.mul(scroll, 0.0005)); dark = n.most(n.mul(frame, 0.6), n.mul(scroll, 0.6))
         else:
             side = n.flat(); port = n.mul(n.right(), n.box(0.128, 0.214, 0.012, 0.036)); bolt = n.mul(port, n.ramp(n.z, 0.0145, 0.0165)); pins = n.most(*[n.spot(x, z, 0.0036) for x, z in ((0.084, -0.008), (0.112, -0.012), (0.232, -0.012))]); slot = n.mul(pins, n.ramp(n.abs(n.sub(n.z, -0.0105)), 0.0011, 0.0006))
             frame = n.mul(side, n.sub(n.box(0.07, 0.245, -0.019, 0.034), n.box(0.0718, 0.2432, -0.0172, 0.0322))); scroll = n.mul(side, n.box(0.07, 0.122, -0.002, 0.034), n.ramp(n.abs(n.sub(n.m('FRACT', n.mul(n.noise(34, 1, warp=1.6), 7)), 0.5)), 0.09, 0.05)); lift = n.mul(n.ramp(n.z, -0.024, -0.0255), n.box(0.12, 0.215, -0.05, 0.0), n.ramp(n.abs(n.y), 0.0085, 0.0078))
@@ -104,7 +115,7 @@ def surface(gun, role):
         if role == 'pump': down = n.mul(n.lines(n.x, 0.0135, 0.0036), n.ramp(n.x, 0.272, 0.276), n.ramp(n.x, 0.43, 0.426), 0.0022); dark = n.mul(n.ramp(down, 0.0008, 0.002), 0.55)
         elif gun == 'ak': seam = n.mul(n.ramp(n.abs(n.sub(n.z, 0.0895)), 0.0016, 0.0006), n.ramp(n.x, 0.25, 0.26)); swell = n.mul(n.flat(), n.box(0.285, 0.385, 0.066, 0.0705, 0.0015)); down = n.add(n.mul(seam, 0.0018), n.mul(swell, 0.0016)); dark = n.most(n.mul(seam, 0.85), n.mul(swell, 0.35))
         else:
-            check = n.mul(n.flat(), n.box(-0.022, 0.05, -0.022, 0.024, 0.0006)); down = n.mul(check, n.most(n.lines(n.add(n.x, n.z), 0.0036, 0.0011), n.lines(n.sub(n.x, n.z), 0.0036, 0.0011)), 0.0007); dark = n.mul(n.ramp(down, 0.0002, 0.0006), 0.55)
+            check = n.mul(n.flat(), n.box(-0.024, 0.02, -0.04, 0.026, 0.0006) if gun == 'revolver' else n.box(-0.022, 0.05, -0.022, 0.024, 0.0006)); down = n.mul(check, n.most(n.lines(n.add(n.x, n.z), 0.0036, 0.0011), n.lines(n.sub(n.x, n.z), 0.0036, 0.0011)), 0.0007); dark = n.mul(n.ramp(down, 0.0002, 0.0006), 0.55)
         deep, light = ((0.052, 0.017, 0.007), (0.27, 0.098, 0.034)) if gun == 'ak' else ((0.036, 0.014, 0.007), (0.2, 0.086, 0.036))
         rub = n.m('ADD', n.mul(n.ramp(wear, 0.015, 0.14), n.ramp(n.noise(48, 3), 0.36, 0.6)), n.mul(scar, 0.6), clamp=True)
         col = n.gain(n.mix(grain, deep, light), n.add(0.65, n.mul(broad, 0.7))); col = n.mix(n.mul(rub, 0.7), col, (0.36, 0.2, 0.1)); col = n.mix(n.mul(cavity, 0.7), col, (0.014, 0.008, 0.005))
@@ -176,15 +187,17 @@ def route(which):
 if len(REST) > 1:  # a quick look instead of the bake
     route('P'); w = bpy.data.worlds.new('w'); SC.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.5, .53, .58, 1); s = bpy.data.lights.new('s', 'AREA'); s.energy = 22; s.size = 0.7; so = bpy.data.objects.new('s', s); so.location = (0.5, -1.1, 1.0); so.rotation_euler = (math.radians(50), 0, math.radians(15)); SC.collection.objects.link(so)
     c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; c.ortho_scale = 1.12; co = bpy.data.objects.new('c', c); co.location = (0.24, -2, -0.12); co.rotation_euler = (math.pi / 2, 0, 0); SC.collection.objects.link(co); SC.camera = co
-    for k, os in enumerate(made.values()):
-        for o in os: o.hide_render = False
+    for k, obs in enumerate(made.values()):
+        for o in obs: o.hide_render = False
         co.location.z = 0.0; SC.cycles.samples = 8; SC.cycles.use_denoising = True; SC.render.resolution_x, SC.render.resolution_y = 1500, 420; SC.render.filepath = f'{REST[1]}{k}.png'; bpy.ops.render.render(write_still=True)
-        for o in os: o.hide_render = True
+        for o in obs: o.hide_render = True
 else:
-    for gun, os in made.items():
+    only_these = os.environ.get('ONLY'); small = {g['name']: g.get('size', 1) for g in GUNS.values()}
+    for gun, obs in made.items():
+        if only_these and gun not in only_these.split(','): continue
         for name, which, kind, samples, colour in (('nor', 'B', 'NORMAL', 5, False), ('arm', 'A', 'EMIT', 8, False), ('diff', 'C', 'EMIT', 6, True)):
-            img = bpy.data.images.new(name, SIZE, SIZE, alpha=False); img.colorspace_settings.name = 'sRGB' if colour else 'Non-Color'; img.generated_color = (0.5, 0.5, 1, 1) if kind == 'NORMAL' else (0.1, 0.1, 0.1, 1); route(which); SC.cycles.samples = samples
+            img = bpy.data.images.new(name, int(SIZE * small[gun]), int(SIZE * small[gun]), alpha=False); img.colorspace_settings.name = 'sRGB' if colour else 'Non-Color'; img.generated_color = (0.5, 0.5, 1, 1) if kind == 'NORMAL' else (0.1, 0.1, 0.1, 1); route(which); SC.cycles.samples = samples
             for m in bpy.data.materials:
                 if m.node_tree and 'I' in m.node_tree.nodes: m.node_tree.nodes['I'].image = img; m.node_tree.nodes.active = m.node_tree.nodes['I']
-            for o in os: o.hide_render = False; only(o); bpy.ops.object.bake(type=kind, use_clear=False, margin=8); o.hide_render = True  # each part alone, so the magazine well is not black
+            for o in obs: o.hide_render = False; only(o); bpy.ops.object.bake(type=kind, use_clear=False, margin=8); o.hide_render = True  # each part alone, so the magazine well is not black
             img.filepath_raw = f'{WORK}/armoury_{gun}_{name}.png'; img.file_format = 'PNG'; img.save(); print('BAKED', gun, name, f'{time.time() - T0:.0f}s', flush=True)

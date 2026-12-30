@@ -12,7 +12,7 @@ let ak = false;
 /** A gun in the warrior's bind space, for the rifle.R bone. */
 export function gun({ geo, rifle, kit, bought }: Guns, kind: GunKind) {
   const g = new THREE.Group(), turn = new THREE.Group(); g.name = kind; turn.position.set(...GRIP); turn.rotation.y = Math.PI; turn.scale.setScalar(SCALE); g.add(turn);
-  if (kind === 'assault' && bought.geo.has('ak|ak')) { ak = true; for (const n of ['ak|ak', 'akmag|ak']) { const m = new THREE.Mesh(bought.geo.get(n)!, bought.ak); m.userData.shared = true; m.name = n === 'akmag|ak' ? 'magazine' : 'ak'; turn.add(m); } return g; }
+  if (kind === 'assault' && bought.geo.has('ak|ak')) { ak = true; for (const n of ['ak|ak', 'akmag|ak']) { const m = new THREE.Mesh(bought.geo.get(n)!, bought.skin.ak); m.userData.shared = true; m.name = n === 'akmag|ak' ? 'magazine' : 'ak'; turn.add(m); } return g; }
   for (const n of PARTS[kind]) { const q = geo.get(n); if (!q) throw new Error(`weapons.glb has no ${n}`); const m = new THREE.Mesh(q, n.endsWith('kit') ? kit : rifle); m.userData.shared = true; m.name = n.split('|')[0]; turn.add(m); }
   return g;
 }

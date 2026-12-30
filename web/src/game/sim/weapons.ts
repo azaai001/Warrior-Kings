@@ -1,5 +1,5 @@
 /** Weapon tables. Shared by client prediction and the server, so a client cannot change its own damage. */
-export type WeaponId = 'repeater' | 'longrifle' | 'musket' | 'bow' | 'ada';
+export type WeaponId = 'repeater' | 'longrifle' | 'musket' | 'bow' | 'ada' | 'revolver' | 'sawnoff';
 export type AttachmentId = 'none' | 'brassSight' | 'longGlass' | 'rifledBarrel' | 'muffler' | 'drumMagazine' | 'quickPouch';
 export type AttachmentSlot = 'optic' | 'barrel' | 'magazine';
 
@@ -8,7 +8,9 @@ export interface WeaponDef {
   blurb: string;
   type: 'auto' | 'single' | 'bow' | 'melee';
   level: number;
+  /** Of one pellet, for a gun that throws several. */
   damage: number;
+  pellets?: number;
   headshot: number;
   /** Full damage up to [0], falling to `minDamage` at [1]. Metres. */
   falloff: readonly [number, number];
@@ -35,6 +37,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   longrifle: { name: 'Marcher Longrifle', blurb: 'Old bolt rifle. Slow, exact, and cruel to the head.', type: 'single', level: 1, damage: 72, headshot: 2, falloff: [45, 80], minDamage: 60, interval: 1.05, magazine: 5, reserve: 30, reload: 2.1, draw: 0.6, hip: 0.07, aimed: 0.0006, bloom: 0, kick: [0.03, 0.006], zoom: 1.9, adsTime: 0.3, mobility: 0.92 },
   bow: { name: 'Yew Warbow', blurb: 'Hold to draw, release to loose. Silent, and arrows drop.', type: 'bow', level: 3, damage: 100, headshot: 1.7, falloff: [100, 101], minDamage: 100, interval: 0.45, magazine: 1, reserve: 24, reload: 0.55, draw: 0.4, hip: 0.012, aimed: 0.001, bloom: 0, kick: [0.008, 0.002], zoom: 1.4, adsTime: 0.18, mobility: 1 },
   musket: { name: 'Pump Shotgun', blurb: 'One heavy blast, then load again. The heaviest shot in the outpost.', type: 'single', level: 5, damage: 120, headshot: 1.5, falloff: [18, 45], minDamage: 65, interval: 0.4, magazine: 1, reserve: 20, reload: 2.5, draw: 0.6, hip: 0.05, aimed: 0.005, bloom: 0, kick: [0.05, 0.012], zoom: 1.3, adsTime: 0.28, mobility: 0.95 },
+  revolver: { name: 'Revolver', blurb: 'Six heavy rounds, quick to draw and light to carry. Weak at long range.', type: 'single', level: 2, damage: 62, headshot: 1.8, falloff: [14, 34], minDamage: 36, interval: 0.28, magazine: 6, reserve: 36, reload: 2, draw: 0.24, hip: 0.032, aimed: 0.004, bloom: 0.004, kick: [0.026, 0.006], zoom: 1.3, adsTime: 0.13, mobility: 1.04 },
+  sawnoff: { name: 'Sawn-off Shotgun', blurb: 'Two barrels of shot. Deadly within arm’s reach, useless across the yard.', type: 'single', level: 4, damage: 17, pellets: 9, headshot: 1.25, falloff: [4, 11], minDamage: 5, interval: 0.35, magazine: 2, reserve: 24, reload: 2, draw: 0.35, hip: 0.085, aimed: 0.06, bloom: 0, kick: [0.045, 0.012], zoom: 1.15, adsTime: 0.18, mobility: 1 },
   ada: { name: 'Ada', blurb: 'Broad Yoruba war blade. Fire to slash, aim to cleave.', type: 'melee', level: 1, damage: 55, headshot: 1.25, falloff: [2.4, 2.41], minDamage: 55, interval: 0.52, magazine: 0, reserve: 0, reload: 0, draw: 0.28, hip: 0, aimed: 0, bloom: 0, kick: [0, 0], zoom: 1, adsTime: 0.2, mobility: 1.08 },
 };
 /** What a shot below the hips does, against one to the body. */
@@ -53,10 +57,10 @@ export interface AttachmentDef { name: string; slot: AttachmentSlot; level: numb
 export const ATTACHMENTS: Record<Exclude<AttachmentId, 'none'>, AttachmentDef> = {
   brassSight: { name: 'Brass Ring Sight', slot: 'optic', level: 2, fits: ['repeater', 'longrifle', 'musket'], mods: { zoom: 1.2 }, note: 'Clearer aim, more zoom' },
   longGlass: { name: 'Myrish-cut Long Glass', slot: 'optic', level: 6, fits: ['longrifle'], mods: { zoom: 2, adsTime: 1.25 }, note: 'High zoom, slower to raise' },
-  rifledBarrel: { name: 'Rifled Barrel', slot: 'barrel', level: 4, fits: ['repeater', 'musket'], mods: { range: 1.4, aimed: 0.7, mobility: 0.97 }, note: '+40% range, slightly heavier' },
+  rifledBarrel: { name: 'Rifled Barrel', slot: 'barrel', level: 4, fits: ['repeater', 'musket', 'revolver'], mods: { range: 1.4, aimed: 0.7, mobility: 0.97 }, note: '+40% range, slightly heavier' },
   muffler: { name: 'Leather Muffler', slot: 'barrel', level: 7, fits: ['repeater', 'longrifle'], mods: { range: 0.8, kick: 0.9 }, note: 'No muzzle flash, quieter, less range', quiet: true },
   drumMagazine: { name: 'Drum Magazine', slot: 'magazine', level: 8, fits: ['repeater'], mods: { magazine: 1.5, reload: 1.3, mobility: 0.96 }, note: '45 rounds, slower reload' },
-  quickPouch: { name: 'Quick-draw Pouch', slot: 'magazine', level: 3, fits: ['repeater', 'longrifle', 'musket'], mods: { reload: 0.78 }, note: '22% faster reload' },
+  quickPouch: { name: 'Quick-draw Pouch', slot: 'magazine', level: 3, fits: ['repeater', 'longrifle', 'musket', 'revolver', 'sawnoff'], mods: { reload: 0.78 }, note: '22% faster reload' },
 };
 ATTACHMENTS.longGlass.name = 'Spyglass';
 
