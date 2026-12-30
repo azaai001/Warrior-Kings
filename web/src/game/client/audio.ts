@@ -1,4 +1,5 @@
 import type { WeaponId } from '../sim/weapons';
+import { KINDS, TAKES, take, type Kind } from './flesh';
 
 /** Every sound is synthesised, so audio adds nothing to the download. */
 class Sound {
@@ -24,6 +25,8 @@ class Sound {
     const lfo = c.createOscillator(); lfo.frequency.value = 0.09; const depth = c.createGain(); depth.gain.value = 190;
     lfo.connect(depth).connect(f.frequency); lfo.start();
     wind.connect(f).connect(g).connect(this.out); wind.start();
+    // The recordings are made a few at a time while nothing is happening, so no fight waits for one.
+    const all = KINDS.flatMap((k) => Array.from({ length: TAKES }, (_, n) => [k, n] as const)), next = () => { const q = all.shift(); if (!q) return; this.make(...q); setTimeout(next, 90); }; setTimeout(next, 600);
   }
   /** Phones keep playing sound from a hidden page unless told not to. */
   hush(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
@@ -121,17 +124,28 @@ class Sound {
     for (const [d, g] of walls) this.burst(p.node, { f: 1500 * v, f1: 260, gain: g * size, time: 0.13, delay: late + d * (0.9 + R() * 0.2) });
     this.burst(p.node, { f: 800, f1: 90, gain: 0.13 * size, time: (this.near === 'open' ? 1.5 : 0.65) * (auto ? 0.6 : 1), delay: late + 0.05 });
   }
-  /** Steel or lead into a body: heavier for harder blows, sharper for a head, wetter for a blade, final for a kill. */
-  flesh(at: [number, number, number], o: { blade: boolean; head: boolean; power: number; killed: boolean }) {
-    const p = this.place(at); if (!p || p.node.context.currentTime - this.wet < 0.02) return; this.wet = p.node.context.currentTime;
-    const R = Math.random, v = 0.85 + R() * 0.3, h = Math.min(1, o.power / 80), g = 0.75 + R() * 0.35, late = o.blade ? 0 : p.far * 0.06 + 0.02;
-    if (o.blade) { this.burst(p.node, { f: 3400 * v, f1: 900, q: 1.4, type: 'bandpass', gain: 0.42 * g, time: 0.1 + h * 0.05 }); this.burst(p.node, { f: 5200 * v, type: 'highpass', f1: 3000, gain: 0.1 * g, time: 0.07 }); } // the cut
-    else this.burst(p.node, { f: 2300 * v, f1: 300, gain: 0.55 * g, time: 0.05, delay: late }); // the slap
-    this.tone(p.node, (135 - h * 35) * v, 42, (0.4 + h * 0.35) * g, 0.1 + h * 0.06, 'sine', late);
-    for (let i = 0, n = 2 + Math.floor(R() * 2) + +o.blade; i < n; i++) this.burst(p.node, { f: (500 + R() * 700) * v, f1: 190, q: 5, type: 'bandpass', gain: (o.blade ? 0.36 : 0.25) * g * (1 - i * 0.2), time: 0.045 + R() * 0.04, delay: late + 0.025 + i * (0.024 + R() * 0.02) }); // wet
-    if (o.head) { this.burst(p.node, { f: 3000 * v, q: 2.5, type: 'bandpass', gain: 0.5 * g, time: 0.025, delay: late }); this.tone(p.node, 880 * v, 380, 0.16, 0.05, 'triangle', late); } // bone
-    if (o.killed) { this.tone(p.node, 78 * v, 32, 0.55, 0.26, 'sine', late + 0.03); this.burst(p.node, { f: 420, f1: 120, gain: 0.3, time: 0.2, delay: late + 0.05 }); }
+  private takes = new Map<string, AudioBuffer>(); private lastTake = -1;
+  /** One recording of a bullet landing, never the same one twice running.  */
+  private recording(kind: Kind) {
+    let n = Math.floor(Math.random() * TAKES); if (n === this.lastTake) n = (n + 1) % TAKES; this.lastTake = n; return this.make(kind, n);
   }
+  private make(kind: Kind, n: number) {
+    const c = this.ctx!, key = kind + n; let b = this.takes.get(key);
+    if (!b) { const s = take(kind, n, c.sampleRate); b = c.createBuffer(1, s.length, c.sampleRate); b.copyToChannel(s, 0); this.takes.set(key, b); } return b;
+  }
+  /** Steel or lead into a body: heavier for harder blows, wetter for a blade, final for a kill. `part` is where a bullet landed; 'self' is you, heard from inside. */
+  flesh(at: [number, number, number], o: { blade: boolean; part: Kind; power: number; killed: boolean }) {
+    const me = o.part === 'self', p = this.place(me ? undefined : at); if (!p || (!me && p.node.context.currentTime - this.wet < 0.02)) return; const now = p.node.context.currentTime; if (!me) this.wet = now;
+    const R = Math.random, v = 0.85 + R() * 0.3, h = Math.min(1, o.power / 80), g = 0.75 + R() * 0.35, late = o.blade ? 0 : p.far * 0.06 + 0.02;
+    if (o.blade) {
+      this.burst(p.node, { f: 3400 * v, f1: 900, q: 1.4, type: 'bandpass', gain: 0.42 * g, time: 0.1 + h * 0.05 }); this.burst(p.node, { f: 5200 * v, type: 'highpass', f1: 3000, gain: 0.1 * g, time: 0.07 }); // the cut
+      this.tone(p.node, (135 - h * 35) * v, 42, (0.4 + h * 0.35) * g, 0.1 + h * 0.06);
+      for (let i = 0, n = 3 + Math.floor(R() * 2); i < n; i++) this.burst(p.node, { f: (500 + R() * 700) * v, f1: 190, q: 5, type: 'bandpass', gain: 0.36 * g * (1 - i * 0.2), time: 0.045 + R() * 0.04, delay: 0.025 + i * (0.024 + R() * 0.02) }); // wet
+    } else { const c = this.ctx!, s = c.createBufferSource(), k = c.createGain(); s.buffer = this.recording(o.part); s.playbackRate.value = (1.1 - h * 0.2) * (0.92 + R() * 0.16); k.gain.value = (me ? 0.8 : 0.5 + h * 0.3) * g; s.connect(k).connect(p.node); s.start(now + (me ? 0 : late)); }
+    if (o.killed) this.final(at);
+  }
+  /** The weight going out of somebody, under the last blow. */
+  final(at: [number, number, number]) { const p = this.place(at); if (!p) return; const late = p.far * 0.06 + 0.05; this.tone(p.node, 70 + Math.random() * 16, 32, 0.5, 0.26, 'sine', late); this.burst(p.node, { f: 420, f1: 120, gain: 0.28, time: 0.2, delay: late + 0.02 }); }
   /** A bullet into earth, or off metal. */
   strike(at: [number, number, number], metal: boolean) {
     const p = this.place(at); if (!p) return; const v = 0.85 + Math.random() * 0.3; this.burst(p.node, { f: (metal ? 4200 : 1500) * v, f1: 350, gain: 0.3, time: 0.07, type: 'bandpass', delay: 0.03 });
@@ -164,6 +178,14 @@ class Sound {
   horn() { const p = this.place(); if (!p) return; const f = this.ctx!.createBiquadFilter(); f.frequency.value = 620; f.connect(p.node); for (const h of [1, 1.503, 2.01]) this.tone(f, 98 * h, 104 * h, 0.2 / h, 1.9, 'sawtooth'); }
   /** One stroke of the story's drums: low skin, high skin, or bell. */
   drum(kind: 'low' | 'high' | 'bell', gain: number) { const p = this.place(); if (!p) return; if (kind === 'bell') { this.tone(p.node, 880, 860, gain * 0.35, 0.16, 'square'); this.tone(p.node, 1320, 1300, gain * 0.2, 0.1, 'triangle'); } else { const f = kind === 'low' ? 92 : 210; this.tone(p.node, f * 1.5, f, gain, kind === 'low' ? 0.34 : 0.15); this.burst(p.node, { f: kind === 'low' ? 500 : 1600, gain: gain * 0.3, time: 0.04 }); } }
+  /** A grenade going off: near, it is felt more than heard; far, it rolls. */
+  blast(at: [number, number, number]) { const p = this.place(at); if (!p) return; const late = p.far * 0.115, v = 0.9 + Math.random() * 0.2; this.burst(p.node, { f: 6000 * v, f1: 200, gain: 1, time: 0.16, delay: late }); this.tone(p.node, 120 * v, 24, 1, 0.5, 'sine', late); this.burst(p.node, { f: 1500, f1: 70, gain: 0.6, time: 1.1, delay: late + 0.05 }); for (let i = 0; i < 6; i++) this.burst(p.node, { f: 2600 * v, f1: 700, q: 2, type: 'bandpass', gain: 0.07, time: 0.05, delay: late + 0.35 + Math.random() * 0.6 }); /* dirt coming down */ }
+  /** A crate emptied: the lid, then rounds and grenades scooped up, or a buckle drawn tight. */
+  take(kind: 'arms' | 'armour', at?: [number, number, number]) { const p = this.place(at); if (!p) return; const n = p.node; this.burst(n, { f: 700, f1: 240, q: 1.2, type: 'bandpass', gain: 0.4, time: 0.09 }); if (kind === 'arms') for (let i = 0; i < 6; i++) { const f = 2600 + Math.random() * 1800; this.tone(n, f, f * 0.94, 0.05, 0.05, 'triangle', 0.08 + i * 0.045 + Math.random() * 0.02); this.burst(n, { f: f * 0.6, q: 3, type: 'bandpass', gain: 0.12, time: 0.03, delay: 0.08 + i * 0.045 }); } else { this.tone(n, 640, 600, 0.16, 0.22, 'triangle', 0.1); this.tone(n, 1710, 1650, 0.07, 0.16, 'triangle', 0.1); this.burst(n, { f: 3000, f1: 1500, q: 2, type: 'bandpass', gain: 0.16, time: 0.12, delay: 0.3 }); } }
+  /** A blow on a steel plate. */
+  plate(at?: [number, number, number]) { const p = this.place(at); if (!p) return; const v = 0.9 + Math.random() * 0.2; this.tone(p.node, 920 * v, 860 * v, 0.2, 0.16, 'triangle'); this.tone(p.node, 2370 * v, 2290 * v, 0.1, 0.1, 'triangle'); this.burst(p.node, { f: 3600 * v, q: 1.5, type: 'bandpass', gain: 0.24, time: 0.03 }); }
+  /** Iron on hard ground. */
+  knock(at: [number, number, number]) { const p = this.place(at); if (!p) return; const v = 0.9 + Math.random() * 0.2; this.tone(p.node, 1450 * v, 1300 * v, 0.14, 0.05, 'triangle'); this.burst(p.node, { f: 1100 * v, q: 2, type: 'bandpass', gain: 0.22, time: 0.045 }); }
   boom() { const p = this.place(); if (!p) return; this.tone(p.node, 90, 22, 1, 1.3); this.burst(p.node, { f: 2600, f1: 60, gain: 1, time: 1.9 }); }
 }
 export const sound = new Sound();

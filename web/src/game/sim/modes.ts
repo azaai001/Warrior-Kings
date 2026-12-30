@@ -9,7 +9,7 @@ export const MODES = {
   tdm: { ...base, name: 'Team Deathmatch', blurb: 'Benin against the garrison. First side to 40 kills.', kind: 'slayer', teams: true, limit: 40, time: 480, respawn: 3 },
   ffa: { ...base, name: 'Free-for-All', blurb: 'Every warrior for their own glory. First to 20 kills.', kind: 'slayer', teams: false, limit: 20, time: 480, respawn: 2.5 },
   snd: { ...base, name: 'Search and Destroy', blurb: 'Plant the powder keg or stop it. One life a round, first to 4.', kind: 'search', teams: true, limit: 4, time: 100, respawn: 0 },
-  dom: { ...base, name: 'Domination', blurb: 'Hold the smithy, the hearth and the stables. First to 120.', kind: 'domination', teams: true, limit: 120, time: 480, respawn: 3 },
+  dom: { ...base, name: 'Domination', blurb: 'Hold the workshop, the campfire and the storehouse. First to 120.', kind: 'domination', teams: true, limit: 120, time: 480, respawn: 3 },
 } as const;
 export const MODE_IDS = Object.keys(MODES) as ModeId[];
 /** Every fighter's health, people and bots alike, and how much of it comes back each second once they are left alone. */

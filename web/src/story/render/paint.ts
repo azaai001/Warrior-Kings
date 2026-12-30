@@ -23,9 +23,9 @@ export const FINE = { value: 1 };
 /** What a surface is made of. Earth uses a scan, straw a picture of laid thatch, and small mixed objects noise. */
 export type Surface = 'earth' | 'straw' | 'plain';
 
-export interface PaintOptions { size?: number; tone?: number; bump?: number; rough?: number; metal?: number; side?: THREE.Side; kind?: Surface }
+export interface PaintOptions { size?: number; tone?: number; bump?: number; rough?: number; metal?: number; side?: THREE.Side; kind?: Surface; /** Earth walls only: courses pressed by hand, and pale runs left by the rain. */ worn?: boolean }
 /** A lit material whose colour comes from vertex (or instance) colours, given the grain, wear and relief of a real surface. `size` is the scale of the wear in metres. */
-export function paint({ size = 0.5, tone = 0.55, bump = 1, rough = 0.74, metal = 0, side = THREE.FrontSide, kind = metal > 0.1 ? 'plain' : 'earth' }: PaintOptions = {}) {
+export function paint({ size = 0.5, tone = 0.55, bump = 1, rough = 0.74, metal = 0, side = THREE.FrontSide, kind = metal > 0.1 ? 'plain' : 'earth', worn = false }: PaintOptions = {}) {
   // Only metal shows reflections; dry earth, thatch and wood use the far cheaper matt shading.
   const m = metal > 0.1 ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal, side }) : new THREE.MeshLambertMaterial({ vertexColors: true, side }), straw = kind === 'straw', scan = (kind === 'earth' || straw) && bump > 0;
   m.onBeforeCompile = (s) => {
@@ -52,13 +52,16 @@ export function paint({ size = 0.5, tone = 0.55, bump = 1, rough = 0.74, metal =
         bkC *= mix(1.0, clamp(pow(bkG, 1.9), 0.18, 1.9), ${Math.min(1, tone * 1.7).toFixed(2)});` : `bkC *= mix(1.0, 0.86 + 0.28 * bkN(bkP / ${(size * 0.35).toFixed(3)}), bkNear);`}
         bkC *= 0.66 + bkWear * 0.62;
         ${kind === 'earth' ? 'if (!bkFlat) bkC *= mix(0.66, 1.0, smoothstep(0.0, 1.3, vPw.y + bkWear * 0.7)); // splashed and damp near the ground' : ''}
+        ${worn ? `if (!bkFlat) { float wU = vPw.x + vPw.z, wE = smoothstep(0.045, 0.12, diffuseColor.r); /* clay, not the dark wood in the same mesh */ float wB = smoothstep(0.4, 0.66, bkN(vec2(wU * 0.17, vPw.y * 0.4) + 21.0)) * smoothstep(1.4, 2.6, vPw.y) * wE;
+          float wR = vPw.y * 17.0 + bkN(vec2(wU * 0.45, vPw.y * 0.6)) * 7.0; bkC *= 1.0 - wB * 0.3 * smoothstep(0.1, -0.9, sin(wR));
+          float wD = smoothstep(0.55, 0.8, bkN(vec2(wU * 2.1, vPw.y * 0.09 + 5.0)) * 0.65 + bkN(vec2(wU * 6.3, vPw.y * 0.2)) * 0.35) * smoothstep(0.8, 3.4, vPw.y) * wE * bkN(vec2(wU * 0.31, 2.0)); bkC = mix(bkC, vec3(0.62, 0.42, 0.26), wD * 0.4); }` : ''}
         ${scan ? `bkC *= ${straw ? 'vec3(0.8, 0.76, 0.66)' : 'mix(vec3(0.66, 0.68, 0.52), vec3(0.5, 0.52, 0.46), float(bkFlat))'}; // fired earth and dry thatch, not paint` : ''}
         diffuseColor.rgb = mix(vec3(dot(bkC, vec3(0.3, 0.59, 0.11))), bkC, ${kind === 'plain' ? '0.86' : '0.74'});`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         ${scan ? `if (sfFine > 0.5) { vec3 k = ${straw ? 'bkSt.xyz' : 'texture2D(sfNor, bkUv).xyz'} * 2.0 - 1.0; normal = normalize(normal + mat3(viewMatrix) * (bkT * k.x + bkBi * k.y) * ${(bump * 1.25).toFixed(2)}); }` : ''}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(roughness * (0.88 + bkWear * 0.3), 0.05, 1.0);`);
   };
-  m.customProgramCacheKey = () => `paint-${metal > 0.1}-${size}-${tone}-${bump}-${kind}`;
+  m.customProgramCacheKey = () => `paint-${metal > 0.1}-${size}-${tone}-${bump}-${kind}-${worn}`;
   return m;
 }
 
@@ -69,9 +72,9 @@ interface Look { top: string; high: string; mid: string; low: string; edge: stri
  */
 export const SKIES: Record<SkyName, Look> = {
   dusk: { top: '#0c1a38', high: '#1c3158', mid: '#3c5480', low: '#7d7488', edge: '#c08a68', sunDir: [-0.62, 0.52, 0.5], sun: '#b9ccf2', sunPower: 2.3, disc: '#eaf0ff', ambient: 1.4, fog: '#3a4a6a', fogDensity: 0.0058, exposure: 1.32, fill: '#93aade', cloud: '#7f90b4', shade: '#28385c', cover: 0.42, night: 1 },
-  day: { top: '#2c5f9e', high: '#4d84bd', mid: '#7fa9cf', low: '#b4cbdc', edge: '#d3dcdf', sunDir: [0.5, 0.75, 0.42], sun: '#fff1d8', sunPower: 3.6, disc: '#fff6e0', ambient: 0.95, fog: '#b9c6cc', fogDensity: 0.0042, exposure: 1.0, fill: '#a3bfe0', cloud: '#ffffff', shade: '#8c9cae', cover: 0.45, night: 0 },
+  day: { top: '#4a7db0', high: '#7aa5c9', mid: '#a9c4d6', low: '#d0d6d2', edge: '#e2dacb', sunDir: [0.5, 0.75, 0.42], sun: '#fff1d8', sunPower: 3.6, disc: '#fff6e0', ambient: 0.95, fog: '#d2c8b8', fogDensity: 0.0052, exposure: 1.0, fill: '#a3bfe0', cloud: '#ffffff', shade: '#8c9cae', cover: 0.45, night: 0 },
   gold: { top: '#3a5f92', high: '#6488ae', mid: '#a5a9ac', low: '#dcb58a', edge: '#eec794', sunDir: [0.66, 0.42, 0.4], sun: '#ffd19a', sunPower: 3.5, disc: '#ffe6b8', ambient: 0.9, fog: '#cdb498', fogDensity: 0.0052, exposure: 1.04, fill: '#9db0d0', cloud: '#ffe2ba', shade: '#8d8a94', cover: 0.5, night: 0 },
-  storm: { top: '#3a444e', high: '#4e5963', mid: '#6b747a', low: '#8f8f8a', edge: '#a89c88', sunDir: [0.36, 0.4, 0.74], sun: '#f0d9bc', sunPower: 2.6, disc: '#d8cdb8', ambient: 1.0, fog: '#87877f', fogDensity: 0.0075, exposure: 1.08, fill: '#a4b0be', cloud: '#a2a7a8', shade: '#3c444c', cover: 0.85, night: 0 },
+  storm: { top: '#5b6b7a', high: '#76848e', mid: '#949a9a', low: '#b3a994', edge: '#c4b08f', sunDir: [0.36, 0.4, 0.74], sun: '#f0d9bc', sunPower: 2.6, disc: '#d8cdb8', ambient: 1.0, fog: '#a99c86', fogDensity: 0.0075, exposure: 1.08, fill: '#a4b0be', cloud: '#a2a7a8', shade: '#3c444c', cover: 0.85, night: 0 },
   fire: { top: '#10131f', high: '#22222e', mid: '#443336', low: '#8a4a2c', edge: '#c86a30', sunDir: [-0.4, 0.55, -0.5], sun: '#ffb27a', sunPower: 2.3, disc: '#d8a890', ambient: 1.15, fog: '#5c4840', fogDensity: 0.0095, exposure: 1.28, fill: '#8b93bc', cloud: '#8a5844', shade: '#26222a', cover: 0.7, night: 0.35 },
   dawn: { top: '#4a78b0', high: '#7fa2c8', mid: '#b9bfcc', low: '#eac6a4', edge: '#f6d8a8', sunDir: [0.7, 0.5, 0.35], sun: '#ffe4ba', sunPower: 3.4, disc: '#fff4d8', ambient: 1.0, fog: '#d3c8bc', fogDensity: 0.0045, exposure: 1.03, fill: '#b0c4e6', cloud: '#fff0dc', shade: '#a0a4b4', cover: 0.38, night: 0 },
   lamplight: { top: '#0a0c18', high: '#10142a', mid: '#1a1c34', low: '#222034', edge: '#2a2434', sunDir: [0.1, 0.95, 0.2], sun: '#ffce90', sunPower: 0.0, disc: '#000000', ambient: 1.05, fog: '#2a2420', fogDensity: 0.006, exposure: 1.4, fill: '#d8c4a8', cloud: '#10142a', shade: '#0a0c18', cover: 0, night: 1 },

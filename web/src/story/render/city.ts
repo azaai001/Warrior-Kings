@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { ALTAR, CAMPS, COLUMNS, HALL, HOUSES, LAMPS, PALACE, PALMS, STALLS, TREES, GATE, GATES, LOTS, WALL, beyond, inBlock } from '../sim/place';
+import { ROAD_HALF, SOUTH } from '../sim/road';
 import { litAll, type Flame } from './bake';
 import { flag } from './flag';
+import { SHOULDER, lump, roadSurface, roadside } from './lane';
 import { Batch, at, clock, flames, lathe, paint, smoke, tiles } from './paint';
 import { foliage, grassGeometry, palmGeometry, treeGeometry } from './plants';
-import { bronzeHead, plaqueTextures, tusk } from './sculpt';
+import { bronzeHead, patina, plaqueTextures, tusk } from './sculpt';
 
-const EARTH = '#9f4a2a', EARTH_DARK = '#743420', EARTH_LIGHT = '#b4663e', THATCH = '#b07a2c', THATCH_DARK = '#6e4520', WOOD = '#4c2616', IVORY = '#e8d8b0';
+const EARTH = '#b0623a', EARTH_DARK = '#84472a', EARTH_LIGHT = '#bf774a', THATCH = '#b07a2c', THATCH_DARK = '#6e4520', WOOD = '#4c2616', IVORY = '#e8d8b0';
 export const hash = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 const CLOTH = ['#c8321e', '#e8d8b0', '#1f3f96', '#e0962a'];
 
@@ -28,13 +30,13 @@ export function soil(g: THREE.BufferGeometry, mat: THREE.Material) { const o = n
 function ground() {
   const x0 = -150, x1 = 150, z0 = -170, z1 = 170, nx = 230, nz = 260, pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color(), t = new THREE.Color();
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const x = x0 + ((x1 - x0) * i) / nx, z = z0 + ((z1 - z0) * j) / nz, n = hash(i * 13.7 + j * 91.3), wob = Math.sin(x * 0.21) * 0.6 + Math.sin(z * 0.17 + x * 0.05) * 0.8;
+    const x = x0 + ((x1 - x0) * i) / nx, z = z0 + ((z1 - z0) * j) / nz, n = hash(i * 13.7 + j * 91.3), wob = Math.sin(x * 0.21) * 0.6 + Math.sin(z * 0.17 + x * 0.05) * 0.8, off = Math.abs(x - SOUTH.x(z));
     const out = beyond(x, z), ditch = 1 - Math.abs(out - 10.5) / 6.2, cause = THREE.MathUtils.smoothstep(Math.abs(x), GATE + 0.2, GATE + 1.6);
-    const y = ditch > 0 ? -3.6 * THREE.MathUtils.smoothstep(ditch, 0, 0.75) * (Math.abs(z - 53) < 7 ? cause : 1) : out > 22 && (Math.abs(x) > 72 || z < 40 || z > 132) ? (hash(i * 3 + j) - 0.4) * 1.2 : 0;
+    const y = ditch > 0 ? -3.6 * THREE.MathUtils.smoothstep(ditch, 0, 0.75) * (Math.abs(z - 53) < 7 ? cause : 1) : out > 22 && (Math.abs(x) > 72 || z < 40 || z > 132) ? (hash(i * 3 + j) - 0.4) * 1.2 : z > 48 && off < 1.75 ? -0.14 : 0; // sunk where the road is laid over it
     pos.push(x, y, z);
-    const inside = out < 0, core = Math.abs(x) < 47 && z > -82, road = Math.abs(x + (z > 60 ? Math.sin(z * 0.09) * 1.2 : 0)) < 3.6 + n * 0.8, street = !core ? inside && !inBlock(x, z) : (Math.abs(x) < 5.4 || (z > 2.6 && z < 13.4) || (z < -31 && z > -54));
-    if (inside) c.set(street ? '#d0743a' : '#a23c1e').lerp(t.set(street ? '#e29a4e' : '#c2562a'), n * 0.7); else if (road) c.set('#b84a22').lerp(t.set('#dc8a40'), n * 0.6);
-    else { c.set('#3a8a2c').lerp(t.set(n > 0.72 ? '#d8b030' : n > 0.45 ? '#1f6838' : '#7aa62c'), 0.65); const edge = THREE.MathUtils.smoothstep(Math.abs(x), 3, 9 + wob); c.lerp(t.set('#b8602a'), (1 - edge) * 0.7); }
+    const inside = out < 0, core = Math.abs(x) < 47 && z > -82, road = off < ROAD_HALF + n * 0.8, street = !core ? inside && !inBlock(x, z) : (Math.abs(x) < 5.4 || (z > 2.6 && z < 13.4) || (z < -31 && z > -54));
+    if (inside) c.set(street ? '#c8783e' : '#ac5f30').lerp(t.set(street ? '#da9a58' : '#c27a42'), n * 0.7); else if (road) c.set(SHOULDER).multiplyScalar(0.94 + n * 0.12);
+    else { c.set('#a8863e').lerp(t.set(n > 0.72 ? '#d2a858' : n > 0.45 ? '#7d7434' : '#b4703a'), 0.6); const edge = THREE.MathUtils.smoothstep(off, 2.8, 7.5 + wob); c.lerp(t.set(SHOULDER), (1 - edge) * 0.8); }
     if (inside && core) { let near = 9; for (const h of HOUSES) near = Math.min(near, Math.hypot(Math.max(0, Math.abs(x - h.x) - h.w / 2), Math.max(0, Math.abs(z - h.z) - h.d / 2))); c.multiplyScalar(0.62 + 0.38 * THREE.MathUtils.smoothstep(near, 0, 2.4)); }
     if (ditch > 0.05) c.lerp(t.set('#7e2e18'), Math.min(1, ditch * 3) * (cause * 0.9 + 0.1));
     for (const [cx, cz] of CAMPS) { const k = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - cx, z - cz), 5, 9); if (k > 0) c.lerp(t.set('#a8552a'), k * 0.8); }
@@ -42,7 +44,7 @@ function ground() {
     if (i < nx && j < nz) { const a = j * (nx + 1) + i, b = a + nx + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-  return soil(g, paint({ size: 0.85, tone: 0.6, bump: 1.1 }));
+  const mat = paint({ size: 0.85, tone: 0.6, bump: 1.1 }), all = soil(g, mat); all.add(soil(roadSurface(SOUTH, 46, 180), mat)); return all;
 }
 
 /** Earth rampart: a battered bank with a walkway, following a straight run. */
@@ -142,7 +144,7 @@ function palace(b: Batch, roofs: Batch, bronze: Batch) {
   // Court after court behind the gallery, each with its own ridge roof, as the old drawings show.
   for (let i = -2; i <= 2; i++) for (let j = 0; j < 4; j++) { const cx = i * 14, cz = -76.5 - j * 12; b.add(stack([{ y: 0, w: 14, d: 12, r: 0.05 }, { y: h - 0.8, w: 13.7, d: 11.7, r: 0.05 }], 16), EARTH, at(cx, 0, cz), (_x, y) => 0.68 + y * 0.055); roofs.add(courtRoof(12.8, 10.8, 3.1, 3, 20), '#7c4420', at(cx, h - 0.9, cz), (_x, y) => 0.55 + Math.max(0, y - h) * 0.17); }
   b.box(3.4, 4, 0.3, '#140806', 0, 2, z1 + 0.12); for (const s of [-1, 1]) { b.box(0.5, 4.6, 0.5, WOOD, s * 1.95, 2.3, z1 + 0.25); for (let k = 0; k < 9; k++) bronze.box(0.56, 0.1, 0.56, '#c88a3c', s * 1.95, 0.4 + k * 0.5, z1 + 0.25); } b.box(4.8, 0.5, 0.6, WOOD, 0, 4.6, z1 + 0.25);
-  for (const [cx, cz] of COLUMNS) { b.add(stack([{ y: 0, w: 1.15, d: 1.15, r: 0.25 }, { y: 0.4, w: 1.1, d: 1.1, r: 0.25 }, { y: 0.44, w: 0.92, d: 0.92, r: 0.25 }, { y: 5.4, w: 0.86, d: 0.86, r: 0.25 }, { y: 5.5, w: 1.2, d: 1.2, r: 0.25 }, { y: 6, w: 1.24, d: 1.24, r: 0.25 }]), '#8a3418', at(cx, 0, cz)); }
+  for (const [cx, cz] of COLUMNS) { b.add(stack([{ y: 0, w: 1.15, d: 1.15, r: 0.25 }, { y: 0.4, w: 1.1, d: 1.1, r: 0.25 }, { y: 0.44, w: 0.92, d: 0.92, r: 0.25 }, { y: 5.4, w: 0.86, d: 0.86, r: 0.25 }, { y: 5.5, w: 1.2, d: 1.2, r: 0.25 }, { y: 6, w: 1.24, d: 1.24, r: 0.25 }]), EARTH, at(cx, 0, cz)); }
   // Tall pyramid towers; a bronze bird on each, and a python running down the roof.
   for (const [tx, s, back] of [[-15, 1, 0], [0, 1.35, 0], [15, 1, 0], [-21, 0.95, -21.5], [7, 1.05, -21.5], [21, 0.95, -33.5], [-7, 1.05, -45.5]] as const) {
     const zc = (z0 + z1) / 2 + back;
@@ -157,7 +159,7 @@ function palace(b: Batch, roofs: Batch, bronze: Batch) {
   for (const s of [-1, 1]) { const w = PALACE.wallX - 3.8; b.add(fluted(w, 1.9, 4.6, 9), EARTH, at(s * (3.8 + w / 2), 0, -29.7), (_x, y) => 0.68 + y * 0.07); roofs.add(thatch(w, 1.9, 0.9, 0.35), THATCH_DARK, at(s * (3.8 + w / 2), 4.6, -29.7)); b.add(fluted(1.9, 92, 4.6, 9), EARTH, at(s * 36, 0, -74.5), (_x, y) => 0.68 + y * 0.07); b.box(0.9, 6, 2.6, WOOD, s * 3.7, 3, -29.7); for (let k = 0; k < 8; k++) bronze.box(1, 0.12, 2.7, '#c88a3c', s * 3.7, 0.6 + k * 0.7, -29.7); }
   b.box(9, 0.6, 2.6, WOOD, 0, 6.2, -29.7); roofs.add(thatch(8.6, 2.6, 2, 0.6), THATCH, at(0, 6.5, -29.7));
   // Altar: a stepped earth platform against the gallery
-  b.add(stack([{ y: 0, w: 6.2, d: 2.4, r: 0.35 }, { y: 0.4, w: 6.1, d: 2.3, r: 0.35 }, { y: 0.42, w: 5.5, d: 1.8, r: 0.35 }, { y: 0.84, w: 5.4, d: 1.75, r: 0.35 }, { y: 0.86, w: 0.1, d: 0.1, r: 0.35 }]), '#8e3a1c', at(ALTAR[0], 0, ALTAR[1] - 1.3));
+  b.add(stack([{ y: 0, w: 6.2, d: 2.4, r: 0.35 }, { y: 0.4, w: 6.1, d: 2.3, r: 0.35 }, { y: 0.42, w: 5.5, d: 1.8, r: 0.35 }, { y: 0.84, w: 5.4, d: 1.75, r: 0.35 }, { y: 0.86, w: 0.1, d: 0.1, r: 0.35 }]), EARTH_DARK, at(ALTAR[0], 0, ALTAR[1] - 1.3));
 }
 
 export function lamp(b: Batch, bronze: Batch, x: number, z: number) { b.add(lathe([[0.001, 0], [0.34, 0], [0.34, 0.12], [0.2, 0.2], [0.07, 0.34], [0.06, 1.2], [0.1, 1.28], [0.06, 1.36], [0.055, 2.2], [0.1, 2.3], [0.001, 2.3]], 14), '#5a3a22', at(x, 0, z)); bronze.add(lathe([[0.001, 0], [0.12, 0.02], [0.3, 0.16], [0.36, 0.3], [0.33, 0.3], [0.2, 0.14], [0.001, 0.1]], 18), '#c8883a', at(x, 2.28, z)); for (let k = 0; k < 3; k++) { const a = k * 2.094; bronze.add(new THREE.TorusGeometry(0.09, 0.018, 6, 14), '#c8883a', at(x + Math.cos(a) * 0.38, 2.5, z + Math.sin(a) * 0.38, 0, -a)); } }
@@ -165,7 +167,7 @@ export function lamp(b: Batch, bronze: Batch, x: number, z: number) { b.add(lath
 /** Distant forest and hills in blue, violet and deep green. */
 export function horizon() {
   const g = new THREE.Group();
-  for (const [r, h, col, seed, base] of [[170, 26, '#2a5a48', 1, -4], [235, 44, '#3a4a86', 5, -6], [300, 66, '#5a3a86', 9, -8]] as const) {
+  for (const [r, h, col, seed, base] of [[170, 18, '#77804f', 1, -4], [235, 30, '#94896a', 5, -6], [300, 46, '#a3957f', 9, -8]] as const) {
     const pos: number[] = [], c: number[] = [], idx: number[] = [], n = 140, k = new THREE.Color(col), t = new THREE.Color();
     for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2, y = h * (0.45 + 0.28 * Math.sin(a * 4 + seed) + 0.16 * Math.sin(a * 9 + seed * 2) + 0.08 * Math.sin(a * 31 + seed)); for (let j = 0; j < 3; j++) { pos.push(Math.cos(a) * r * (1 - j * 0.02), base + (Math.max(4, y) - base) * (1 - j / 2), Math.sin(a) * r * (1 - j * 0.02)); t.copy(k).multiplyScalar(1.15 - j * 0.25); c.push(t.r, t.g, t.b); if (i < n && j < 2) { const q = i * 3 + j; idx.push(q, q + 1, q + 3, q + 3, q + 1, q + 4); } } }
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); q.setIndex(idx); q.computeVertexNormals(); const m = new THREE.Mesh(q, paint({ size: 7, bump: 0, kind: 'plain', side: THREE.DoubleSide })); m.frustumCulled = false; g.add(m);
@@ -213,7 +215,7 @@ export interface Place { root: THREE.Group; casters: Set<THREE.Object3D>; bake: 
 export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
   const root = new THREE.Group();
   if (room) { root.add(hall()); litAll(root); return { root, casters: new Set(), bake: 'room', fires: [], update() {}, dispose: () => drop(root) }; }
-  const solid = paint({ size: 0.5, tone: 0.33 }), straw = paint({ size: 0.42, tone: 0.75, bump: 1.6, kind: 'straw' }), metal = paint({ size: 0.16, tone: 0.4, metal: 0.8, rough: 0.42, bump: 0.6 }), leaf = foliage();
+  const solid = paint({ size: 0.5, tone: 0.33, worn: true }), straw = paint({ size: 0.42, tone: 0.75, bump: 1.6, kind: 'straw' }), metal = paint({ size: 0.16, tone: 0.4, metal: 0.8, rough: 0.42, bump: 0.6 }), leaf = foliage();
   const b = new Batch(), roofs = new Batch(), bronze = new Batch(), walls = new Batch(), town = new Batch(), townRoofs = new Batch();
   const span = 52 - 7.8; rampart(walls, span, -(7.8 + span / 2), 42.5, Math.PI); rampart(walls, span, 7.8 + span / 2, 42.5, Math.PI);
   for (let i = 0; i < WALL.length - 1; i++) { const [ax, az] = WALL[i], [bx, bz] = WALL[i + 1], l = Math.hypot(bx - ax, bz - az); rampart(walls, l + 1.6, (ax + bx) / 2, (az + bz) / 2, Math.atan2(-(az - bz) / l, -(bx - ax) / l)); }
@@ -233,11 +235,17 @@ export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
   for (const g of areas(near, spot)) shapes.forEach((shape, k) => { const l = g.filter((m) => Math.floor(hash(m.elements[12] * 1.7 + m.elements[14]) * 4) === k); if (l.length) root.add(instanced(shape, leaf, l, tint)); }); for (const g of areas(extra, spot)) [tf, tf2].forEach((shape, k) => { const l = g.filter((_, i) => i % 2 === k); if (l.length) root.add(instanced(shape, leaf, l, tint, false)); });
   for (const g of areas(LOTS, (q) => q)) root.add(instanced(farG, solid, g.map(([x, z]) => at(x + (hash(x + z) - 0.5) * 1.4, 0, z + (hash(x * 3 + z) - 0.5), 0, hash(x - z) > 0.5 ? Math.PI : 0, 0, [0.92 + hash(x * 7 + z) * 0.16, 0.9 + hash(x + z * 5) * 0.25, 0.92 + hash(x * 2 + z * 3) * 0.14])), (i) => new THREE.Color().setScalar(0.86 + hash(i * 3.3) * 0.24), false));
   root.add(instanced(palmGeometry(0.4), leaf, PALMS.map(([x, z, h], i) => at(x, 0, z, 0, i * 1.7, 0, [h / 8, h / 8, h / 8])), tint));
-  const tufts: THREE.Matrix4[] = []; for (let i = 0; tufts.length < 2600 && i < 9000; i++) { const x = (hash(i * 1.3) - 0.5) * 96, z = 60.5 + hash(i * 2.1 + 5) * 72; if (Math.abs(x) < 4.6 + hash(i) * 2 || CAMPS.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 6)) continue; { const k = 0.32 + hash(i + 7) ** 2 * 0.6; tufts.push(at(x, 0, z, 0, i, 0, [k * 1.25, k, k * 1.25])); } }
-  const greens = ['#8a9c62', '#7f9560', '#a89c70', '#6c8656', '#94845e']; root.add(instanced(grassGeometry(), leaf, tufts, (i) => new THREE.Color(greens[Math.floor(hash(i * 5) ** 1.5 * 5)]), false));
+  const tufts: THREE.Matrix4[] = []; for (let i = 0; tufts.length < 2600 && i < 9000; i++) { const x = (hash(i * 1.3) - 0.5) * 96, z = 60.5 + hash(i * 2.1 + 5) * 72; if (Math.abs(x - SOUTH.x(z)) < 4.2 + hash(i) * 2 || CAMPS.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 6)) continue; { const k = 0.32 + hash(i + 7) ** 2 * 0.6; tufts.push(at(x, 0, z, 0, i, 0, [k * 1.25, k, k * 1.25])); } }
+  const greens = ['#d8a860', '#c89850', '#e0b870', '#a89a58', '#c8a468']; // the dry season root.add(instanced(grassGeometry(), leaf, tufts, (i) => new THREE.Color(greens[Math.floor(hash(i * 5) ** 1.5 * 5)]), false));
+  // The south road's own dressing, all of it laid along the one curve in sim/road.ts.
+  // Loose ironstone over the streets, and dry grass along the foot of the city wall.
+  const grit: THREE.Matrix4[] = [], foot: THREE.Matrix4[] = []; for (let i = 0; i < 1500; i++) { const x = (hash(i * 1.3) - 0.5) * 88, z = hash(i * 2.7 + 4) * 78 - 32, k = 0.02 + hash(i * 3.3) ** 5 * 0.08; if (hash(Math.floor(x / 4) * 7 + Math.floor(z / 4) * 13) > hash(i * 4.9)) grit.push(at(x, k * 0.3, z, 0, i, 0, k)); }
+  for (let i = 0; i < 420; i++) { const out = i % 2, x = (hash(i * 1.9) - 0.5) * 96, z = out ? 46.1 + hash(i * 3.1) * 0.7 : 38.9 - hash(i * 3.1) ** 2 * 1.6, k = 0.2 + hash(i * 7.7) ** 2 * 0.35; if (Math.abs(x) > 9.4) foot.push(at(x, 0, z, 0, i, 0, [k * 1.4, k, k * 1.4])); }
+  root.add(instanced(lump(5, 0), paint({ size: 0.3, tone: 0.45 }), grit, (i) => new THREE.Color(['#b06a44', '#8a5236', '#6e4632'][i % 3]), false), instanced(grassGeometry(), leaf, foot, (i) => new THREE.Color(greens[Math.floor(hash(i * 5) * 5)]), false));
+  root.add(roadside(SOUTH, 60, 150, leaf, instanced, (x, z) => !CAMPS.some(([a, c]) => Math.hypot(x - a, z - c) < 7) && !TREES.some(([a, c]) => Math.hypot(x - a, z - c) < 0.8)));
 
   // Plaques on the gallery columns
-  const rel = plaqueTextures(), plate = new THREE.MeshStandardMaterial({ ...rel, metalness: 0.75, roughness: 0.42, normalScale: new THREE.Vector2(1.6, 1.6) });
+  const rel = plaqueTextures(), plate = patina(new THREE.MeshStandardMaterial({ ...rel, metalness: 0.75, roughness: 0.42, normalScale: new THREE.Vector2(1.6, 1.6) }), 0.55);
   root.add(instanced(new THREE.BoxGeometry(0.72, 1.08, 0.06), plate, COLUMNS.flatMap(([x, z]) => [at(x, 1.35, z + 0.48), at(x, 2.6, z + 0.48), at(x, 3.85, z + 0.48)])));
   const headG = bronzeHead(), headM = new THREE.MeshStandardMaterial({ color: '#8a5426', metalness: 0.85, roughness: 0.38 }), tuskM = new THREE.MeshStandardMaterial({ color: IVORY, roughness: 0.5 }), tuskG = tusk();
   const heads = [0, -1.05, 1.05, -2.1, 2.1].map((x, i) => { const g = new THREE.Group(), h = new THREE.Mesh(headG, headM), k = new THREE.Mesh(tuskG, tuskM); h.castShadow = k.castShadow = true; k.position.y = 0.38; g.add(h, k); g.position.set(ALTAR[0] + x, 0.86, ALTAR[1] - 1.25 + Math.abs(x) * 0.08); g.rotation.y = -x * 0.12; g.scale.setScalar(i ? 1.25 : 1.5); root.add(g); return g; });
@@ -251,6 +259,8 @@ export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
   const refuge = camps[0];
 
   const burn = HOUSES.filter((_, i) => i % 3 !== 1), fireG = new THREE.Group(); fireG.add(flames([...burn.flatMap((h) => [[h.x - 1.6, h.h + 0.6, h.z, 3.4], [h.x + 1.8, h.h + 0.9, h.z + 1, 2.8], [h.x, h.h + 1.8, h.z - 1, 3]]), [-9, 7.5, -55, 5], [8, 7.6, -56, 5.6], [15, 12, -58, 4], [-3, 7, -54, 4]]), smoke([...burn.filter((_, i) => i % 2 === 0).map((h) => [h.x, h.h + 1.5, h.z, 1.6]), [-9, 9, -57, 2.4], [9, 9, -57, 2.4]])); root.add(fireG);
+  // Something is burning down the south road when an army comes up it.
+  const war = smoke([[-34, 8, 150, 7], [-29, 5, 154, 5], [58, 6, 138, 5]]); root.add(war);
   litAll(root); const casters = new Set<THREE.Object3D>();
   root.traverse((o) => { if (o.castShadow) { casters.add(o); o.castShadow = false; } if (o !== wall) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
   let height = -1; const spots = LAMPS.map(([x, z]): Flame => [x, z, 1, 11]), hot = [...burn.map((h): Flame => [h.x, h.z, 1.5, 17]), [-9, -53, 1.3, 16] as Flame, [9, -53, 1.3, 16] as Flame];
@@ -259,7 +269,7 @@ export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
     update(f, dt) {
       const works = f.works ?? 4, want = 0.34 + 0.66 * Math.min(1, works / 2); height = height < 0 ? want : height + (want - height) * Math.min(1, dt * 0.7); const settled = Math.abs(want - height) < 0.004; if (settled) height = want;
       if (wall.scale.y !== height) { wall.scale.y = height; wall.updateMatrix(); } water.position.y = -2.7 + 0.6 * Math.min(1, works / 2); water.updateMatrix();
-      heads.forEach((h, i) => { h.visible = i < (f.heads ?? 0); }); camps.forEach((c, i) => { c.visible = i >= 3 - (f.camps ?? 0) || (c === refuge && !!f.camp); }); fireG.visible = !!f.fire;
+      heads.forEach((h, i) => { h.visible = i < (f.heads ?? 0); }); camps.forEach((c, i) => { c.visible = i >= 3 - (f.camps ?? 0) || (c === refuge && !!f.camp); }); fireG.visible = !!f.fire; war.visible = !!f.war || !!f.fire;
       const key = `${settled ? want : 'rising'}|${f.heads ?? 0}|${f.camps ?? 0}|${f.camp ?? 0}|${f.fire ?? 0}`; if (key === place.bake) return;
       place.bake = key; place.fires = [...spots, ...(f.fire ? hot : []), ...camps.flatMap((c, i): Flame[] => (c.visible ? [[CAMPS[i][0], CAMPS[i][1] - 1.6, 1.4, 12]] : []))];
     },

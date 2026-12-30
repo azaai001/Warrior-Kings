@@ -42,7 +42,7 @@ button { cursor: pointer; }
 /* A shooter holds Fire most of the time: larger, and in from the corner to where a thumb rests, clear of the edges a phone keeps for its own gestures. */
 .controls.arena { --pad: clamp(4.25rem, 22cqh, 6.25rem); --in: clamp(1.75rem, 5cqw, 3.5rem); --up: clamp(1.25rem, calc((100cqh - 270px) * 0.4), 4rem); }
 .key { position: absolute; width: var(--key); height: var(--key); display: grid; place-items: center; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.4); pointer-events: auto; touch-action: none; user-select: none; transition: transform 80ms; }
-/* The arena is snow and bright sky: its buttons need a darker face and a clear rim. */
+/* The arena is pale earth and bright sky: its buttons need a darker face and a clear rim. */
 .controls.arena .key:not([data-slot='prompt']) { border: 2px solid var(--color-frost); }
 .controls.arena .key:not([data-slot='prompt'], [aria-pressed='true']) { background: rgb(28 15 12 / 0.62); }
 .controls.arena .key[data-slot='main'] { border-color: var(--color-ember); color: var(--color-ember); }
@@ -74,6 +74,8 @@ button:disabled { cursor: not-allowed; }
 .way-edge { position: absolute; left: 0; top: 0; width: 32px; height: 32px; margin: -16px 0 0 -16px; background: var(--color-ember); clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); }
 .way-edge.foe { background: #ff5a3c; }
 /* An enemy in plain sight who has just fired; `hot` once they have hit you */
+.markers .bomb { padding: 2px 9px; font-weight: 700; background: var(--color-theirs); color: var(--color-night); text-shadow: none; }
+.markers .crate { padding: 1px 8px; font-size: 15px; background: rgb(28 15 12 / 0.85); color: var(--color-frost); text-shadow: none; }
 .markers .foe { width: 0; height: 0; border: 7px solid transparent; border-top: 10px solid #ff5a3c; filter: drop-shadow(0 0 2px #000); }
 .markers .foe.hot { border-width: 10px; border-top-width: 14px; }
 /* One arc for each person who hit you, turned towards them */

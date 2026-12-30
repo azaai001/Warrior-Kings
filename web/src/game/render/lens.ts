@@ -7,7 +7,8 @@ import { Uniform } from 'three';
  * fringing stays in the corners. Nothing near the middle of the screen is ever blurred in a fight.
  */
 export class LensEffect extends Effect {
-  constructor() {
+  /** `sharp` brings out edges that a lowered resolution has softened. */
+  constructor(sharp = 0) {
     super('Lens', /* glsl */ `
       uniform float uDepth; uniform float uFocus; uniform float uEdge;
       float wkBlur(const in float d){ // how far out of focus, 0..1: quickly in front of the subject, slowly behind it
@@ -25,6 +26,8 @@ export class LensEffect extends Effect {
           }
           col = sum / w;
         }
+        ${sharp ? `else { vec3 a = texture2D(inputBuffer, uv + vec2(texelSize.x, 0.0)).rgb, b = texture2D(inputBuffer, uv - vec2(texelSize.x, 0.0)).rgb, d = texture2D(inputBuffer, uv + vec2(0.0, texelSize.y)).rgb, e = texture2D(inputBuffer, uv - vec2(0.0, texelSize.y)).rgb;
+          vec3 lo = min(col, min(min(a, b), min(d, e))), hi = max(col, max(max(a, b), max(d, e))); col = clamp(col + (col - (a + b + d + e) * 0.25) * ${sharp.toFixed(2)}, lo * 0.94, hi * 1.06); }` : ''}
         vec2 split = c * r * r * 0.0022;
         col.r += texture2D(inputBuffer, uv + split).r - inputColor.r; col.b += texture2D(inputBuffer, uv - split).b - inputColor.b;
         outputColor = vec4(max(col, 0.0) * (1.0 - rim * uEdge * 0.4), inputColor.a);

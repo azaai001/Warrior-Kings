@@ -1,3 +1,5 @@
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Bomb } from '../sim/grenade';
 import * as THREE from 'three';
 import level from '../world/level.json';
 import type { Arrow, Point } from '../sim/match';
@@ -48,6 +50,9 @@ const fwd = new THREE.Vector3(0, 0, -1), a = new THREE.Vector3(), b = new THREE.
 /** Whose bullet it is. Other people's are drawn a little thicker and slower, so the eye can follow one back to its gun. */
 export type Side = 'own' | 'mate' | 'foe';
 const TRACER = { own: { c: new THREE.Color(4, 2.3, 0.9), w: 0.8, fly: 0.06, life: 0.08 }, mate: { c: new THREE.Color(0.8, 1.5, 3), w: 0.9, fly: 0.09, life: 0.12 }, foe: { c: new THREE.Color(3.6, 0.85, 0.25), w: 1.1, fly: 0.09, life: 0.12 } };
+
+/** Body, neck and lever in one small shape. */
+const BOMB = mergeGeometries([new THREE.SphereGeometry(0.05, 14, 10).scale(1, 1.25, 1), new THREE.CylinderGeometry(0.018, 0.024, 0.035, 10).translate(0, 0.072, 0), new THREE.BoxGeometry(0.014, 0.075, 0.008).rotateX(0.3).translate(0, 0.045, 0.05)])!;
 
 export class Fx {
   readonly root = new THREE.Group();
@@ -108,6 +113,22 @@ export class Fx {
     for (let i = 0; i < 110; i++) this.sparks.emit([x, 0.6, z], [rnd(11), Math.random() * 12, rnd(11)], [6, 2.6, 0.7], 1, 0.05 + Math.random() * 0.3, 0.35 + Math.random() * 0.8, 9);
     for (let i = 0; i < 70; i++) this.dust.emit([x + rnd(1), 0.5, z + rnd(1)], [rnd(4), 0.8 + Math.random() * 3.4, rnd(4)], [0.1, 0.095, 0.09], 0.7, 0.7, 2 + Math.random() * 2.4, -0.2, 1.1);
   }
+  /** A grenade: a hard flash, a ring of dirt thrown out, and smoke that hangs for a moment. */
+  blast(at: V3) {
+    const [x, y, z] = at; this.flash.position.set(x, y + 0.8, z); this.flash.intensity = 520;
+    for (let i = 0; i < 46; i++) this.sparks.emit([x, y + 0.2, z], [rnd(9), Math.random() * 8, rnd(9)], [6, 2.8, 0.9], 1, 0.03 + Math.random() * 0.14, 0.18 + Math.random() * 0.4, 9);
+    for (let i = 0; i < 26; i++) this.dust.emit([x + rnd(0.3), y + 0.15, z + rnd(0.3)], [rnd(6), 1.5 + Math.random() * 4, rnd(6)], [0.42, 0.24, 0.14], 0.8, 0.22, 0.6 + Math.random() * 0.7, 5, 0.8);
+    for (let i = 0; i < 22; i++) this.dust.emit([x + rnd(0.6), y + 0.4, z + rnd(0.6)], [rnd(1.8), 0.5 + Math.random() * 1.8, rnd(1.8)], [0.2, 0.18, 0.165], 0.5, 0.5, 1.1 + Math.random() * 1.2, -0.15, 1);
+  }
+  private bombs = new Map<number, THREE.Mesh>();
+  /** Grenades in the air and on the ground. They glide between the places the server names. */
+  private roll(dt: number, list: Bomb[]) {
+    for (const [id, o] of this.bombs) if (!list.some((b) => b.id === id)) { o.removeFromParent(); this.bombs.delete(id); }
+    for (const b of list) {
+      let o = this.bombs.get(b.id); if (!o) { o = new THREE.Mesh(BOMB, this.parts.dark); o.castShadow = true; o.position.set(b.x, b.y, b.z); this.bombs.set(b.id, o); this.root.add(o); }
+      o.position.lerp(a.set(b.x, b.y, b.z), 1 - Math.exp(-26 * dt)); const v = Math.hypot(b.vx, b.vz); o.rotation.x += v * dt * 2.4; o.rotation.z += v * dt * 1.3;
+    }
+  }
   stick(h: V3) {
     const near = [...this.lastArrow.entries()].at(-1);
     const g = arrowModel(this.parts); g.position.set(...h); if (near) g.quaternion.copy(near[1]);
@@ -115,8 +136,9 @@ export class Fx {
     if (this.stuck.length > 20) this.stuck.shift()!.removeFromParent();
   }
 
-  update(dt: number, arrows: Arrow[], points: Point[], keg: { site: string | null; x: number; z: number }, colour: (team: number) => string, eye: THREE.Vector3) {
+  update(dt: number, arrows: Arrow[], bombs: Bomb[], points: Point[], keg: { site: string | null; x: number; z: number }, colour: (team: number) => string, eye: THREE.Vector3) {
     this.flash.intensity *= Math.exp(-(this.flash.intensity > 120 ? 6 : 34) * dt);
+    this.roll(dt, bombs);
     let n = 0;
     this.shots = this.shots.filter((s) => (s.t += dt) < TRACER[s.side].life);
     for (const s of this.shots) {

@@ -1,6 +1,7 @@
 import level from '../world/level.json';
+import { supplyBoxes } from './supplies';
 
-const boxes = level.colliders.boxes as [number, number, number, number, number][];
+const boxes = [...(level.colliders.boxes as [number, number, number, number, number][]), ...supplyBoxes];
 const circles = level.colliders.circles as [number, number, number, number][];
 export const STEP = 0.36;
 

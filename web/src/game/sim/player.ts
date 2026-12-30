@@ -7,7 +7,7 @@ export const MOVE = { walk: 4.1, sprint: 6.3, crouch: 2.0, slide: 8.6, slideTime
 /** Crouched, the top of the head is at 1.1 m, just under the lowest crate that counts as cover. `peek`: eyes above the edge. */
 export const EYE = { stand: 1.66, crouch: 0.92, slide: 0.82, peek: 0.26 };
 
-export const Btn = { jump: 1, crouch: 2, sprint: 4, fire: 8, aim: 16, reload: 32, use: 64, slot1: 128, slot2: 256 } as const;
+export const Btn = { jump: 1, crouch: 2, sprint: 4, fire: 8, aim: 16, reload: 32, use: 64, slot1: 128, slot2: 256, bomb: 512 } as const;
 
 /** One tick of player intent. This is the only thing a client may send during play. */
 export interface Cmd {
@@ -36,6 +36,8 @@ export interface Body {
   fireT: number; reloadT: number; drawT: number;
   /** 0..1 aim-down-sights blend; bow draw; recent-shot heat for bloom and recoil. */
   ads: number; charge: number; heat: number;
+  /** Grenades left, and seconds until the arm is free for another. */
+  bombs: number; tossT: number;
   /** Melee: seconds since the swing began, or -1. */
   swing: number; cleave: boolean;
   ack: number;
@@ -44,7 +46,7 @@ export interface Body {
 export const newBody = (l: Loadout = defaultLoadout()): Body => ({
   x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, stance: 0, slideT: 0, slideWait: 0, eye: EYE.stand, grounded: true, prev: 0,
   slot: 0, mag: [stats(l.primary).magazine, stats(l.secondary).magazine], reserve: [stats(l.primary).reserve, stats(l.secondary).reserve],
-  fireT: 0, reloadT: 0, drawT: 0, ads: 0, charge: 0, heat: 0, swing: -1, cleave: false, ack: 0,
+  fireT: 0, reloadT: 0, drawT: 0, ads: 0, charge: 0, heat: 0, bombs: 2, tossT: 0, swing: -1, cleave: false, ack: 0,
 });
 
 export const copyBody = (b: Body): Body => ({ ...b, mag: [...b.mag], reserve: [...b.reserve] });
@@ -107,6 +109,7 @@ export type Fire =
   | { kind: 'bullet'; spread: [number, number]; kick: [number, number] }
   | { kind: 'arrow'; power: number; kick: [number, number] }
   | { kind: 'swing'; cleave: boolean }
+  | { kind: 'bomb' }
   | { kind: 'melee'; cleave: boolean };
 
 const hash = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -115,7 +118,7 @@ const hash = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453
 export function stepWeapon(p: Body, c: Cmd, l: Loadout, fire: (f: Fire) => void, frozen = false) {
   const dt = TICK, on = (k: number) => (c.b & k) !== 0, pressed = (k: number) => on(k) && !(p.prev & k);
   const g = held(p, l), w = stats(g), s = p.slot;
-  p.fireT = Math.max(0, p.fireT - dt); p.drawT = Math.max(0, p.drawT - dt);
+  p.fireT = Math.max(0, p.fireT - dt); p.drawT = Math.max(0, p.drawT - dt); p.tossT = Math.max(0, p.tossT - dt);
   p.heat = Math.max(0, p.heat - dt * (p.fireT > 0 ? 2 : 9));
 
   const want = pressed(Btn.slot1) ? 0 : pressed(Btn.slot2) ? 1 : s;
@@ -125,6 +128,9 @@ export function stepWeapon(p: Body, c: Cmd, l: Loadout, fire: (f: Fire) => void,
     p.prev = c.b;
     return;
   }
+
+  // The left arm throws: the gun is lowered for a moment and nothing else can be done with it.
+  if (!frozen && pressed(Btn.bomb) && p.bombs > 0 && p.tossT <= 0 && p.drawT <= 0 && p.reloadT <= 0 && p.swing < 0 && p.charge === 0) { p.bombs--; p.tossT = 0.9; p.drawT = 0.45; fire({ kind: 'bomb' }); }
 
   const canAim = w.type !== 'melee' && on(Btn.aim) && p.reloadT <= 0 && p.drawT <= 0;
   p.ads = Math.max(0, Math.min(1, p.ads + ((canAim ? 1 : -1) * dt) / w.adsTime));

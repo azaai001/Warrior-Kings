@@ -253,7 +253,7 @@ describe('finding the way', () => {
     expect(goalFor('snd', state(m), { ...near, team: m.attackers }, null)).toMatchObject({ id: 'A', label: 'Plant at A' });
     expect(goalFor('snd', state(m), { ...near, team: 1 - m.attackers }, null)).toMatchObject({ id: 'A', label: 'Defend A' });
     m.keg = { site: 'B', x: 11, z: -4, fuse: 20 }; expect(goalFor('snd', state(m), { ...near, team: 1 - m.attackers }, null)).toMatchObject({ id: 'keg', label: 'Defuse the keg', at: [11, -4] });
-    const d = new Match('dom', 3); d.phase = PHASE.live; d.points[0].owner = 0; expect(goalFor('dom', state(d), { ...near, team: 0 }, null)!.id).not.toBe('A'); expect(goalFor('dom', state(d), { ...near, team: 1 }, null)).toMatchObject({ id: 'A', label: 'Take the Smithy' });
+    const d = new Match('dom', 3); d.phase = PHASE.live; d.points[0].owner = 0; expect(goalFor('dom', state(d), { ...near, team: 0 }, null)!.id).not.toBe('A'); expect(goalFor('dom', state(d), { ...near, team: 1 }, null)).toMatchObject({ id: 'A', label: 'Take the Workshop' });
   });
   it('knows only the gunfire a player could hear, and stops when the match is over', () => {
     const m = new Match('tdm', 3); m.phase = PHASE.live; expect(goalFor('tdm', state(m), { x: 0, z: 2, team: 0 }, null)).toBeNull(); expect(goalFor('tdm', state(m), { x: 0, z: 2, team: 0 }, [9, 9])).toMatchObject({ foe: true, at: [9, 9] });

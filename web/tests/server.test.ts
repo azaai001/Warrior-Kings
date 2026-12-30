@@ -3,7 +3,8 @@ import { Server, matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ArenaRoom } from '../server/ArenaRoom';
+import { ArenaRoom, FriendsRoom } from '../server/ArenaRoom';
+import { makeCode, readCode } from '../src/game/sim/code';
 import type { Input } from '../src/game/client/input';
 import { NetSession } from '../src/game/client/session';
 import type { OnlineReward } from '../src/economy/earn';
@@ -15,7 +16,7 @@ import { defaultLoadout, gun } from '../src/game/sim/weapons';
 const PORT = 25671, URL = `ws://localhost:${PORT}`;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let server: Server;
-beforeAll(async () => { server = new Server({ transport: new WebSocketTransport(), greet: false, gracefullyShutdown: false }); server.define('arena', ArenaRoom).filterBy(['mode', 'code']).sortBy({ clients: -1 }); await server.listen(PORT); server.simulateLatency(60); });
+beforeAll(async () => { server = new Server({ transport: new WebSocketTransport(), greet: false, gracefullyShutdown: false }); server.define('arena', ArenaRoom).filterBy(['mode', 'code']).sortBy({ clients: -1 }); server.define('friends', FriendsRoom).filterBy(['code']); await server.listen(PORT); server.simulateLatency(60); });
 afterAll(async () => { await server.gracefullyShutdown(false); });
 
 const fakeInput = () => { const i = { yaw: 0, pitch: 0, mx: 0, mz: 0, b: 0, sample: () => ({ mx: i.mx, mz: i.mz, yaw: i.yaw, pitch: i.pitch, b: i.b }) }; return i; };
@@ -33,6 +34,17 @@ describe('match server', () => {
     expect(a.roomId).toBe(b.roomId); expect(c.roomId).not.toBe(a.roomId);
     await Promise.all([a.leave(), b.leave(), c.leave()]);
   });
+
+  it('brings friends together by a code, on one side, and keeps everyone else out', async () => {
+    const o = { name: 'Friend', loadout: defaultLoadout() }, code = makeCode(); expect(readCode(` ${code.toLowerCase()} `)).toBe(code); for (const bad of ['', 'abc', 'ABCDEF', 'AB0DE', 7, null, { a: 1 }]) expect(readCode(bad)).toBe('');
+    const a = await NetSession.meet(URL, code, 'dom', o), b = await NetSession.meet(URL, code, null, { ...o, name: 'Other' }); await wait(400);
+    expect(b.mode).toBe('dom'); expect(a.me).not.toBe(b.me); const team = (s: NetSession, id: number) => s.snap!.players.find((p) => p.id === id)!.team; expect(team(a, b.me)).toBe(team(a, a.me)); expect(team(b, a.me)).toBe(team(b, b.me));
+    // Strangers looking for a match never land here, with or without a trick, and a wrong code finds nothing.
+    const s = await new Client(URL).joinOrCreate('arena', { mode: 'dom', ...o }); s.onMessage('*', () => {}); const rooms = await matchMaker.query({ name: 'friends' }); expect(rooms).toHaveLength(1); expect(s.roomId).not.toBe(rooms[0].roomId);
+    await expect(new Client(URL).join('friends', o)).rejects.toThrow(); await expect(new Client(URL).joinById(rooms[0].roomId, o)).rejects.toThrow(); await expect(new Client(URL).create('friends', { mode: 'dom', ...o })).rejects.toThrow();
+    const wrong = await NetSession.meet(URL, makeCode(), null, o).catch((e: Error) => e.name); expect(wrong).toBe('MatchMakeError');
+    a.leave(); b.leave(); await s.leave();
+  }, 10_000);
 
   it('prediction agrees with the server while moving under latency', async () => {
     const s = await NetSession.connect(URL, 'tdm', { name: 'Runner', loadout: defaultLoadout() }), i = fakeInput();

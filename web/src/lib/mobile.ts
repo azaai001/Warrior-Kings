@@ -21,3 +21,6 @@ async function fill() {
   if (document.fullscreenElement || isInstalled()) { turn(); return; }
   try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); turn(); } catch { /* not available */ }
 }
+
+/** The start page, where the story's chapters are. */
+export const STORY = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/`;

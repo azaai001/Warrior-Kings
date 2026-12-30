@@ -1,6 +1,6 @@
 'use client';
 import { at } from '@/lib/mobile';
-import { useReducer, useRef, useSyncExternalStore, type PointerEvent as PE } from 'react';
+import { useReducer, useRef, useState, useSyncExternalStore, type PointerEvent as PE } from 'react';
 import { quit, rt } from '@/game/client/runtime';
 import { useGame, type Hud as H } from '@/game/client/store';
 import { live2d } from '@/game/render/Scene';
@@ -11,6 +11,14 @@ import { Purse, RewardFlash, RewardSummary } from './Purse';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const coarse = () => matchMedia('(pointer: coarse)');
+
+/** The code of a match among friends. Pressing it copies a link that leads straight there. */
+export function Invite({ held = false }: { /** The mouse is held by the fight, so nothing here can be pressed. */ held?: boolean }) {
+  const code = useGame((s) => s.code), [copied, setCopied] = useState(false); if (!code) return null;
+  const copy = () => { const u = new URL(location.href); u.search = `?with=${code}`; u.hash = ''; navigator.clipboard?.writeText(u.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }, () => {}); };
+  if (held) return <p className={`${PANEL} flex min-h-11 items-center gap-2 px-3 text-lg`}><span className="short:sr-only">Friends’ code</span> <b className="tracking-widest">{code}</b><span className="text-base text-ash short:hidden">M to copy a link</span></p>;
+  return <button onClick={copy} className={`${PANEL} pointer-events-auto flex min-h-11 items-center gap-2 px-3 text-lg hover:bg-night`}><span className="short:sr-only">Friends’ code</span> <b className="tracking-widest">{code}</b><span className={`text-base text-ash ${copied ? '' : 'short:sr-only'}`} aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</span></button>;
+}
 
 export function Hud() {
   const h = useGame((s) => s.hud), mode = useGame((s) => s.mode), board = useGame((s) => s.scoreboard), online = useGame((s) => s.online);
@@ -29,7 +37,11 @@ export function Hud() {
         {h.alive && h.foe && <p className="absolute top-[calc(50%+2.4rem)] left-1/2 -translate-x-1/2 text-lg leading-none font-bold whitespace-nowrap text-theirs">{h.foe}</p>}
         {guide && h.alive && !h.can && h.cover && <p className={`${PANEL} absolute top-[68%] left-1/2 -translate-x-1/2 px-3 py-1 text-lg leading-tight whitespace-nowrap short:text-base`}>{h.cover === 'near' ? <>{!touch && <b className="mr-2 bg-frost px-1.5 text-night">C</b>}{touch ? 'Crouch to take cover' : 'Take cover'}</> : 'In cover. Aim to look over'}</p>}
         <Top h={h} mode={mode} />
-        <div className="absolute top-[max(0.6rem,var(--safe-top))] left-[max(0.8rem,var(--safe-left))]"><Purse compact /></div>
+        <div className="absolute top-[max(0.6rem,var(--safe-top))] left-[max(0.8rem,var(--safe-left))] flex flex-col items-start gap-2">
+          {!touch && <button onClick={() => rt.input?.menu()} className={`${PANEL} pointer-events-auto flex min-h-11 items-center gap-2.5 px-3 text-lg font-bold hover:bg-night`}><Icon name="menu" className="size-5" />Menu<b className="bg-frost px-1.5 text-base leading-snug text-night">M</b></button>}
+          <Purse compact />
+          <Invite held={!touch} />
+        </div>
         <RewardFlash />
         <Feed />
         {guide && h.alive && !h.scoped && <div id="arena-edge" className="way-edge" style={{ display: 'none' }} aria-hidden />}
@@ -107,6 +119,7 @@ function Vitals({ h }: { h: H }) {
       <div className={`${PANEL} absolute bottom-[max(1.4rem,var(--safe-bottom))] left-[max(1.4rem,var(--safe-left))] w-68 px-4 pt-3 pb-4 pointer-coarse:top-[max(0.6rem,var(--safe-top))] pointer-coarse:bottom-auto pointer-coarse:w-38 pointer-coarse:px-3 pointer-coarse:py-2`}>
         <p className="flex items-baseline gap-2"><b className={`text-5xl leading-none tabular-nums pointer-coarse:text-3xl pointer-coarse:leading-none ${low ? 'text-theirs' : ''}`}>{h.hp}</b><span className="text-ash">health</span></p>
         <div className="mt-2 grid grid-cols-4 gap-0.75">{[0, 1, 2, 3].map((i) => <div key={i} className="h-3.5 bg-frost/20 pointer-coarse:h-2.5"><div className={`h-full ${low ? 'bg-theirs' : 'bg-frost'}`} style={{ width: `${Math.max(0, Math.min(1, (h.hp / FULL_HP) * 4 - i)) * 100}%` }} /></div>)}</div>
+        {h.armour > 0 && <div className="mt-1.5 flex items-center gap-2 leading-none text-ours pointer-coarse:text-sm"><span>Armour</span><div className="h-2 flex-1 bg-frost/20"><div className="h-full bg-ours" style={{ width: `${h.armour}%` }} /></div></div>}
         {h.shield && <p className="mt-1 leading-tight text-ours pointer-coarse:text-sm">Spawn protection</p>}
       </div>
       {/* On a touch screen the ammunition is a button, see Touch. */}
@@ -114,6 +127,7 @@ function Vitals({ h }: { h: H }) {
         {!h.melee && <p className="mb-2 leading-none tabular-nums"><b className={`text-6xl leading-none ${h.mag === 0 ? 'text-theirs' : ''}`}>{h.mag}</b><span className="text-2xl text-ash"> / {h.reserve}</span></p>}
         {h.size > 1 && !h.melee && <div className="mb-2 flex h-3 gap-px" aria-hidden>{Array.from({ length: h.size }, (_, i) => <i key={i} className={`flex-1 ${i < h.mag ? (h.mag <= h.size * 0.25 ? 'bg-theirs' : 'bg-frost') : 'bg-frost/20'}`} />)}</div>}
         <p className="flex justify-end gap-1.5"><b className="bg-frost px-3 py-1 text-night">{h.weapon}</b><span className="bg-frost/15 px-3 py-1">{h.other}</span></p>
+        <p className={`mt-2 flex items-center justify-end gap-1.5 text-lg leading-none ${h.bombs ? '' : 'text-ash'}`} aria-label={`Grenades: ${h.bombs}`}><b className="bg-frost px-1.5 text-base leading-snug text-night">G</b><Icon name="bomb" className="size-5" /><b className="tabular-nums">{h.bombs}</b></p>
         <div className={`mt-2 h-1.5 bg-frost/20 ${busy > 0 ? '' : 'invisible'}`}><div className="h-full bg-ember" style={{ width: `${busy * 100}%` }} /></div>
       </div>
     </>
@@ -146,7 +160,7 @@ function Board({ over, h }: { over: boolean; h: H }) {
         {over && <h2 className="font-display text-7xl">{tie ? 'Stalemate' : won ? 'Victory' : 'Defeat'}</h2>}
         {over && <RewardSummary />}
         {teams ? [h.myTeam, 1 - h.myTeam].map((t) => <div key={t}>{table(sorted.filter((r) => r.team === t), TEAM_NAMES[t as 0 | 1], t === h.myTeam ? 'text-ours' : 'text-theirs')}</div>) : table(sorted)}
-        {over && <div className="flex flex-wrap items-center gap-5"><button onClick={quit} className="bg-ember px-7 py-3 text-xl font-bold text-night hover:bg-[#f0b75f]">Back to the hall</button><p className="text-ash">{me ? `${me.score} score earned. ` : ''}{online && 'The next match starts shortly.'}</p></div>}
+        {over && <div className="flex flex-wrap items-center gap-5"><button onClick={quit} className="bg-ember px-7 py-3 text-xl font-bold text-night hover:bg-[#f0b75f]">Back to the menu</button><p className="text-ash">{me ? `${me.score} score earned. ` : ''}{online && 'The next match starts shortly.'}</p></div>}
       </div>
     </div>
   );
@@ -181,7 +195,7 @@ function Touch({ h }: { h: H }) {
           {h.melee ? <b className="text-lg">{h.weapon}</b> : <><span><b className={`text-3xl leading-none ${h.mag === 0 ? 'text-theirs' : ''}`}>{h.mag}</b><span className="text-lg text-ash"> / {h.reserve}</span></span><span className={h.canReload ? 'text-ember' : 'text-frost/30'}><Icon name="reload" className="size-5.5" /></span></>}
           {(h.reloading > 0 || h.charge > 0) && <span className="absolute inset-x-0 bottom-0 h-1.5 bg-night"><span className="block h-full bg-ember" style={{ width: `${(h.reloading || h.charge) * 100}%` }} /></span>}
         </button>
-        <div className="absolute top-[4.4rem] right-3"><Key slot="row" icon="swap" label={`Swap to ${h.other}`} look={look} press={() => { set(Btn.aim, false); rt.input?.swap(); }} /></div>
+        <div className="absolute top-[4.4rem] right-3 flex gap-2">{h.bombs > 0 && <Key slot="row" icon="bomb" label={`Throw a grenade, ${h.bombs} left`} {...tap(Btn.bomb)} />}<Key slot="row" icon="swap" label={`Swap to ${h.other}`} look={look} press={() => { set(Btn.aim, false); rt.input?.swap(); }} /></div>
         {h.can && <Key slot="prompt" label={h.can === 'plant' ? 'Hold to plant the keg' : 'Hold to defuse'} {...hold(Btn.use)} />}
       </>}
       <button aria-label="Menu" className="pointer-events-auto absolute top-3 right-3 grid size-12 place-items-center rounded-full border-2 border-frost bg-night/60" onClick={() => useGame.getState().set({ menuOpen: true })}><Icon name="menu" /></button>

@@ -4,7 +4,7 @@ import { weaponModel, type WeaponModel, type WeaponParts } from '../render/weapo
 import type { FighterModel } from './models';
 import { finish } from '../../economy/dress';
 import { WEAPONS } from '../sim/weapons';
-import { BOLT, BOLT_TIME, MAGAZINE, RELOADS, SHELLS, between, pumped, contactOf, stanceOf, step, type Drill, type HandKey } from './moves';
+import { BOLT, BOLT_TIME, MAGAZINE, RELOADS, SHELLS, between, pumped, contactOf, landing, stanceOf, step, type Drill, type HandKey } from './moves';
 import { BONES, type Bone } from './skeleton';
 
 /** Beyond this distance a fighter uses the lighter mesh. */
@@ -16,6 +16,9 @@ const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 -
 
 const smooth = (v: number, a: number, b: number) => THREE.MathUtils.smoothstep(v, a, b), clamp = THREE.MathUtils.clamp;
 const UP = V(0, 1, 0), t1 = V(), t2 = V(), t3 = V(), t4 = V(), mat = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), e1 = new THREE.Euler();
+
+/** Where a player's own view sits against the modelled eyes: a little up and forward, so broad shoulders and their armour stay out of the sights. */
+const PERCH = V(0, 0.17, 0.07);
 
 /** Skinned fighter posed entirely in code: feet are planted with IK, hands are IK'd onto the weapon. */
 export class Rig {
@@ -34,7 +37,7 @@ export class Rig {
   private up = 0; private hot = 0; private draw = 0; private bolt = 9; private load = -1; private loadK = 0;
   private air = 0; private land = 9; private grounded = true; private turn = 0; private gait = 1;
   /** Standing, the feet keep their ground while the body turns above them, then step round. */
-  private feet = 0; private pace = 9; private heading?: number; private spin = 0;
+  private feet = 0; private pace = 9; private heading?: number; private spin = 0; private bank = 0; private halt = 9; private going = false; private drop = { depth: 0, time: 0.36 };
 
   /** `blade` recolours the ada, for the player's own cosmetics. */
   constructor(private model: FighterModel, private parts: WeaponParts, private blade: string | null = null) {
@@ -53,9 +56,21 @@ export class Rig {
 
   /** Fix something modelled in the body's own space to a bone. */
   pin(o: THREE.Object3D, b: Bone) { const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(this.model.frame.inverses[BONES.indexOf(b)]); g.add(o); this.bones[b].add(g); }
+  /** Puts on what `make` gives, or takes it off. Hidden from the wearer's own eyes, where it would fill the picture. */
+  armour(on: boolean, make: () => THREE.Object3D) { if (on && !this.plate) this.pin((this.plate = make()), 'chest'); if (this.plate) this.plate.visible = on && !this.first; }
+  private plate: THREE.Object3D | null = null;
   kick() { this.recoil = 1; this.hot = 1.3; if (this.weapon?.id === 'longrifle') this.bolt = 0; }
   /** Struck: the upper body jerks back. */
-  hit(head: boolean) { this.flinch = head ? 1 : 0.65; this.twist = Math.random() - 0.5; }
+  hit(head: boolean, from?: [number, number]) {
+    this.flinch = head ? 1 : 0.65; const h = this.heading ?? 0; let x = 0, z = 1;
+    if (from) { const dx = from[0] - this.root.position.x, dz = from[1] - this.root.position.z, d = Math.hypot(dx, dz) || 1; x = (dx * Math.cos(h) - dz * Math.sin(h)) / d; z = (dx * Math.sin(h) + dz * Math.cos(h)) / d; }
+    this.blow = [x, z]; this.twist = x * 0.5 + (Math.random() - 0.5) * 0.5;
+  }
+  /** Which side the last blow came from, seen by this fighter: to the left, and to the front. The body is thrown the other way. */
+  private blow: [number, number] = [0, 1];
+  /** The left arm throws. */
+  toss() { this.throwT = 0; }
+  private throwT = 9;
   /** Where spent brass leaves: the right side of the action. */
   port(out: THREE.Vector3) { return this.weapon ? this.weapon.group.localToWorld(out.set(0.025, 0.06, -0.08)) : this.muzzle(out); }
   /** World position of the muzzle, for flashes and tracers. */
@@ -93,10 +108,20 @@ export class Rig {
     this.root.add(this.weapon.group);
   }
 
+  /** Seen through this fighter's own eyes: the head is not drawn and the weapon is carried where they can see it. */
+  first = false;
+  /** Bring the body under a camera at its eyes, and while aiming bring the sights onto the middle of the picture. */
+  under(eye: THREE.Vector3, ahead: THREE.Vector3) {
+    this.root.updateMatrixWorld(true); const w = this.weapon!, at = t1.copy(this.model.frame.eye).applyQuaternion(this.rot.head).add(this.pos.head).add(PERCH); this.root.localToWorld(at); const move = t2.copy(eye).sub(at);
+    if (!w.melee && !w.bow) { const s = w.group.localToWorld(t3.set(0, w.sight[0], 0)).add(move).sub(eye), k = this.up * this.ads * (1 - this.loadK); move.addScaledVector(s.addScaledVector(ahead, -s.dot(ahead)), -k); }
+    this.root.position.add(move); this.root.updateMatrixWorld(true);
+  }
+
   /** `loaded` is how far a reload has come, 0..1, when it is known; otherwise it is timed from here. */
   update(p: PublicPlayer, dt: number, distance = 0, loaded = -1) {
     dt = Math.min(dt, 0.05);
     this.mesh.geometry = distance > FAR + (this.mesh.geometry === this.model.far ? -1 : 1) ? this.model.far : this.model.near;
+    this.mesh.castShadow = distance < 22; // farther shadows fall outside the live shadow's reach
     // ---- reload and weapon in hand
     const drilling = p.reloading && p.alive;
     if (!this.weapon || this.weapon.id !== p.weapon) { this.draw = this.weapon ? 1 : 0; this.bolt = 9; this.load = -1; this.loadK = 0; this.arm(p.weapon, false); }
@@ -109,9 +134,10 @@ export class Rig {
     this.dead = p.alive ? 0 : Math.min(1, this.dead + dt * 1.7);
     if (p.alive && this.lag) { this.lag = 0; this.fall = Math.random() < 0.5 ? 1 : -1; }
     if (!p.alive) this.lag = 1;
-    if (p.grounded && !this.grounded && this.air > 0.35) this.land = 0;
+    this.throwT += dt;
+    if (p.grounded && !this.grounded && this.air > 0.35) { this.land = 0; this.drop = landing(Math.hypot(p.vx, p.vz), this.air); }
     this.grounded = p.grounded; this.air = damp(this.air, p.grounded || !p.alive ? 0 : 1, p.grounded ? 16 : 9, dt); this.land += dt;
-    const dip = this.land < 0.36 ? Math.sin((this.land / 0.36) * Math.PI) * 0.17 : 0;
+    const dip = this.land < this.drop.time ? Math.sin((this.land / this.drop.time) * Math.PI) * this.drop.depth : 0;
     this.crouch = damp(this.crouch, p.alive ? 1.66 - p.eye : this.dead < 0.5 ? 0.35 : 0.04, p.alive ? 14 : 8, dt);
     const crouch = this.crouch + dip * (1 - Math.min(1, this.crouch));
     this.slide = damp(this.slide, p.stance === 2 && p.alive ? 1 : 0, 12, dt);
@@ -127,11 +153,15 @@ export class Rig {
     this.run = damp(this.run, sprint, 9, dt);
     const move = smooth(speed, 0.1, 1.3) * (1 - this.slide) * (1 - this.air), run = smooth(speed, 2.2, 4.6), stance = stanceOf(speed), contact = contactOf(speed) * (1 - crouch * 0.2);
     if (speed > 0.12) this.phase = (this.phase + (dt * speed * stance) / contact) % 1;
+    // Coming to a stop from a run, the foot that is behind steps up beside the other instead of sliding there.
+    if (speed > 1.6) this.going = true; else if (this.going && speed < 0.9) { this.going = false; this.halt = 0; } this.halt += dt; const trail = this.phase < 0.5 ? -1 : 1;
     // Hips swing towards the way of travel; walking backwards they turn the other way, so the feet never cross.
     const back = this.vz < -0.4 ? -1 : 1; this.gait = damp(this.gait, back, 9, dt);
     this.turn = damp(this.turn, speed > 0.4 ? clamp(Math.atan2(this.vx * back, Math.abs(this.vz) + 0.001), -1.2, 1.2) * 0.72 * (1 - this.slide) : 0, 9, dt);
     // Turning on the spot.
     const spin = this.heading === undefined ? 0 : Math.atan2(Math.sin(heading - this.heading), Math.cos(heading - this.heading)); this.heading = heading;
+    // Into a turn the whole body leans, more the faster it goes; a raised gun keeps it upright. Kept small, so the head stays where the server looks for a hit.
+    this.bank = damp(this.bank, p.grounded ? clamp(this.spin * speed * 0.005, -0.075, 0.075) * (this.vz > 0 ? 1 : -1) * (1 - this.up * 0.7) * (1 - this.slide) : 0, 7, dt);
     this.spin = damp(this.spin, dt > 0 ? clamp(spin / dt, -6, 6) : 0, 12, dt);
     if (speed > 0.3 || !p.alive || this.air > 0.3) { this.feet = damp(this.feet, 0, 12, dt); this.pace = 9; }
     else {
@@ -153,7 +183,7 @@ export class Rig {
     const child = (b: Bone, p0: Bone) => pos[b].copy(joints[b]).sub(joints[p0]).applyQuaternion(rot[p0]).add(pos[p0]);
     child('spine', 'hips'); rot.spine.setFromEuler(e1.set(lean * 0.8 - p.pitch * 0.25 + breath * 0.006, 0.3 * face * open + this.turn * 0.45 + this.feet * 0.25, -over * 0.02 * move - veer * 0.6, 'YXZ'));
     const guard = w.melee ? 1 : 0.45; // both hands on a gun hold the shoulders still
-    child('chest', 'spine'); rot.chest.setFromEuler(e1.set(lean - this.flinch * 0.42 - p.pitch * 0.55 + breath * 0.014 + dip * 0.5 - this.recoil * 0.035, (w.melee ? 0.35 : -0.42) * open + this.turn * 0.1 + wave * (0.12 + 0.12 * run) * gait * guard + this.flinch * this.twist * 0.7 - this.spin * 0.012, -this.vx * 0.014 - veer - over * 0.015 * move, 'YXZ'));
+    child('chest', 'spine'); rot.chest.setFromEuler(e1.set(lean - this.flinch * 0.42 * this.blow[1] - p.pitch * 0.55 + breath * 0.014 + dip * 0.5 - this.recoil * 0.035, (w.melee ? 0.35 : -0.42) * open + this.turn * 0.1 + wave * (0.12 + 0.12 * run) * gait * guard + this.flinch * this.twist * 0.7 - this.spin * 0.012, -this.vx * 0.014 - veer - over * 0.015 * move + this.flinch * 0.36 * this.blow[0], 'YXZ'));
     const watch = drilling ? this.loadK * smooth(this.load, 0.02, 0.15) * (1 - smooth(this.load, 0.75, 0.95)) : 0; // eyes on the work
     child('head', 'chest'); rot.head.setFromEuler(e1.set(-p.pitch * 0.9 - this.flinch * 0.3 + this.up * 0.07 + watch * 0.34 + this.run * 0.06, this.up * -0.1 + watch * 0.12 + clamp(this.spin * 0.03, -0.18, 0.18), this.up * -0.09 + veer * 0.4, 'YXZ'));
 
@@ -164,7 +194,7 @@ export class Rig {
       const q = step((this.phase + off) % 1, stance, run), along = q.along * contact * move, wide = apart * (1 - 0.35 * run * Math.abs(dz) * move) + crouch * 0.08;
       let toe = q.pitch * roll * move, y = ankle + q.lift * move * (roll > 0.4 ? 1 : 0.55);
       // Turning on the spot, first one foot steps and then the other.
-      const lifted = this.pace < 0.42 ? Math.max(0, Math.sin((this.pace / 0.42) * TAU) * (Math.sign(this.feet || 1) * side)) : 0; y += lifted * 0.06 * (1 - move);
+      const lifted = this.pace < 0.42 ? Math.max(0, Math.sin((this.pace / 0.42) * TAU) * (Math.sign(this.feet || 1) * side)) : 0; y += lifted * 0.06 * (1 - move); if (this.halt < 0.28 && side === trail) y += Math.sin((this.halt / 0.28) * Math.PI) * 0.09 * (1 - this.air);
       const foot = V(side * wide + dx * along, 0, (side > 0 ? 0.11 : -0.12) * (1 - move) + dz * along - crouch * 0.05 + side * crouch * 0.3 * (1 - move));
       // The foot rolls over its ball to push off, and over its heel as it lands.
       y += toe > 0 ? Math.sin(toe) * 0.14 : Math.sin(-toe) * 0.05; if (toe > 0) foot.z += (1 - Math.cos(toe)) * 0.14 * Math.sign(this.gait);
@@ -195,21 +225,22 @@ export class Rig {
       const pump = T < 0 ? wave * gait * (0.05 + 0.13 * run) : 0; // the sword arm swings with the stride
       grip.set(f[0], f[1] + Math.abs(pump) * 0.25, f[2] + pump);
       look.setFromEuler(e1.set(-f[3] + pitch * 0.6 - pump * 0.8, f[4], f[5], 'YXZ'));
-      leftOn = cleave && T >= 0;
+      leftOn = cleave && T >= 0; if (this.first) { grip.y += 0.16; grip.z += 0.14; grip.add(PERCH); }
     } else if (w.bow) {
       const a = Math.max(this.ads * 0.4, p.charge);
       grip.set(0.06 + 0.1 * (1 - a), -0.28 + 0.27 * a, 0.42 + 0.12 * a);
       look.setFromEuler(e1.set(pitch + (1 - a) * 0.5, (1 - a) * -0.35, 0.18, 'YXZ'));
-      w.setDraw?.(p.reloading ? -1 : p.charge); grip.applyAxisAngle(V(1, 0, 0), pitch * (1 - this.run));
+      w.setDraw?.(p.reloading ? -1 : p.charge); grip.applyAxisAngle(V(1, 0, 0), pitch * (1 - this.run)); if (this.first) { grip.y += 0.1 * (1 - a); grip.z += 0.06; grip.add(PERCH); }
     } else {
       // At rest the muzzle hangs low; in a fight the stock comes up until the sights are before the eye.
-      const a = this.up * (1 - this.run), low = (1 - this.up) * (1 - this.run), jog = wave * gait * run;
+      const a = this.up * (1 - this.run), low = this.first ? 0 : (1 - this.up) * (1 - this.run), jog = wave * gait * run;
       grip.set(-0.17 + jog * 0.012, -0.2 - low * 0.05 - this.run * 0.05 + Math.abs(jog) * 0.012, 0.29 - this.recoil * 0.05);
-      look.setFromEuler(e1.set(pitch * open + this.run * 0.5 + low * 0.3 - this.recoil * 0.06 + breath * 0.008 + jog * 0.03, this.run * (0.85 + jog * 0.09) + low * 0.2 - clamp(this.spin * 0.02, -0.12, 0.12), jog * 0.05, 'YXZ'));
+      look.setFromEuler(e1.set(pitch * open + this.run * (this.first ? 0.25 : 0.5) + low * 0.3 - this.recoil * 0.06 + breath * 0.008 + jog * 0.03, this.run * (0.85 + jog * 0.09) + low * 0.2 - clamp(this.spin * 0.02, -0.12, 0.12), jog * 0.05, 'YXZ'));
       grip.applyAxisAngle(V(1, 0, 0), pitch * open);
-      if (a > 0.01) {
-        const at = eye.clone().applyQuaternion(rot.head).add(pos.head).sub(pivot).sub(V(0.012, w.sight[0] + 0.008, -(w.sight[1] + 0.1) + this.recoil * 0.045).applyQuaternion(look));
-        grip.lerp(at, a);
+      if (a > 0.01 || this.first) {
+        const from = eye.clone().applyQuaternion(rot.head).add(pos.head).sub(pivot); if (this.first) from.add(PERCH); const at = from.clone().sub(V(0.012, w.sight[0] + 0.008, -(w.sight[1] + 0.1) + this.recoil * 0.045).applyQuaternion(look));
+        // Through one's own eyes the gun rides low on the right, drops a little at a run, and swings with the stride.
+        if (this.first) { grip.copy(from).add(V(-0.115 + jog * 0.014, -0.17 - w.sight[0] * 0.4 - this.run * 0.05 + Math.abs(jog) * 0.012 + breath * 0.002, 0.27 - this.recoil * 0.05).applyAxisAngle(V(1, 0, 0), pitch * open)); grip.lerp(at, this.ads * a); } else grip.lerp(at, a);
       }
     }
     if (this.draw > 0.01) { grip.y -= this.draw * 0.32; grip.z -= this.draw * 0.06; look.premultiply(q2.setFromEuler(e1.set(this.draw * 0.9, 0, 0))); } // brought up from the hip
@@ -234,6 +265,11 @@ export class Rig {
         this.limb(A, F, H, hand.clone().lerp(V(side * 0.52, side * this.fall > 0 ? 1.7 : 1.02, 0.04), Math.min(1, (this.dead - 0.35) * 2.2)), ...arm, V(side, -0.4, 0), -1); rot[H].copy(rot[F]);
         continue;
       }
+      if (side > 0 && this.throwT < 0.5) { // drawn back past the ear, then flung forward
+        const T = this.throwT / 0.5, S = pos[A], keys = [[0, 0.1, -0.2, 0.25], [0.35, 0.18, 0.36, -0.2], [0.62, 0.02, 0.3, 0.46], [1, -0.04, -0.12, 0.42]]; let i = 0; while (i < 2 && T > keys[i + 1][0]) i++;
+        const a = keys[i], b = keys[i + 1], k = THREE.MathUtils.smoothstep(T, a[0], b[0]), at = V(S.x + a[1] + (b[1] - a[1]) * k, S.y + a[2] + (b[2] - a[2]) * k, S.z + a[3] + (b[3] - a[3]) * k).lerp(hand, Math.max(0, (T - 0.8) / 0.2));
+        this.limb(A, F, H, at, ...arm, V(0.75, -0.6, -0.35), -1); rot[H].copy(rot[F]); continue;
+      }
       if (w.melee) { // the hand keeps in line with its forearm
         const idle = side > 0 && !leftOn, dir = hand.clone().sub(pos[A]).normalize();
         this.aim(H, dir, V(0, 0, -1).applyQuaternion(g.quaternion));
@@ -255,6 +291,7 @@ export class Rig {
     if (w.pump) w.pump.position.z = drill === SHELLS ? pumped(T0) : 0;
     if (w.magazine && !drill) { w.magazine.position.set(0, 0, 0); w.magazine.visible = true; }
 
+    this.bones.head.scale.setScalar(this.first && p.alive ? 0.001 : 1);
     // ---- write bones as parent-relative rotations
     for (const b of BONES) {
       const p0 = PARENT[b];
@@ -262,7 +299,7 @@ export class Rig {
     }
 
     this.root.position.set(p.x, p.y, p.z);
-    this.root.rotation.set(0, heading, 0);
+    this.root.rotation.set(0, heading, -this.bank * (1 - this.dead));
     if (this.dead > 0) { // buckle, then topple
       const k = this.dead * this.dead * (3 - 2 * this.dead), a = k * 1.5 * this.fall;
       this.root.rotateX(a);

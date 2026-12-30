@@ -117,6 +117,13 @@ export class NetSession implements Session {
     return new NetSession(mode, await new Client(url).joinOrCreate('arena', { mode, ...options }));
   }
 
+  /** A match among friends. Whoever makes it picks the mode; whoever joins finds out here. */
+  static async meet(url: string, code: string, make: ModeId | null, options: { name: string; loadout: Loadout; token?: string }) {
+    const { Client } = await import('@colyseus/sdk'), c = new Client(url), room = make ? await c.create('friends', { mode: make, code, ...options }) : await c.join('friends', { code, ...options });
+    const w = await new Promise<{ id: number; mode: ModeId }>((ok, no) => { room.onMessage('welcome', ok); room.onLeave(() => no(new Error('The match closed'))); });
+    const s = new NetSession(w.mode, room); s.me = w.id; return s;
+  }
+
   private receive(s: Snapshot) {
     this.snap = s;
     if (s.roster) this.roster = s.roster;

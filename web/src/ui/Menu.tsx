@@ -10,6 +10,8 @@ import { Armoury } from './Armoury';
 import { SettingsPanel } from './Settings';
 import { Market } from './Market';
 import { Purse } from './Purse';
+import { STORY } from '@/lib/mobile';
+import { makeCode, readCode } from '@/game/sim/code';
 
 /** The same picture as the app icon. */
 const LOGO = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/icon-192.png`;
@@ -29,6 +31,7 @@ export function Menu() {
           <h1 className="font-display text-2xl leading-none md:text-3xl short:text-2xl">Warrior Kings</h1>
         </div>
         <nav className="flex gap-x-3 md:gap-x-6" aria-label="Main">
+          <a href={STORY} className="flex min-h-11 items-center border-b-3 border-transparent px-1 text-lg text-ash hover:text-frost md:text-xl short:text-lg">Story</a>
           {TABS.map((t) => <button key={t} onClick={() => setTab(t)} aria-current={t === tab ? 'page' : undefined} className={`min-h-11 border-b-3 px-1 text-lg transition-colors md:text-xl short:text-lg ${t === tab ? 'border-ember font-bold text-frost' : 'border-transparent text-ash hover:text-frost'}`}>{t}</button>)}
         </nav>
         <div className="flex items-center gap-3">
@@ -39,15 +42,15 @@ export function Menu() {
         </div>
       </header>
       {error && <p role="alert" className="mx-[max(1.5rem,var(--safe-left))] flex items-center justify-between gap-4 bg-theirs px-4 py-2 font-bold text-night">{error}<button onClick={() => set({ error: null })} className="min-h-11 shrink-0 underline underline-offset-4">Dismiss</button></p>}
-      {playing ? <Play armoury={() => setTab('Armoury')} loading={ready ? null : <div className="mt-3 max-w-sm" role="status"><div className="mb-1">{loaded < 1 ? `Loading the castle, ${Math.round(loaded * 100)}%` : 'Lighting the torches'}</div><div className="h-1.5 bg-frost/25"><div className="h-full bg-ember transition-[width]" style={{ width: `${loaded * 100}%` }} /></div></div>} />
+      {playing ? <Play armoury={() => setTab('Armoury')} loading={ready ? null : <div className="mt-3 max-w-sm" role="status"><div className="mb-1">{loaded < 1 ? `Loading the outpost, ${Math.round(loaded * 100)}%` : 'Opening the gate'}</div><div className="h-1.5 bg-frost/25"><div className="h-full bg-ember transition-[width]" style={{ width: `${loaded * 100}%` }} /></div></div>} />
         : tab === 'Market' ? <div className="relative min-h-0 flex-1"><Market onBack={() => setTab('Play')} /></div> : <section className={`${EDGE} min-h-0 flex-1 overflow-y-auto pt-5 pb-10`}><div className="max-w-2xl">{tab === 'Armoury' ? <Armoury /> : tab === 'Record' ? <Record /> : <SettingsPanel />}</div></section>}
     </main>
   );
 }
 
-const KEYS = [['WASD', 'Move'], ['Shift', 'Sprint'], ['C', 'Crouch, take cover'], ['Space', 'Jump'], ['Left mouse', 'Fire'], ['Right mouse', 'Aim'], ['R', 'Reload'], ['1, 2 or wheel', 'Switch weapon'], ['F', 'Plant or defuse'], ['Tab', 'Scores']];
+const KEYS = [['WASD', 'Move'], ['Shift', 'Sprint'], ['C', 'Crouch, take cover'], ['V', 'See through your own eyes'], ['Space', 'Jump'], ['Left mouse', 'Fire'], ['Right mouse', 'Aim'], ['R', 'Reload'], ['G', 'Throw a grenade'], ['1, 2 or wheel', 'Switch weapon'], ['F', 'Plant or defuse'], ['Tab', 'Scores'], ['M or Esc', 'Menu']];
 
-/** The chosen mode is spelled out over the castle; choosing and starting stay in one row at the foot of the screen, always in view. */
+/** The chosen mode is spelled out over the outpost; choosing and starting stay in one row at the foot of the screen, always in view. */
 function Play({ armoury, loading }: { armoury: () => void; loading: ReactNode }) {
   const { mode, set, ready, screen, loadout } = useGame(), busy = !ready || screen === 'joining', m = MODES[mode];
   return (
@@ -57,8 +60,9 @@ function Play({ armoury, loading }: { armoury: () => void; loading: ReactNode })
           <div>
             <h2 className="font-display text-[clamp(2.1rem,5.9cqw,4.5rem)] leading-none text-balance">{m.name}</h2>
             <p className="mt-2 text-lg md:text-xl short:mt-1.5 short:text-lg">{m.blurb}</p>
-            <p className="mt-2 max-w-xl text-ash short:hidden">They burned Benin City. Its warriors sailed down the Benin River and on to London, and tonight they are through the castle gate. This revenge is imagined. The burning, in 1897, was real.</p>
+            <p className="mt-2 max-w-xl text-ash short:hidden">They burned Benin City and carried its bronzes away. Now British soldiers hold an outpost on Benin’s red earth, with bronzes on its walls, and the warriors are through the gate. This battle is imagined. The burning, in 1897, was real.</p>
             <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 short:mt-0"><span><span className="text-ash">You carry</span> <b>{WEAPONS[loadout.primary.id].name}</b> <span className="text-ash">and</span> <b>{WEAPONS[loadout.secondary.id].name}</b></span><button onClick={armoury} className="min-h-11 border-2 border-ash bg-night/60 px-4 font-bold hover:border-frost short:border-0 short:bg-transparent short:px-1 short:underline short:underline-offset-4">Change</button></p>
+            {MATCH_SERVER && <Friends busy={busy} mode={mode} />}
             {loading}
           </div>
           <dl aria-label="Controls" className="hidden shrink-0 grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 bg-night/85 px-4 py-3 text-[0.95rem] md:grid short:hidden pointer-coarse:hidden">{KEYS.map(([k, v]) => <div key={k} className="contents"><dt className="font-bold">{k}</dt><dd className="text-ash">{v}</dd></div>)}</dl>
@@ -72,6 +76,21 @@ function Play({ armoury, loading }: { armoury: () => void; loading: ReactNode })
         <button disabled={busy} onClick={() => void play(mode, false)} className="min-h-14 max-w-32 shrink-0 bg-ember px-3 text-lg leading-tight font-bold sm:max-w-none sm:px-6 sm:text-xl text-night transition-colors hover:bg-[#f0b75f] disabled:opacity-45 md:px-9 md:text-2xl short:px-3 short:text-lg">Play against bots</button>
       </div>
     </>
+  );
+}
+
+/** Open a match for friends, or join theirs. An invitation link fills the code in. */
+function Friends({ busy, mode }: { busy: boolean; mode: ModeId }) {
+  const [typed, setTyped] = useState(''), [open, setOpen] = useState(false), code = readCode(typed);
+  useEffect(() => { const c = readCode(new URLSearchParams(location.search).get('with')); if (c) { setTyped(c); setOpen(true); } }, []);
+  const go = 'min-h-11 border-2 border-ash bg-night/60 px-4 font-bold hover:border-frost disabled:opacity-45';
+  if (!open) return <button onClick={() => setOpen(true)} className={`${go} mt-3 short:mt-1`}>Play with friends</button>;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (code && !busy) void play(mode, true, { code, make: false }); }} className="mt-3 flex flex-wrap items-center gap-2 short:mt-1">
+      <button type="button" disabled={busy} onClick={() => void play(mode, true, { code: makeCode(), make: true })} className={go}>Open a match for friends</button>
+      <label className="flex items-center gap-2"><span>or join with a code</span><input value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={8} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="ABC23" className="min-h-11 w-28 border border-frost/30 bg-night/60 px-3 text-lg font-bold uppercase" /></label>
+      <button disabled={busy || !code} className={go}>Join</button>
+    </form>
   );
 }
 

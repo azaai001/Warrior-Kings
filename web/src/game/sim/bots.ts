@@ -3,6 +3,7 @@ import { rayWorld } from './collision';
 import type { Match, Player } from './match';
 import { MODES } from './modes';
 import { findPath } from './nav';
+import { SUPPLIES } from './supplies';
 import { Btn, held, type Cmd } from './player';
 import { BOW, stats } from './weapons';
 
@@ -64,6 +65,8 @@ export function botThink(m: Match, p: Player): Cmd {
     let dy = foe.body.y + foe.body.eye * (b.high ? 1 : 0.78) - (me.y + me.eye);
     if (w.type === 'bow') { const t = d / (BOW.maxSpeed * 0.95); dy += 0.5 * BOW.gravity * t * t - 0.012 * d; }
     yaw = Math.atan2(-dx, -dz) + b.errX; pitch = Math.atan2(dy, d) + b.errY;
+    // Now and then a grenade, at somebody neither too near nor too far, and never onto a comrade.
+    if (me.bombs > 0 && d > 8 && d < 15 && b.seen > 0.8 && m.phase === 1 && m.random() < 0.0035 && Math.abs(wrap(yaw - me.yaw)) < 0.2 && !m.players.some((q) => q !== p && q.alive && !m.hostile(p, q) && Math.hypot(q.body.x - foe.body.x, q.body.z - foe.body.z) < 6)) cmd.b |= Btn.bomb;
     const want = melee ? 1.2 : w.type === 'auto' ? 9 : 15, side = b.strafe * 0.75;
     const push = d > want + 2 ? 0.8 : d < want - 3 ? -0.6 : 0;
     if (kind === 'slayer' || d < 6) { wx = (dx / d) * push - (dz / d) * side; wz = (dz / d) * push + (dx / d) * side; }
@@ -97,6 +100,8 @@ export function botThink(m: Match, p: Player): Cmd {
 function goal(m: Match, p: Player): [number, number] {
   const jitter = () => (m.random() - 0.5) * 2;
   const kind = MODES[m.mode].kind;
+  // A crate close by is worth a detour, when it holds something needed.
+  if (!m.keg.site) for (let i = 0; i < SUPPLIES.length; i++) { const s = SUPPLIES[i], arms = s.kind === 'arms'; if (m.waits[i] <= 0 && Math.hypot(s.x - p.body.x, s.z - p.body.z) < (arms ? 14 : 7) && (arms ? p.body.reserve[0] < stats(p.loadout.primary).reserve * 0.4 : p.armour <= 0)) return [s.x + s.face, s.z]; }
   if (kind === 'domination') {
     const open = m.points.filter((q) => q.owner !== p.team || q.progress < 1);
     const list = open.length ? open : m.points;

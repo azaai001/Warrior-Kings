@@ -10,3 +10,4 @@ next-env.d.ts
 # Bought models: allowed in the game, not in a public repository (see scripts/models/armoury.mjs)
 /scripts/models/weapoms*
 /public/assets/models/armoury.glb
+/public/assets/tex/armoury_*

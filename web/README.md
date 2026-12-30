@@ -4,7 +4,7 @@ Two browser games built with Next.js and React Three Fiber:
 
 - **The story** (`/`): a third-person adventure in eight chapters about the Benin Kingdom, from Prince Ogun's return
   (about 1440) to the invasion of 1897 and the return of the Bronzes. It follows `../Knowledge_base/README.md`.
-- **Castle arena** (`/arena`): a medieval first-person shooter with bots, online matches (Colyseus) and accounts (Supabase).
+- **Outpost arena** (`/arena`): a shooter in a red-earth outpost, over the shoulder or in first person, with bots, online matches (Colyseus) and accounts (Supabase).
 
 They are separate from the Unreal project in the parent folder and use none of Lyra's art, which is licensed for
 Unreal Engine products only. The story does use this project's own warrior and eben models from `Content/WarriorKings/Source`.
@@ -100,6 +100,10 @@ do not allow it from a web page, only from the home screen. The title screen off
   reloads on top of its recorded clips (`story/render/cast.ts`).
 - **Lens.** `render/lens.ts` is shared by both games: depth of field in the story's conversations and opening shots, soft edges while aiming.
   Nothing near the middle of the screen is blurred in a fight, and low quality leaves it out.
+- **Grenades and hits.** `sim/grenade.ts`: two a life, thrown with G. They bounce, walls stop the blast, and it hurts the thrower but not comrades. Shots to the
+  legs do less. A hit throws the body away from where it came from (`Rig.hit`).
+- **Crates.** `sim/supplies.ts` places two of ammunition and two of armour. Walking up to an open one is enough; it is filled again after a while. Armour takes part
+  of every blow except to the head, and is lost on death. `render/supplies.ts` draws them.
 - **Netcode.** 60 Hz simulation, 20 Hz snapshots. Clients predict themselves and replay unacknowledged input; others are
   drawn 100 ms in the past. The server rewinds targets by up to about 217 ms when judging a shot.
 - **Cheating.** Clients send only movement, view and buttons. Position, ammo, fire rate, damage and unlocks are decided by

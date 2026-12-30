@@ -1,9 +1,10 @@
-import { Room, type Client } from '@colyseus/core';
+import { Room, ServerError, type Client } from '@colyseus/core';
 import { EVERYONE, Match, seats, type MatchEvent, type Player } from '../src/game/sim/match';
 import { MODE_IDS, PHASE, type ModeId } from '../src/game/sim/modes';
 import { levelFor } from '../src/game/sim/progression';
 import { TICK } from '../src/game/sim/player';
 import { personal, roster, shared } from '../src/game/sim/snapshot';
+import { readCode } from '../src/game/sim/code';
 import { sanitizeLoadout } from '../src/game/sim/weapons';
 import { identify, saveArenaRewards, saveResults, type Identity, type Reward } from './profiles';
 import { type OnlineReward, arenaPayout, levelManillas, sumLines } from '../src/economy/earn';
@@ -19,14 +20,16 @@ export class ArenaRoom extends Room {
   patchRate = null;
   maxMessagesPerSecond = 150;
   private match!: Match;
-  private mode!: ModeId;
+  protected mode!: ModeId;
+  /** Whether a finished match is written down and paid for. */
+  protected get counts() { return true; }
   private seats = new Map<string, Seat>();
   private pending: MatchEvent[] = [];
   private clockDebt = 0;
   private restart = 0;
   private saved = false;
 
-  onCreate(options: { mode?: unknown; code?: unknown }) {
+  onCreate(options: { mode?: unknown }) {
     this.mode = MODE_IDS.includes(options?.mode as ModeId) ? (options.mode as ModeId) : 'tdm';
     this.maxClients = seats(this.mode);
     this.match = new Match(this.mode, Date.now() % 1e9);
@@ -51,7 +54,7 @@ export class ArenaRoom extends Room {
     this.setTimestep(() => { const now = performance.now(); this.tick(now - last); last = now; }, 1000 * TICK);
   }
 
-  async onAuth(_client: Client, options: { token?: unknown; name?: unknown }) { return identify(options?.token, options?.name); }
+  async onAuth(_client: Client, options: { token?: unknown; name?: unknown; code?: unknown }): Promise<Identity> { return identify(options?.token, options?.name); }
 
   onJoin(client: Client, options: { loadout?: unknown }, who: Identity) {
     const player = this.match.join(who.name, sanitizeLoadout(options?.loadout, levelFor(who.xp)));
@@ -77,7 +80,7 @@ export class ArenaRoom extends Room {
       if (this.match.tickNo % SNAPSHOT_EVERY === 0) this.sendSnapshots();
     }
     if (this.match.phase === PHASE.over) {
-      if (!this.saved) { this.saved = true; void this.save(); }
+      if (!this.saved) { this.saved = true; if (this.counts) void this.save(); }
       if ((this.restart += dt) > 15_000) this.newMatch();
     }
   }
@@ -121,4 +124,16 @@ export class ArenaRoom extends Room {
     }
     this.match.fillBots();
   }
+}
+
+/**
+ * A match among friends, found only by its code. It is a kind of room of its own, because the matchmaker reads a missing
+ * code as "any room" and would otherwise send strangers in.
+ */
+export class FriendsRoom extends ArenaRoom {
+  private code = '';
+  onCreate(options: { mode?: unknown; code?: unknown }) { this.code = readCode(options?.code); if (!this.code) throw new ServerError(4400, 'A match among friends needs a code'); super.onCreate(options); }
+  async onAuth(client: Client, options: { token?: unknown; name?: unknown; code?: unknown }) { if (readCode(options?.code) !== this.code) throw new ServerError(4403, 'Wrong code'); return super.onAuth(client, options); }
+  /** Everyone against everyone does not count here: friends could take turns to fall and be paid for it. */
+  protected get counts() { return this.mode !== 'ffa'; }
 }

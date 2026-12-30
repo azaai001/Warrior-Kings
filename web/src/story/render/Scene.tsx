@@ -5,9 +5,10 @@ import { ToneMappingMode } from 'postprocessing';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { sound } from '@/game/client/audio';
+import { partOf } from '../../game/client/flesh';
 import { useGame } from '@/game/client/store';
 import { GunFx } from '@/game/render/gunfx';
-import { Governor } from '@/game/render/Governor';
+import { DPR, Governor } from '@/game/render/Governor';
 import { Trail, onEdge, showWay } from '@/game/render/trail';
 import { LensEffect, lens } from '@/game/render/lens';
 import { GradeEffect, grade } from '@/game/render/PostFx';
@@ -31,7 +32,7 @@ import { JETTY, SHORE } from '../sim/place';
 import { Batch, FINE, SKIES, at, calm, clock, drift, lathe, paint, skyDome } from './paint';
 import { bronzeHead, tusk } from './sculpt';
 
-const REACH = 15, DPR = { low: [0.4, 0.8], medium: [0.55, 1.1], high: [0.75, 1.75] } as const;
+const REACH = 15;
 const ALIAS: Record<string, string> = { ovonramwen: 'oba', caster: 'smith' };
 const TITLE: Chapter = { ...CHAPTERS[0], id: 'title', sky: 'gold', start: [0, 25, Math.PI], arms: ['ada'], hero: { name: '', look: 'asoro' }, flags: { works: 4, heads: 5 }, cast: [], beats: [{ type: 'hold', seconds: 1e9, task: '', from: [[0, 0]], crowd: 0 }] };
 const pool = <T extends THREE.Object3D>(n: number, f: () => T) => Array.from({ length: n }, () => { const o = f(); o.visible = false; return o; });
@@ -203,7 +204,7 @@ const DIR = new THREE.Vector3(), OUT = new THREE.Vector3(), HIT = new THREE.Vect
 /** Blood, marks and sound for one blow that landed on a person. */
 function wound(w: World, fx: Effects, s: { shake: number; bodies: Map<number, Body> }, e: World['sfx'][number]) {
   if (!e.wound || !e.at) return; const { id, blade, head, power, killed, dir } = e.wound, body = s.bodies.get(id), me = id === w.hero.id, big = Math.min(1, power / 80);
-  sound.flesh(e.at, { blade, head, power, killed }); if (!body) return;
+  sound.flesh(e.at, { blade, part: me && !blade ? 'self' : partOf(head, e.at[1]), power, killed }); if (!body) return;
   DIR.set(...dir).normalize(); HIT.set(...e.at); if (!e.wound.head && blade) HIT.y += (Math.random() - 0.5) * 0.4;
   if (body.a.look === 'champion') sound.clang(e.at, 0.1);
   const p = body.strike({ at: HIT, dir: DIR, blade, power }), at: [number, number, number] = [p.x, p.y, p.z], n = (blade ? 28 : 9) + Math.round(big * 12) + (killed ? 8 : 0);

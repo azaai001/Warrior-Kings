@@ -1,5 +1,6 @@
 /** Benin City as numbers: shared by the simulation (collision, paths) and the renderer. Metres; +Z is south, towards the gate. */
 import { hypot } from './exact';
+import { RIVERSIDE, SOUTH } from './road';
 export type Vec = [number, number];
 /** x0, z0, x1, z1, height. Anything taller than a man stops shots as well as feet. */
 export type Box = [number, number, number, number, number];
@@ -37,6 +38,7 @@ export const BOXES: Box[] = [
   [-PALACE.x, PALACE.z0, PALACE.x, PALACE.z1, PALACE.h], [-3, -51.6, 3, -50.2, 1.1],
   ...HOUSES.map((h): Box => [h.x - h.w / 2, h.z - h.d / 2, h.x + h.w / 2, h.z + h.d / 2, h.h]),
   ...STALLS.map((s): Box => [s.x - 1.5, s.z - 0.6, s.x + 1.5, s.z + 0.6, 1.1]),
+  ...SOUTH.boxes,
 ];
 export const CIRCLES: Circle[] = [...LAMPS.map(([x, z]): Circle => [x, z, 0.28, 3]), ...PALMS.map(([x, z]): Circle => [x, z, 0.34, 7]), ...COLUMNS.map(([x, z]): Circle => [x, z, 0.5, 5]), ...TREES.map(([x, z]): Circle => [x, z, 0.55, 9])];
 
@@ -84,7 +86,7 @@ for (let tries = 0; RIVER_TREES.length < 60 && tries < 900; tries++) {
   RIVER_TREES.push([x, z, 9 + rnd() * 8, rnd()]);
 }
 export const RIVER: Map2D = {
-  boxes: [[-70, SHORE + 0.6, -JETTY.x, 140, 0.6], [JETTY.x, SHORE + 0.6, 70, 140, 0.6], [-JETTY.x, JETTY.z, JETTY.x, 140, 0.6], ...HUTS.map((h): Box => [h.x - h.w / 2, h.z - h.d / 2, h.x + h.w / 2, h.z + h.d / 2, h.h]), ...SHEDS.map(([x, z]): Box => [x - 1.3, z - 0.6, x + 1.3, z + 0.6, 0.95]), ...CASKS.map(([x, z]): Box => [x - 1.1, z - 0.7, x + 1.1, z + 0.7, 1.5])],
+  boxes: [[-70, SHORE + 0.6, -JETTY.x, 140, 0.6], [JETTY.x, SHORE + 0.6, 70, 140, 0.6], [-JETTY.x, JETTY.z, JETTY.x, 140, 0.6], ...HUTS.map((h): Box => [h.x - h.w / 2, h.z - h.d / 2, h.x + h.w / 2, h.z + h.d / 2, h.h]), ...SHEDS.map(([x, z]): Box => [x - 1.3, z - 0.6, x + 1.3, z + 0.6, 0.95]), ...CASKS.map(([x, z]): Box => [x - 1.1, z - 0.7, x + 1.1, z + 0.7, 1.5]), ...RIVERSIDE.boxes],
   circles: [...RIVER_PALMS.map(([x, z]): Circle => [x, z, 0.34, 7]), ...RIVER_TREES.map(([x, z]): Circle => [x, z, 0.55, 9])],
   bounds: { x0: -38, z0: -60, x1: 38, z1: JETTY.z },
 };
@@ -124,18 +126,28 @@ export function clear(m: Map2D, ax: number, az: number, bx: number, bz: number, 
 const CELL = 1.5;
 export class Paths {
   private w: number; private h: number; private solid: Uint8Array; private fields = new Map<number, Int32Array>();
+  /** Only what is thinner than a cell can lie between two open cells, so only that is looked for. */
+  private thin: Map2D;
   constructor(private m: Map2D) {
+    this.thin = { ...m, boxes: m.boxes.filter(([x0, z0, x1, z1]) => Math.min(x1 - x0, z1 - z0) < CELL), circles: [] };
     const b = m.bounds; this.w = Math.ceil((b.x1 - b.x0) / CELL) + 1; this.h = Math.ceil((b.z1 - b.z0) / CELL) + 1; this.solid = new Uint8Array(this.w * this.h);
+    // A fence is thinner than a cell, so it is widened until it cannot fall between two rows of the grid.
+    const wide = m.boxes.map(([x0, z0, x1, z1]): Box => { const R = Math.max(0.55, (CELL - x1 + x0) / 2 + 0.01), Q = Math.max(0.55, (CELL - z1 + z0) / 2 + 0.01); return [x0 - R, z0 - Q, x1 + R, z1 + Q, 0]; });
     for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
-      const x = b.x0 + i * CELL, z = b.z0 + j * CELL, R = 0.55;
-      if (m.boxes.some(([x0, z0, x1, z1]) => x > x0 - R && x < x1 + R && z > z0 - R && z < z1 + R) || m.circles.some(([cx, cz, r]) => hypot(x - cx, z - cz) < r + 0.4)) this.solid[j * this.w + i] = 1;
+      const x = b.x0 + i * CELL, z = b.z0 + j * CELL;
+      if (wide.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1) || m.circles.some(([cx, cz, r]) => hypot(x - cx, z - cz) < r + 0.4)) this.solid[j * this.w + i] = 1;
     }
   }
   private cell(x: number, z: number) {
     const b = this.m.bounds, i = Math.max(0, Math.min(this.w - 1, Math.round((x - b.x0) / CELL))), j = Math.max(0, Math.min(this.h - 1, Math.round((z - b.z0) / CELL)));
     if (!this.solid[j * this.w + i]) return j * this.w + i;
-    for (let r = 1; r < 5; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { const a = i + di, c = j + dj; if (a >= 0 && c >= 0 && a < this.w && c < this.h && !this.solid[c * this.w + a]) return c * this.w + a; }
-    return j * this.w + i;
+    // The nearest open cell on this side of whatever is in the way.
+    let any = -1;
+    for (let r = 1; r < 5; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      const a = i + di, c = j + dj; if (Math.max(Math.abs(di), Math.abs(dj)) !== r || a < 0 || c < 0 || a >= this.w || c >= this.h || this.solid[c * this.w + a]) continue;
+      if (clear(this.thin, x, z, b.x0 + a * CELL, b.z0 + c * CELL, 0) === 1) return c * this.w + a; if (any < 0) any = c * this.w + a;
+    }
+    return any < 0 ? j * this.w + i : any;
   }
   private field(goal: number) {
     let f = this.fields.get(goal);
@@ -159,7 +171,7 @@ export class Paths {
     let tx = bx, tz = bz;
     if (clear(this.m, ax, az, bx, bz, 0) < 1) {
       const f = this.field(this.cell(bx, bz)), b = this.m.bounds; let c = this.cell(ax, az);
-      for (let k = 0; k < 3 && f[c] >= 0; k++) c = f[c];
+      for (let k = 0; k < 3 && f[c] >= 0; k++) { const n = f[c]; if (clear(this.thin, ax, az, b.x0 + (n % this.w) * CELL, b.z0 + Math.floor(n / this.w) * CELL, 0) < 1) break; c = n; } // no cutting corners through a fence
       if (f[c] >= 0) { tx = b.x0 + (c % this.w) * CELL; tz = b.z0 + Math.floor(c / this.w) * CELL; }
     }
     const d = hypot(tx - ax, tz - az) || 1;

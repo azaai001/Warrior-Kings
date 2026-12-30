@@ -6,6 +6,7 @@ import { Models, lookFor, type Look } from '../character/models';
 import { Rig } from '../character/rig';
 import { rt } from '../client/runtime';
 import { sound } from '../client/audio';
+import { partOf } from '../client/flesh';
 import { persist, useGame, type FeedRow, type Hud } from '../client/store';
 import { voiceUrl, warm } from '@/lib/voice';
 import { coverAhead, groundAt, rayWorld } from '../sim/collision';
@@ -15,7 +16,8 @@ import type { MatchEvent } from '../sim/match';
 import { FULL_HP, MODES, PHASE, TEAM_NAMES } from '../sim/modes';
 import { EYE, direction, held, type Fire } from '../sim/player';
 import { Shoulder, sight, solidity, type Sight } from '../sim/view';
-import { WEAPONS, stats } from '../sim/weapons';
+import { WEAPONS, causeName, stats } from '../sim/weapons';
+import { GRENADE } from '../sim/grenade';
 import { fieldOfView, spring } from '@/story/sim/camera';
 import type { Assets } from './assets';
 import { Fx } from './fx';
@@ -24,33 +26,36 @@ import { FOG, fading, globals } from './materials';
 import { grade } from './PostFx';
 import { Trail, onEdge, showWay } from './trail';
 import { weaponParts } from './weaponModels';
-import { TorchLights, aimSun, buildWorld, skyLight, snowfall } from './world';
+import { TorchLights, aimSun, buildWorld, dust, skyLight } from './world';
 import type { Session } from '../client/session';
 import { settleArena, settleOnline } from '@/economy/actions';
+import { ARMOUR, SUPPLIES } from '../sim/supplies';
+import { Supplies, breastplate } from './supplies';
 import { bannerCloth, currentLook, dropBanner } from '@/economy/dress';
 import { cosmeticKey, useEconomy } from '@/economy/store';
 import { TICK } from '../sim/player';
 import level from '../world/level.json';
 
-/** Overcast daylight, before the player's brightness setting. */
-export const EXPOSURE = 1.25;
+/** Hot, hazy daylight, before the player's brightness setting. */
+export const EXPOSURE = 1.12;
 /** As on the rest of the screen: blue for the player's side, which is always Benin, and red for the British. */
 const TEAM_COLOURS = ['#7fa8dc', '#d2553f'];
 let key = 0;
 
+const AHEAD = new THREE.Vector3();
 export function Scene({ assets }: { assets: Assets }) {
   const { gl, scene, camera, size } = useThree();
   const quality = useGame((s) => s.settings.quality);
   const world = useMemo(() => buildWorld(assets), [assets]);
   const kit = useMemo(() => ({ parts: weaponParts(assets), models: new Models(assets) }), [assets]);
   const sun = useMemo(() => skyLight(quality === 'high' ? 2048 : quality === 'medium' ? 1536 : 1024), [quality]);
-  const snow = useMemo(() => snowfall(quality === 'high' ? 2600 : quality === 'medium' ? 1400 : 500), [quality]);
+  const motes = useMemo(() => dust(quality === 'high' ? 900 : quality === 'medium' ? 500 : 200), [quality]);
   const torches = useMemo(() => new TorchLights(), []);
-  const live = useRef({ session: null as Session | null, rigs: new Map<number, { rig: Rig; look: string; step: number }>(), shooters: new Map<number, number>(), hits: new Map<number, { at: [number, number]; t: number }>(), roll: 0, tilt: 0, landed: 9, stood: true, killer: null as string | null, fx: null as Fx | null, banner: undefined as THREE.Mesh | undefined, self: null as { rig: Rig; look: string } | null, shoulder: new Shoulder(), sight: null as Sight | null, sprint: 0, faceYaw: 0, facePitch: 0, hurt: 0, shake: 0, punch: 0, steps: 0, hudT: 0, reloading: false, lastPhase: -1, dead: 0, group: new THREE.Group(), trail: new Trail({ start: 2.6, gap: 2, size: 0.62, count: 9, glow: 1.6 }), goal: null as Goal | null, walk: [] as [number, number][], wayT: 0, heard: null as { at: [number, number]; t: number } | null, fight: 0, timer: 0, briefed: false, shoutT: 0, loading: new Set<number>(), stopWarm: () => {} });
+  const live = useRef({ tick: 0, crates: null as Supplies | null, /** Where the last round to find a body landed, until its hit is told. */ lead: null as { at: [number, number, number] } | null, session: null as Session | null, rigs: new Map<number, { rig: Rig; look: string; step: number }>(), shooters: new Map<number, number>(), hits: new Map<number, { at: [number, number]; t: number }>(), roll: 0, tilt: 0, landed: 9, stood: true, killer: null as string | null, fx: null as Fx | null, banner: undefined as THREE.Mesh | undefined, self: null as { rig: Rig; look: string } | null, shoulder: new Shoulder(), sight: null as Sight | null, sprint: 0, faceYaw: 0, facePitch: 0, hurt: 0, shake: 0, punch: 0, steps: 0, hudT: 0, reloading: false, lastPhase: -1, dead: 0, group: new THREE.Group(), trail: new Trail({ start: 2.6, gap: 2, size: 0.62, count: 9, glow: 1.6 }), goal: null as Goal | null, walk: [] as [number, number][], wayT: 0, heard: null as { at: [number, number]; t: number } | null, fight: 0, timer: 0, briefed: false, shoutT: 0, loading: new Set<number>(), stopWarm: () => {} });
 
   useEffect(() => {
-    scene.environment = assets.env; scene.environmentIntensity = 0.9;
-    scene.fog = new THREE.FogExp2(FOG, 0.0135);
+    scene.environment = assets.env; scene.environmentIntensity = 0.85;
+    scene.fog = new THREE.FogExp2(FOG, 0.0052);
     camera.rotation.order = 'YXZ';
     scene.add(live.current.group, live.current.trail.root, camera);
     const l = live.current;
@@ -62,22 +67,24 @@ export function Scene({ assets }: { assets: Assets }) {
     let on = true;
     const warm = new THREE.Group();
     const cast: [Look, 'foe' | 'mate' | 'self'][] = [['asoro', 'self'], ['warrior', 'mate'], ['warrior', 'foe'], ['soldierA', 'foe'], ['soldierB', 'foe'], ['officer', 'foe']];
-    const rigs = cast.map(([look, side]) => new Rig(kit.models.fighter(look, 0, side), kit.parts)), fx = new Fx(kit.parts, true, []);
-    warm.add(...rigs.map((r) => r.root), fx.root); warm.position.y = -50; scene.add(warm);
+    const rigs = cast.map(([look, side]) => new Rig(kit.models.fighter(look, 0, side), kit.parts)), fx = new Fx(kit.parts, true, []), crates = new Supplies();
+    warm.add(crates.root, ...rigs.map((r) => r.root), fx.root); warm.position.y = -50; scene.add(warm);
     gl.compileAsync(scene, camera).catch(() => {}).finally(() => { warm.removeFromParent(); if (on) useGame.getState().set({ ready: true }); });
     return () => { on = false; };
   }, [gl, scene, camera, kit]);
 
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.1), g = useGame.getState(), l = live.current, s = rt.session, input = rt.input, cam = camera as THREE.PerspectiveCamera;
-    globals.uTime.value += dt; gl.toneMappingExposure = EXPOSURE * g.settings.brightness;
-    (snow.material as THREE.ShaderMaterial).uniforms.uScale.value = size.height;
+    sun.shadow.needsUpdate = (l.tick = (l.tick + 1) % 2) === 0; // half as often as the picture: the fort never moves
+    globals.uTime.value += dt; world.update(globals.uTime.value); gl.toneMappingExposure = EXPOSURE * g.settings.brightness;
+    (motes.material as THREE.ShaderMaterial).uniforms.uScale.value = size.height;
     if (s !== l.session) begin(s);
     if (!s || !input) sound.mood(1, 0);
     if (!s || !input) { // menu: a slow drift across the yard towards the keep
       const t = globals.uTime.value * 0.035;
       cam.position.set(Math.sin(t) * 6.5 + 1, 2.5 + Math.sin(t * 1.7) * 0.5, 15.5 + Math.cos(t * 0.8) * 1.6); cam.lookAt(Math.sin(t * 0.6) * 1.5, 4.7, -14);
-      fov(cam, 52); aimSun(sun, 0, 2); torches.update(cam.position.x, cam.position.z - 8, globals.uTime.value);
+      const look = (window as { wk?: { look?: number[] } }).wk?.look; if (look) { cam.position.set(look[0], look[1], look[2]); cam.lookAt(look[3], look[4], look[5]); } // `?debug` only: a fixed view for pictures
+      fov(cam, look ? 68 : 52); aimSun(sun, look?.[3] ?? 0, look?.[5] ?? 2); torches.update(cam.position.x, cam.position.z - 8, globals.uTime.value);
       return;
     }
 
@@ -96,6 +103,7 @@ export function Scene({ assets }: { assets: Assets }) {
       let r = l.rigs.get(p.id);
       if (r && r.look !== look) { r.rig.dispose(); r = undefined; }
       if (!r) { r = { rig: new Rig(kit.models.fighter(lookFor(p.side, p.id), p.id, foe ? 'foe' : 'mate'), kit.parts), look, step: 0 }; l.rigs.set(p.id, r); l.group.add(r.rig.root); }
+      r.rig.armour(p.plate, breastplate);
       r.rig.update(p, dt, Math.hypot(p.x - b.x, p.z - b.z) / input.zoom);
       // Bodies do not block each other, so never draw one from the inside.
       r.rig.root.visible = Math.hypot(p.x - b.x, p.z - b.z) > 0.6 || Math.abs(p.y - b.y) > 1.8;
@@ -109,11 +117,11 @@ export function Scene({ assets }: { assets: Assets }) {
     l.shake *= Math.exp(-7 * dt); l.punch *= Math.exp(-14 * dt); l.hurt *= Math.exp(-1.7 * dt); l.roll *= Math.exp(-11 * dt);
     const shake = l.shake * 0.02, t = globals.uTime.value;
     const speed = Math.hypot(b.vx, b.vz), roll = b.stance === 2 ? 0.055 : 0;
-    const scoped = alive && load.optic === 'longGlass' && b.ads > 0.85, ads = b.ads * b.ads * (3 - 2 * b.ads);
+    const scoped = alive && load.optic === 'longGlass' && b.ads > 0.85, first = alive && g.settings.view === 'first', eyes = scoped || first, ads = b.ads * b.ads * (3 - 2 * b.ads);
     l.sprint = spring(l.sprint, speed > 5.4 ? 1 : 0, dt, 8);
-    // The story's camera, over the right shoulder. Only the spyglass is looked through directly.
-    if (scoped) { cam.position.set(b.x, b.y + b.eye, b.z); l.shoulder.cut(); } else cam.position.set(...l.shoulder.follow(b, input.yaw, input.pitch, { aim: ads, sprint: l.sprint, combat: w.type === 'melee' && l.fight > 0 ? 0.5 : 0 }, dt));
-    const foes = s.others.filter((p) => p.alive && (!teams || p.team !== mine)), aim = (l.sight = scoped ? { ...sight([b.x, b.y + b.eye, b.z], input.yaw, input.pitch, b, foes), yaw: input.yaw, pitch: input.pitch } : sight([cam.position.x, cam.position.y, cam.position.z], input.yaw, input.pitch, b, foes));
+    // The story's camera, over the right shoulder, or the fighter's own eyes if the player likes that better. The spyglass is always looked through directly.
+    if (eyes) { cam.position.set(b.x, b.y + b.eye, b.z); l.shoulder.cut(); } else cam.position.set(...l.shoulder.follow(b, input.yaw, input.pitch, { aim: ads, sprint: l.sprint, combat: w.type === 'melee' && l.fight > 0 ? 0.5 : 0 }, dt));
+    const foes = s.others.filter((p) => p.alive && (!teams || p.team !== mine)), aim = (l.sight = eyes ? { ...sight([b.x, b.y + b.eye, b.z], input.yaw, input.pitch, b, foes), yaw: input.yaw, pitch: input.pitch } : sight([cam.position.x, cam.position.y, cam.position.z], input.yaw, input.pitch, b, foes));
     input.lead = alive ? [Math.atan2(Math.sin(aim.yaw - input.yaw), Math.cos(aim.yaw - input.yaw)), aim.pitch - input.pitch] : [0, 0];
     cam.rotation.set(input.pitch + Math.sin(t * 61) * shake, input.yaw + Math.sin(t * 53) * shake, (roll + l.roll) * 0.6 + Math.sin(t * 47) * shake);
     if (b.grounded && alive && b.stance !== 2 && (l.steps += speed * dt) > (speed > 5 ? 2.1 : 1.7)) { l.steps = 0; if (speed > 1) sound.step(undefined, speed > 5); }
@@ -138,15 +146,16 @@ export function Scene({ assets }: { assets: Assets }) {
         l.banner = look.banner ? bannerCloth(look.banner) : undefined; if (l.banner) { l.banner.material = fading(l.banner.material as THREE.MeshStandardMaterial, kit.models.solid); r.rig.pin(l.banner, 'chest'); }
         l.group.add(r.rig.root); l.faceYaw = input.aimYaw; }
       l.faceYaw += Math.atan2(Math.sin(input.aimYaw - l.faceYaw), Math.cos(input.aimYaw - l.faceYaw)) * (1 - Math.exp(-22 * dt)); l.facePitch = spring(l.facePitch, input.aimPitch, dt, 22);
+      r.rig.first = first; r.rig.armour(own.plate, breastplate);
       r.rig.update({ ...own, alive, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, eye: b.eye, stance: b.stance, grounded: b.grounded, yaw: l.faceYaw, pitch: l.facePitch, weapon: load.id, ads: b.ads, charge: b.charge, swing: b.swing, cleave: b.cleave, reloading }, dt, 0, reloading ? 1 - b.reloadT / w.reload : -1);
-      kit.models.solid.value = spring(kit.models.solid.value, solidity([cam.position.x, cam.position.y, cam.position.z], b, input.yaw), dt, 14);
+      if (first) { r.rig.under(cam.position, cam.getWorldDirection(AHEAD)); kit.models.solid.value = 1; } else kit.models.solid.value = spring(kit.models.solid.value, solidity([cam.position.x, cam.position.y, cam.position.z], b, input.yaw), dt, 14);
       // Pressed against a wall the camera comes right up to the head; never look at it from the inside.
-      r.rig.root.visible = !scoped && Math.hypot(cam.position.x - b.x, cam.position.y - b.y - b.eye, cam.position.z - b.z) > 0.6;
+      r.rig.root.visible = !scoped && (first || Math.hypot(cam.position.x - b.x, cam.position.y - b.y - b.eye, cam.position.z - b.z) > 0.6);
     }
     if (reloading && !l.reloading && w.type !== 'bow') sound.reload(w.reload);
     l.reloading = reloading;
 
-    l.fx!.update(dt, snap.arrows, snap.points, snap.keg, (team) => (team < 0 ? '#c9c4b8' : TEAM_COLOURS[team]), cam.position);
+    l.crates?.update(dt, snap.waits); l.fx!.update(dt, snap.arrows, snap.bombs, snap.points, snap.keg, (team) => (team < 0 ? '#c9c4b8' : TEAM_COLOURS[team]), cam.position);
     aimSun(sun, b.x - Math.sin(input.yaw) * 7, b.z - Math.cos(input.yaw) * 7);
     torches.update(b.x - Math.sin(input.yaw) * 3, b.z - Math.cos(input.yaw) * 3, t);
     grade.hurt(Math.min(1, l.hurt + (alive ? Math.max(0, 0.75 - me.hp / (FULL_HP * 0.6)) : 0.8)));
@@ -163,8 +172,8 @@ export function Scene({ assets }: { assets: Assets }) {
       const low = alive && w.type !== 'melee' && b.grounded ? coverAhead(b.x, b.z, b.y, input.aimYaw) : 0;
       const mv = speed / 4.1, hud: Hud = {
         cover: !low ? null : b.stance === 1 ? (b.eye > EYE.crouch + 0.2 ? null : 'hidden') : 'near', ducked: b.stance === 1, foe: alive && aim.foe ? s.roster.find((r) => r.id === aim.foe)?.name ?? 'Enemy' : null, killer: alive ? null : l.killer,
-        hp: Math.ceil(me.hp), alive, respawn: Math.ceil(me.respawn), shield: me.shield > 0,
-        size: w.magazine, wait: Math.ceil(b.reloadT * 10) / 10, blocked: aim.blocked && b.stance !== 1,
+        hp: Math.ceil(me.hp), armour: Math.ceil((me.armour / ARMOUR.full) * 100), alive, respawn: Math.ceil(me.respawn), shield: me.shield > 0,
+        bombs: b.bombs, size: w.magazine, wait: Math.ceil(b.reloadT * 10) / 10, blocked: aim.blocked && b.stance !== 1,
         mag: b.mag[b.slot], reserve: b.reserve[b.slot], weapon: w.name, other: WEAPONS[(b.slot === 0 ? me.loadout.secondary : me.loadout.primary).id].name, melee: w.type === 'melee', canReload: !reloading && w.type !== 'melee' && b.mag[b.slot] < w.magazine && b.reserve[b.slot] > 0,
         reloading: reloading ? Math.round((1 - b.reloadT / w.reload) * 20) / 20 : 0, charge: Math.round(b.charge * 20) / 20,
         spread: Math.round((w.type === 'bow' ? 0.03 * (1.1 - b.charge) : w.hip * (1 - b.ads) + w.bloom * b.heat + 0.012 * mv + (b.grounded ? 0 : 0.05)) * 200) / 200, ads: Math.round(b.ads * 5) / 5, scoped,
@@ -190,7 +199,7 @@ export function Scene({ assets }: { assets: Assets }) {
     if (useGame.getState().settings.voice > 0) l.stopWarm = warm(HERALD);
     const m = MODES[s.mode];
     l.fx = new Fx(kit.parts, m.kind === 'search', m.kind === 'domination' ? (Object.entries(pointsOf())).map(([id, [x, z]]) => ({ id, x, z, owner: -1, progress: 0, by: -1 })) : []);
-    l.group.add(l.fx.root); 
+    l.crates?.dispose(); l.crates = new Supplies(); l.group.add(l.fx.root, l.crates.root);
     s.onFire = (f) => fired(s, f);
     s.onEvent = (e) => event(s, e);
     s.onReward = (r) => { void settleOnline(r); };
@@ -228,6 +237,7 @@ export function Scene({ assets }: { assets: Assets }) {
     const load = held(s.view, me.loadout), big = load.id === 'musket' || load.id === 'longrifle';
     if (f.kind === 'swing') { sound.whoosh(f.cleave); return; }
     if (f.kind === 'melee') return;
+    if (f.kind === 'bomb') { l.self?.rig.toss(); sound.whoosh(false); return; }
     if (f.kind === 'arrow') { sound.twang(); input.kick(...f.kick); l.self?.rig.kick(); return; }
     const w = stats(load), d = direction(input.aimYaw + f.spread[0], input.aimPitch + f.spread[1]), v = s.view, o = { x: v.x, y: v.y + v.eye, z: v.z }, t = rayWorld(o.x, o.y, o.z, ...d, 120), h = [o.x + d[0] * t, o.y + d[1] * t, o.z + d[2] * t] as const;
     const at = l.self ? l.self.rig.muzzle(new THREE.Vector3()) : new THREE.Vector3(o.x, o.y, o.z);
@@ -243,6 +253,7 @@ export function Scene({ assets }: { assets: Assets }) {
     const l = live.current, g = useGame.getState(), other = (id: number) => s.others.find((p) => p.id === id), spot = (id: number): [number, number, number] | undefined => { const p = other(id); return p && [p.x, p.y + 1, p.z]; };
     switch (e.e) {
       case 'shot': {
+        l.lead = e.flesh ? { at: e.h } : null;
         if (e.id === s.me) { if (e.flesh) l.fx?.impact(e.h, e.o, true); break; }
         const r = l.rigs.get(e.id), at = r ? r.rig.muzzle(new THREE.Vector3()) : new THREE.Vector3(...e.o), dir = new THREE.Vector3(...e.h).sub(at).normalize();
         r?.rig.kick();
@@ -253,19 +264,27 @@ export function Scene({ assets }: { assets: Assets }) {
         l.fx?.tracer(at, e.h, enemy ? 'foe' : 'mate'); l.fx?.impact(e.h, e.o, e.flesh, Math.hypot(e.h[0] - s.view.x, e.h[2] - s.view.z) < 0.8); if (!e.flesh) l.fx?.mark(e.o, e.h);
         sound.shot(e.w, e.quiet, e.o); if (!e.flesh) sound.dirt(e.h); break;
       }
-      case 'swing': if (e.id !== s.me) sound.whoosh(e.cleave, spot(e.id)); break;
+      case 'swing': l.lead = null; if (e.id !== s.me) sound.whoosh(e.cleave, spot(e.id)); break;
+      case 'take': sound.take(e.kind, e.id === s.me ? undefined : e.at); break;
+      case 'toss': if (e.id !== s.me) { l.rigs.get(e.id)?.rig.toss(); sound.whoosh(false, spot(e.id)); } break;
+      case 'knock': sound.knock(e.at); break;
+      case 'blast': { l.lead = null; l.fx?.blast(e.at); sound.blast(e.at); const d = Math.hypot(e.at[0] - s.view.x, e.at[2] - s.view.z); if (d < 16) { l.shake = Math.max(l.shake, 1.7 * (1 - d / 16)); l.fight = Math.max(l.fight, 5); } break; }
       case 'loose': if (e.id !== s.me) sound.twang(e.o); break;
-      case 'stick': if (!e.flesh) l.fx?.stick(e.h); else l.fx?.impact(e.h, e.h, true); sound.thud(e.h, 0.25); break;
+      case 'stick': l.lead = e.flesh ? { at: e.h } : null; if (!e.flesh) l.fx?.stick(e.h); else l.fx?.impact(e.h, e.h, true); sound.thud(e.h, 0.25); break;
       case 'hit':
         if (e.by === s.me || e.to === s.me) l.fight = 7;
-        if (e.by === s.me) { const me = s.snap?.me; sound.marker(e.head); hitmark(e.head); const at = spot(e.to); if (at) sound.flesh(at, { blade: !!me && held(s.view, me.loadout).id === 'ada', head: e.head, power: e.dmg, killed: false }); }
-        l.rigs.get(e.to)?.rig.hit(e.head);
-        if (e.to === s.me) { l.self?.rig.hit(e.head); l.hurt = Math.min(1, l.hurt + e.dmg / 70); l.shake = Math.min(1.4, l.shake + e.dmg / 60); sound.hurt(); l.hits.set(e.by, { at: e.from, t: globals.uTime.value }); l.shooters.set(e.by, globals.uTime.value); }
+        if (e.by === s.me && e.to !== s.me) { sound.marker(e.head); hitmark(e.head); }
+        { // Everyone hears a hit land, at the place it landed. The shot that made it is the event before this one.
+          const lead = l.lead, self = e.to === s.me, feet = self ? s.view.y : other(e.to)?.y, blade = e.w === 'ada', at = (blade ? null : lead?.at) ?? spot(e.to) ?? (self ? [s.view.x, s.view.y + 1.2, s.view.z] as [number, number, number] : undefined); l.lead = null; if (at && feet !== undefined) sound.flesh(at, { blade, part: self && !blade ? 'self' : partOf(e.head, at[1] - feet), power: e.dmg, killed: false }); }
+        if (e.plate) sound.plate(e.to === s.me ? undefined : spot(e.to));
+        l.rigs.get(e.to)?.rig.hit(e.head, e.from);
+        if (e.to === s.me) { l.self?.rig.hit(e.head, e.from); l.hurt = Math.min(1, l.hurt + e.dmg / 70); l.shake = Math.min(1.4, l.shake + e.dmg / 60); sound.hurt(); l.hits.set(e.by, { at: e.from, t: globals.uTime.value }); if (e.w !== 'grenade') l.shooters.set(e.by, globals.uTime.value); }
         break;
       case 'kill': {
-        const row = (id: number) => s.roster.find((r) => r.id === id), by = row(e.by), to = row(e.to), entry: FeedRow = { key: ++key, by: by?.name ?? '', to: to?.name ?? '?', weapon: e.by ? WEAPONS[e.w].name : 'Powder keg', head: e.head, byTeam: by?.team ?? -1, toTeam: to?.team ?? -1, mine: e.by === s.me || e.to === s.me };
+        { const at = spot(e.to); if (at) sound.final(at); }
+        const row = (id: number) => s.roster.find((r) => r.id === id), by = row(e.by), to = row(e.to), entry: FeedRow = { key: ++key, by: by?.name ?? '', to: to?.name ?? '?', weapon: e.by || e.w === 'grenade' ? causeName(e.w) : 'Powder keg', head: e.head, byTeam: by?.team ?? -1, toTeam: to?.team ?? -1, mine: e.by === s.me || e.to === s.me };
         g.set({ feed: [...g.feed.slice(-4), entry], ...(e.by === s.me ? { banner: { key: ++key, title: e.head ? 'Headshot' : 'Slain', sub: to?.name } } : {}) });
-        if (e.to === s.me) l.killer = !e.by || e.by === s.me ? null : `${by?.name ?? 'An enemy'}, ${WEAPONS[e.w].name}${e.head ? ', headshot' : ''}`;
+        if (e.to === s.me) l.killer = !e.by ? (e.w === 'grenade' ? 'Your own grenade' : null) : e.by === s.me ? null : `${by?.name ?? 'An enemy'}, ${causeName(e.w)}${e.head ? ', headshot' : ''}`;
         if (e.by === s.me) { sound.killed(); hitmark(true, true); } else if (e.by) shout(s, e.by, 'kill'); break;
       }
       case 'spawn': if (e.id === s.me) { rt.input?.steady(); l.shoulder.cut(); l.hits.clear(); l.killer = null; if (rt.input) rt.input.duck = false; } break;
@@ -301,7 +320,7 @@ export function Scene({ assets }: { assets: Assets }) {
 
   return (
     <>
-      <primitive object={world} /><primitive object={snow} /><primitive object={sun} /><primitive object={sun.target} />
+      <primitive object={world.root} /><primitive object={motes} /><primitive object={sun} /><primitive object={sun.target} />
       {torches.lights.map((t, i) => <primitive key={i} object={t} />)}
     </>
   );
@@ -339,6 +358,10 @@ function markers(s: Session, cam: THREE.Camera, team: number, goal: Goal | null,
   for (const p of s.snap.points) list.push({ id: p.id, x: p.x, y: 2.7, z: p.z, text: p.id, cls: `point ${col(p.owner)}` });
   if (MODES[s.mode].kind === 'search') { if (s.snap.keg.site) list.push({ id: 'keg', x: s.snap.keg.x, y: 1.2, z: s.snap.keg.z, text: '!', cls: 'point theirs' }); else for (const [k, [x, z]] of Object.entries(level.sites)) list.push({ id: k, x, y: 2.7, z, text: k, cls: 'point none' }); }
   if (MODES[s.mode].teams) for (const p of s.others) if (p.alive && p.team === team) list.push({ id: `m${p.id}`, x: p.x, y: p.y + p.eye + 0.5, z: p.z, text: '', cls: 'mate' });
+  const kin = (id: number) => id !== s.me && MODES[s.mode].teams && s.snap!.players.find((p) => p.id === id)?.team === team; // a comrade's does no harm
+  for (const b of s.snap.bombs) if (shooters && !kin(b.owner) && Math.hypot(b.x - s.view.x, b.z - s.view.z) < 8) list.push({ id: `b${b.id}`, x: b.x, y: b.y + 0.35, z: b.z, text: 'Grenade', cls: 'bomb' });
+  // What a crate holds is named only close by, and only to somebody who could use it.
+  const me = s.snap.me; if (shooters && me) SUPPLIES.forEach((c, i) => { if (s.snap!.waits[i] > 0 || Math.hypot(c.x - s.view.x, c.z - s.view.z) > 9) return; const need = c.kind === 'armour' ? me.armour < ARMOUR.full : s.view.bombs < GRENADE.carried || s.view.reserve[0] < stats(me.loadout.primary).reserve || s.view.reserve[1] < stats(me.loadout.secondary).reserve; if (need && inSight(cam.position, c.x, 0.9, c.z)) list.push({ id: `c${i}`, x: c.x, y: 1.05, z: c.z, text: c.kind === 'armour' ? 'Armour' : 'Ammunition', cls: 'crate' }); });
   // An enemy who has just fired is marked for a moment, but only while in plain sight.
   if (shooters) for (const p of s.others) { const t = shooters.get(p.id); if (t !== undefined && p.alive && now - t < 1.6 && inSight(cam.position, p.x, p.y + p.eye, p.z)) list.push({ id: `f${p.id}`, x: p.x, y: p.y + p.eye + 0.42, z: p.z, text: '', cls: hits.has(p.id) ? 'foe hot' : 'foe' }); }
   const next = goal && list.find((m) => m.id === goal.id); if (next) next.cls += ' next';
@@ -349,7 +372,7 @@ function markers(s: Session, cam: THREE.Camera, team: number, goal: Goal | null,
     if (!m) { el.style.display = 'none'; continue; }
     pv.set(m.x, m.y, m.z).project(cam);
     const behind = pv.z > 1;
-    const person = m.cls === 'mate' || m.cls.startsWith('foe');
+    const person = m.cls === 'mate' || m.cls === 'crate' || m.cls.startsWith('foe');
     if (behind && person) { el.style.display = 'none'; continue; }
     let x = behind ? -Math.sign(pv.x) * 0.92 : pv.x, y = behind ? -0.2 : pv.y;
     if (!person) { x = Math.max(-0.92, Math.min(0.92, x)); y = Math.max(-0.7, Math.min(0.74, y)); }

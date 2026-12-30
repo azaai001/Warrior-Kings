@@ -1,11 +1,11 @@
 import { MODE_IDS, TEAM_NAMES, type ModeId } from './modes';
 
 /** What the arena's herald calls out, and what comrades shout. Every line here has a recording (npm run assets:voice). */
-export const POINT_NAMES: Record<string, string> = { A: 'the Smithy', B: 'the Hearth', C: 'the Stables' };
+export const POINT_NAMES: Record<string, string> = { A: 'the Workshop', B: 'the Campfire', C: 'the Storehouse' };
 export const REASONS = ['The keg went up', 'Defenders eliminated', 'Attackers eliminated', 'Time ran out', 'Keg defused'] as const;
 export const say = {
   brief: (mode: ModeId, attacking: boolean) => ({
-    tdm: 'Warriors of Benin, this is London. The first side to forty kills wins.', ffa: 'Free for all. Win your own glory. The first to twenty kills wins.', dom: 'Domination. Hold the smithy, the hearth and the stables.',
+    tdm: 'Warriors of Benin, take this outpost. The first side to forty kills wins.', ffa: 'Free for all. Win your own glory. The first to twenty kills wins.', dom: 'Domination. Hold the workshop, the campfire and the storehouse.',
     snd: attacking ? 'You carry the powder keg. Plant it at A or B.' : 'Defend A and B. Do not let them plant the keg.',
   })[mode],
   live: 'To arms!',

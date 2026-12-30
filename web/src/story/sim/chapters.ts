@@ -152,7 +152,7 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     id: 'invasion', title: 'The Invasion', years: 'February 1897', summary: 'Asoro holds the road to Benin City against two waves of British soldiers.',
-    hero: { name: 'Asoro', look: 'asoro' }, sky: 'storm', start: [0, 16, S], arms: ['ada', 'rifle', 'assault'], gear: { horn: true }, flags: { works: 4, heads: 5 },
+    hero: { name: 'Asoro', look: 'asoro' }, sky: 'storm', start: [0, 16, S], arms: ['ada', 'rifle', 'assault'], gear: { horn: true }, flags: { works: 4, heads: 5, war: 1 },
     cast: [{ tag: 'ologbosere', look: 'ologbosere', name: 'Ologbosere', at: [1.8, 25], yaw: N, weapon: 'ada' }],
     beats: [
       { type: 'tell', shot: shots.road, text: ['January 1897. James Phillips leads a British party towards Benin City. It is attacked near Ugbine.', 'Benin sees an attempt to take the city. Britain sees a reason to invade.', 'In February, the soldiers come.'] },

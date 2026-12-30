@@ -7,7 +7,7 @@ import { simplifierReady } from '@/story/render/lod';
 import { loadArmoury, type Armoury } from './armoury';
 
 const BASE = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}`;
-const TEXTURES = ['wall', 'cobble', 'mud', 'wood', 'roof', 'leather'] as const;
+const TEXTURES = ['mud', 'wood', 'roof', 'leather'] as const;
 const ARMOUR = [
   'steel_nor', 'steel_arm', 'mail_nor', 'mail_arm',
   'forged_diff', 'forged_nor', 'forged_arm', 'rifle_diff', 'rifle_nor', 'rifle_arm', 'kit_diff', 'kit_nor', 'kit_arm',
@@ -49,7 +49,7 @@ async function load(gl: THREE.WebGLRenderer, onProgress: (p: number) => void): P
     gltf.loadAsync(`${BASE}/assets/story/warrior.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/heads.glb`).then(tick),
     new THREE.TextureLoader().loadAsync(`${BASE}/assets/sky/sky.webp`).then(tick),
     new HDRLoader().loadAsync(`${BASE}/assets/sky/ibl.hdr`).then(tick),
-    loadArmoury((u) => gltf.loadAsync(u)).then(tick),
+    loadArmoury((u) => gltf.loadAsync(u), (u) => ktx2.loadAsync(u)).then(tick),
     ...names.map(async (n) => {
       const t = await ktx2.loadAsync(`${BASE}/assets/tex/${n}.ktx2`);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;

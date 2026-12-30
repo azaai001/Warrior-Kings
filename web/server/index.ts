@@ -2,7 +2,7 @@ import { flush, reportIntruder } from './sentry';
 import { createServer } from 'node:http';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { ArenaRoom } from './ArenaRoom';
+import { ArenaRoom, FriendsRoom } from './ArenaRoom';
 import { guard } from './honeypot';
 import { books } from './profiles';
 import { storyDesk } from './story';
@@ -15,6 +15,7 @@ const server = new Server({ transport: new WebSocketTransport({ server: http, ma
 
 // Matchmaking: join a room for the requested mode with the most people in it, or open a new one.
 server.define('arena', ArenaRoom).filterBy(['mode', 'code']).sortBy({ clients: -1 });
+server.define('friends', FriendsRoom).filterBy(['code']);
 
 server.onShutdown(flush);
 

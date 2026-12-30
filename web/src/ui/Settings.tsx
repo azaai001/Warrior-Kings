@@ -14,6 +14,7 @@ export function SettingsPanel() {
     <div className="flex max-w-lg flex-col gap-5">
       <label className="grid grid-cols-[9rem_1fr] items-center gap-4"><span>Name</span><input value={s.name} maxLength={16} placeholder="Nameless" onChange={(e) => change({ name: e.target.value })} onBlur={() => { if (account) void cloud.save(); }} className="border border-frost/30 bg-night/60 px-3 py-2" /></label>
       <label className="grid grid-cols-[9rem_1fr] items-center gap-4"><span>Graphics</span><select value={s.quality} onChange={(e) => change({ quality: e.target.value as Quality })} className="border border-frost/30 bg-slate px-3 py-2"><option value="low">Low: older laptops and phones</option><option value="medium">Medium</option><option value="high">High: dedicated graphics card</option></select></label>
+      <label className="grid grid-cols-[9rem_1fr] items-center gap-4"><span>View in the arena</span><select value={s.view} onChange={(e) => change({ view: e.target.value as Settings['view'] })} className="border border-frost/30 bg-slate px-3 py-2"><option value="third">Over the shoulder</option><option value="first">Through your own eyes</option></select></label>
       {range('Brightness', 'brightness', 0.6, 2, 0.05, (v) => `${Math.round(v * 100)}%`)}
       {range('Mouse sensitivity', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2))}
       {range('Field of view', 'fov', 60, 100, 1, (v) => `${Math.round(62 + (v - 78) / 2)}°`)}

@@ -1,10 +1,12 @@
+import { GRENADE, blastAt, roll, toss, type Bomb } from './grenade';
+import { ARMOUR, SUPPLIES, SUPPLY, type SupplyKind } from './supplies';
 import level from '../world/level.json';
 import { raySphere, rayCylinder, rayWorld } from './collision';
 import { FULL_HP, MODES, PHASE, REGEN, type ModeId, type Phase, type Team } from './modes';
 import { botThink, newBrain, type Brain } from './bots';
 import { TICK, bodyHeight, direction, held, newBody, stepMove, stepWeapon, type Body, type Cmd, type Fire } from './player';
 import { XP } from './progression';
-import { BOW, CLEAVE, MELEE_ARC, WEAPONS, damageAt, defaultLoadout, gun, stats, type Loadout, type WeaponId } from './weapons';
+import { BOW, CLEAVE, MELEE_ARC, WEAPONS, damageAt, defaultLoadout, gun, stats, type Loadout, type WeaponId, LEGS, type Cause } from './weapons';
 
 export interface Player {
   id: number;
@@ -18,6 +20,8 @@ export interface Player {
   /** Applied on the next spawn, so a class change mid-life is not a free refill. */
   nextLoadout: Loadout;
   hp: number;
+  /** What is left of the armour picked up this life. */
+  armour: number;
   alive: boolean;
   respawn: number;
   shield: number;
@@ -44,8 +48,12 @@ export type MatchEvent =
   | { e: 'swing'; id: number; cleave: boolean }
   | { e: 'loose'; id: number; o: [number, number, number] }
   | { e: 'stick'; h: [number, number, number]; flesh: boolean }
-  | { e: 'hit'; by: number; to: number; dmg: number; head: boolean; from: [number, number] }
-  | { e: 'kill'; by: number; to: number; w: WeaponId; head: boolean }
+  | { e: 'toss'; id: number }
+  | { e: 'knock'; at: [number, number, number] }
+  | { e: 'blast'; at: [number, number, number] }
+  | { e: 'hit'; by: number; to: number; w: Cause; dmg: number; head: boolean; /** Armour took a part of it. */ plate: boolean; /** Where it came from, on the ground. */ from: [number, number] }
+  | { e: 'kill'; by: number; to: number; w: Cause; head: boolean }
+  | { e: 'take'; id: number; kind: SupplyKind; at: [number, number, number] }
   | { e: 'spawn'; id: number }
   | { e: 'capture'; p: string; team: Team }
   | { e: 'plant'; site: string; id: number }
@@ -67,6 +75,9 @@ export class Match {
   readonly mode: ModeId;
   players: Player[] = [];
   arrows: Arrow[] = [];
+  bombs: Bomb[] = [];
+  /** Seconds until each of SUPPLIES is full again; 0 when it is. */
+  waits: number[] = SUPPLIES.map(() => 0);
   events: MatchEvent[] = [];
   tickNo = 0;
   phase: Phase = PHASE.countdown;
@@ -104,7 +115,7 @@ export class Match {
     const id = this.nextId++;
     const team: Team = this.teams ? side : id;
     const p: Player = {
-      id, name, bot, team, side, body: newBody(loadout), loadout, nextLoadout: loadout, hp: FULL_HP, alive: false, respawn: 0, shield: 0, regenWait: 0,
+      id, name, bot, team, side, body: newBody(loadout), loadout, nextLoadout: loadout, hp: FULL_HP, armour: 0, alive: false, respawn: 0, shield: 0, regenWait: 0,
       kills: 0, deaths: 0, assists: 0, headshots: 0, score: 0, xp: 0, hurtBy: new Map(), use: 0, queue: [], budget: 0, silent: 0, lastSeq: 0,
       history: new Float32Array(HISTORY * 5), brain: bot ? newBrain(this.random) : null,
     };
@@ -145,7 +156,7 @@ export class Match {
     if (p.queue.length >= 40) return false;
     p.lastSeq = c.seq;
     const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
-    p.queue.push({ seq: c.seq, mx: clamp(c.mx, 1), mz: clamp(c.mz, 1), yaw: c.yaw, pitch: clamp(c.pitch, 1.5), b: c.b & 0x1ff, vt: c.vt });
+    p.queue.push({ seq: c.seq, mx: clamp(c.mx, 1), mz: clamp(c.mz, 1), yaw: c.yaw, pitch: clamp(c.pitch, 1.5), b: c.b & 0x3ff, vt: c.vt });
     return true;
   }
 
@@ -170,6 +181,8 @@ export class Match {
       }
     }
     this.stepArrows();
+    this.stepBombs();
+    this.stepSupplies();
     for (const p of this.players) {
       this.record(p);
       if (p.shield > 0) p.shield -= TICK;
@@ -204,8 +217,8 @@ export class Match {
     const ack = p.body.ack, prev = p.body.prev;
     p.loadout = p.nextLoadout;
     p.body = newBody(p.loadout);
-    Object.assign(p.body, { x: best[0], z: best[1], yaw: Math.atan2(best[0], best[1]), ack, prev });
-    p.hp = FULL_HP; p.alive = true; p.shield = this.phase === PHASE.live ? 1.5 : 0; p.regenWait = 0; p.use = 0;
+    Object.assign(p.body, { x: best[0], z: best[1], yaw: Math.atan2(best[0], best[1]), ack, prev, bombs: p.bot ? 1 : GRENADE.carried });
+    p.hp = FULL_HP; p.armour = 0; p.alive = true; p.shield = this.phase === PHASE.live ? 1.5 : 0; p.regenWait = 0; p.use = 0;
     p.hurtBy.clear();
     for (let i = 0; i < HISTORY; i++) this.record(p, i);
     this.events.push({ e: 'spawn', id: p.id });
@@ -225,14 +238,14 @@ export class Match {
   }
 
   private trace(by: Player, o: [number, number, number], d: [number, number, number], max: number, vt: number | null) {
-    let t = rayWorld(o[0], o[1], o[2], d[0], d[1], d[2], max), hit: Player | null = null, head = false;
+    let t = rayWorld(o[0], o[1], o[2], d[0], d[1], d[2], max), hit: Player | null = null, head = false, legs = false;
     for (const p of this.players) {
       if (!p.alive || !this.hostile(by, p)) continue;
       const [x, y, z, eye] = vt === null ? [p.body.x, p.body.y, p.body.z, p.body.eye] : this.past(p, vt);
       const th = raySphere(...o, ...d, x, y + eye + 0.02, z, 0.16), tb = rayCylinder(...o, ...d, x, z, 0.33, y, y + eye - 0.12);
-      if (th < t && th <= tb + 0.2) { t = th; hit = p; head = true; } else if (tb < t) { t = tb; hit = p; head = false; }
+      if (th < t && th <= tb + 0.2) { t = th; hit = p; head = true; legs = false; } else if (tb < t) { t = tb; hit = p; head = false; legs = o[1] + d[1] * tb < y + eye * 0.45; }
     }
-    return { t, hit, head };
+    return { t, hit, head, legs };
   }
 
   private fire(p: Player, c: Cmd, f: Fire) {
@@ -241,6 +254,10 @@ export class Match {
     const b = p.body, g = held(b, p.loadout), w = stats(g), o: [number, number, number] = [b.x, b.y + b.eye, b.z];
     const vt = p.bot ? null : c.vt;
     if (f.kind === 'swing') { this.events.push({ e: 'swing', id: p.id, cleave: f.cleave }); return; }
+    if (f.kind === 'bomb') {
+      const [fx, , fz] = direction(c.yaw, 0), clear = rayWorld(...o, fx, 0, fz, 0.35) >= 0.35 ? 0.25 : 0; this.bombs.push(toss(this.nextId++, p.id, [o[0] + fx * clear, o[1], o[2] + fz * clear], c.yaw, c.pitch)); this.events.push({ e: 'toss', id: p.id });
+      return;
+    }
     if (f.kind === 'arrow') {
       const d = direction(c.yaw, c.pitch + 0.012), s = BOW.minSpeed + (BOW.maxSpeed - BOW.minSpeed) * f.power;
       this.arrows.push({ id: this.nextId++, owner: p.id, x: o[0], y: o[1] - 0.05, z: o[2], vx: d[0] * s, vy: d[1] * s, vz: d[2] * s, power: f.power, life: 4 });
@@ -266,7 +283,7 @@ export class Match {
     const r = this.trace(p, o, d, 120, vt);
     const h: [number, number, number] = [o[0] + d[0] * r.t, o[1] + d[1] * r.t, o[2] + d[2] * r.t];
     this.events.push({ e: 'shot', id: p.id, w: g.id, o, h, flesh: !!r.hit, quiet: w.quiet });
-    if (r.hit) this.hurt(p, r.hit, damageAt(w, r.t, r.head), g.id, r.head);
+    if (r.hit) this.hurt(p, r.hit, damageAt(w, r.t, r.head) * (r.legs ? LEGS : 1), g.id, r.head);
   }
 
   private stepArrows() {
@@ -285,16 +302,45 @@ export class Match {
     this.arrows = this.arrows.filter((a) => a.life > 0);
   }
 
-  hurt(by: Player, to: Player, dmg: number, w: WeaponId, head: boolean) {
-    if (!to.alive || to.shield > 0 || this.phase === PHASE.over || this.phase === PHASE.countdown) return;
-    const dealt = Math.min(to.hp, dmg);
-    to.hp -= dmg; to.regenWait = 5;
-    to.hurtBy.set(by.id, (to.hurtBy.get(by.id) ?? 0) + dealt);
-    this.events.push({ e: 'hit', by: by.id, to: to.id, dmg: Math.round(dmg), head, from: [by.body.x, by.body.z] });
-    if (to.hp <= 0.01) this.kill(by, to, w, head);
+  /** Whether that crate holds anything this fighter could use. */
+  wants(p: Player, kind: SupplyKind): boolean {
+    if (kind === 'armour') return p.armour < ARMOUR.full;
+    return p.body.bombs < (p.bot ? 1 : GRENADE.carried) || p.body.reserve.some((n, i) => n < stats(i ? p.loadout.secondary : p.loadout.primary).reserve);
+  }
+  /** Whoever comes up to a full crate and needs it empties it. Nearest first, so the order of joining decides nothing. */
+  private stepSupplies() {
+    SUPPLIES.forEach((s, i) => {
+      if (this.waits[i] > 0) { this.waits[i] = Math.max(0, this.waits[i] - TICK); return; }
+      if (this.phase !== PHASE.live) return;
+      let who: Player | null = null, near = SUPPLY.reach;
+      for (const p of this.players) { const d = Math.hypot(p.body.x - s.x, p.body.z - s.z); if (p.alive && d < near && p.body.y < 1 && this.wants(p, s.kind)) { near = d; who = p; } }
+      if (!who) return;
+      if (s.kind === 'armour') who.armour = ARMOUR.full; else { who.body.reserve = [stats(who.loadout.primary).reserve, stats(who.loadout.secondary).reserve]; who.body.bombs = who.bot ? 1 : GRENADE.carried; }
+      this.waits[i] = SUPPLY.wait[s.kind]; this.events.push({ e: 'take', id: who.id, kind: s.kind, at: [s.x, SUPPLY.high, s.z] });
+    });
   }
 
-  private kill(by: Player | null, to: Player, w: WeaponId, head: boolean) {
+  private stepBombs() {
+    for (const b of this.bombs) {
+      if (roll(b, TICK)) this.events.push({ e: 'knock', at: [b.x, b.y, b.z] });
+      if (b.fuse > 0) continue;
+      this.events.push({ e: 'blast', at: [b.x, b.y, b.z] }); const owner = this.byId(b.owner); if (!owner) continue;
+      for (const p of [...this.players]) { if (!p.alive || (p !== owner && !this.hostile(owner, p))) continue; const n = blastAt(b, p.body.x, p.body.y, p.body.z, p.body.eye) * (p === owner ? GRENADE.own : 1); if (n >= 1) this.hurt(owner, p, n, 'grenade', false, [b.x, b.z]); }
+    }
+    this.bombs = this.bombs.filter((b) => b.fuse > 0);
+  }
+
+  hurt(by: Player, to: Player, dmg: number, w: Cause, head: boolean, from: [number, number] = [by.body.x, by.body.z]) {
+    if (!to.alive || to.shield > 0 || this.phase === PHASE.over || this.phase === PHASE.countdown) return;
+    const soaked = head ? 0 : Math.min(to.armour, dmg * ARMOUR.soak); to.armour -= soaked; dmg -= soaked;
+    const dealt = Math.min(to.hp, dmg);
+    to.hp -= dmg; to.regenWait = 5;
+    if (by !== to) to.hurtBy.set(by.id, (to.hurtBy.get(by.id) ?? 0) + dealt);
+    this.events.push({ e: 'hit', by: by.id, to: to.id, w, dmg: Math.round(dmg), head, plate: soaked > 0, from });
+    if (to.hp <= 0.01) this.kill(by === to ? null : by, to, w, head); // nobody is paid for their own fall
+  }
+
+  private kill(by: Player | null, to: Player, w: Cause, head: boolean) {
     to.hp = 0; to.alive = false; to.deaths++; to.respawn = MODES[this.mode].respawn; to.use = 0;
     if (by) {
       by.kills++; this.award(by, XP.kill + (head ? XP.headshot : 0));
@@ -400,7 +446,7 @@ export class Match {
   private nextRound() {
     this.round++;
     this.keg = { site: null, x: 0, z: 0, fuse: 0 };
-    this.arrows = [];
+    this.arrows = []; this.bombs = []; this.waits.fill(0);
     this.phase = PHASE.countdown;
     for (const p of this.players) p.alive = false;
     for (const p of this.players) this.spawn(p);

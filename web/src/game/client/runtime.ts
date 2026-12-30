@@ -12,24 +12,27 @@ const address = process.env.NEXT_PUBLIC_MATCH_SERVER ?? '';
 /** Browsers refuse ws:// from an https page, so there a development address counts as no server: bots only. */
 export const MATCH_SERVER = typeof location !== 'undefined' && location.protocol === 'https:' && !/^(wss|https):/.test(address) ? '' : address;
 
-export async function play(mode: ModeId, online: boolean) {
+/** `friends` plays online among friends: `make` opens a new match with that code, otherwise the code finds one. */
+export async function play(mode: ModeId, online: boolean, friends?: { code: string; make: boolean }) {
   const g = useGame.getState();
   if (g.screen !== 'menu' || !g.ready) return;
   sound.start(g.settings.volume);
   const full = enterFullscreen();
-  g.set({ screen: 'joining', mode, online, error: null, feed: [], banner: null, hud: null, roster: [], menuOpen: false });
+  g.set({ screen: 'joining', mode, online, code: friends?.code ?? null, error: null, feed: [], banner: null, hud: null, roster: [], menuOpen: false });
   try {
-    const s: Session = online
-      ? await NetSession.connect(MATCH_SERVER, mode, { name: g.settings.name, loadout: g.loadout, token: await cloud.token() })
+    const me = async () => ({ name: g.settings.name, loadout: g.loadout, token: await cloud.token() });
+    const s: Session = friends ? await NetSession.meet(MATCH_SERVER, friends.code, friends.make ? mode : null, await me()) : online
+      ? await NetSession.connect(MATCH_SERVER, mode, await me())
       : new LocalSession(mode, g.settings.name, g.loadout);
     s.onClose = (error) => { quit(); useGame.getState().set({ error }); };
     rt.session = s;
-    useGame.getState().set({ screen: 'playing' });
+    useGame.getState().set({ screen: 'playing', mode: s.mode });
     rt.input?.clear();
     void full.then(relock);
   } catch (e) {
-    console.error(e);
-    useGame.getState().set({ screen: 'menu', error: 'Could not reach the match server. You can still play against bots.' });
+    const missing = friends && !friends.make && (e as Error).name === 'MatchMakeError';
+    if (!missing) console.error(e); // a mistyped code is not a fault
+    useGame.getState().set({ screen: 'menu', code: null, error: missing ? 'No open match has that code. Check it with your friend. The match may be full or already over.' : 'Could not reach the match server. You can still play against bots.' });
   }
 }
 
@@ -37,7 +40,7 @@ export function quit() {
   rt.session?.leave();
   rt.session = null;
   if (document.pointerLockElement) document.exitPointerLock();
-  useGame.getState().set({ screen: 'menu', menuOpen: false, scoreboard: false, hud: null });
+  useGame.getState().set({ screen: 'menu', menuOpen: false, scoreboard: false, hud: null, code: null });
   if (useGame.getState().account) void cloud.refresh();
 }
 

@@ -24,7 +24,7 @@ export interface WeaponModel {
   setDraw?: (k: number) => void; nock?: (k: number) => THREE.Vector3;
 }
 type Mat = 'steel' | 'dark' | 'wood' | 'brass' | 'leather' | 'glass' | 'string';
-type Surface = 'forged' | 'rifle' | 'kit' | 'metal' | 'oak';
+type Surface = 'forged' | 'rifle' | 'kit' | 'ak' | 'shotgun';
 export type WeaponParts = Record<Mat | Surface, THREE.Material> & { geo: Map<string, THREE.BufferGeometry> };
 
 export function weaponParts({ tex, models, armoury }: Assets): WeaponParts {
@@ -41,8 +41,8 @@ export function weaponParts({ tex, models, armoury }: Assets): WeaponParts {
     forged: bakedMaterial(tex, 'forged_diff', 'forged', { envMapIntensity: 1.35 }),
     rifle: bakedMaterial(tex, 'rifle_diff', 'rifle', { envMapIntensity: 1.35 }),
     kit: bakedMaterial(tex, 'kit_diff', 'kit', { envMapIntensity: 1.2 }),
-    metal: armoury.metal, oak: armoury.wood,
-    geo: new Map([...models.weapons.children.map((o) => [(o.userData.name ?? o.name) as string, (o as THREE.Mesh).geometry] as const), ...[...armoury.geo].map(([n, g]) => [n.replace('|wood', '|oak'), g] as const)]),
+    ak: armoury.ak, shotgun: armoury.shotgun,
+    geo: new Map([...models.weapons.children.map((o) => [(o.userData.name ?? o.name) as string, (o as THREE.Mesh).geometry] as const), ...armoury.geo]),
   };
 }
 
@@ -92,14 +92,14 @@ function attach(l: GunLoadout, bought: boolean) {
 /** `far` picks the lighter mesh used in other fighters' hands. */
 export function weaponModel(w: WeaponId | GunLoadout, parts: WeaponParts, far = false): WeaponModel {
   const l: GunLoadout = typeof w === 'string' ? { id: w, optic: 'none', barrel: 'none', magazine: 'none' } : w, key = `${l.id}|${l.optic}|${l.barrel}|${l.magazine}`;
-  const swap = BOUGHT[l.id], bought = !!swap && parts.geo.has(`${swap.body}|metal`); let d = cache.get(key);
+  const swap = BOUGHT[l.id], bought = !!swap && parts.geo.has(`${swap.body}|${swap.body}`); let d = cache.get(key);
   if (!d) cache.set(key, (d = attach(l, bought)));
   const group = new THREE.Group(), scanned = l.id === 'repeater' || l.id === 'longrifle', bodies = bought ? [far ? `${swap.body}_lod` : swap.body] : [scanned && far ? `${l.id}_lod` : l.id];
   if (l.id === 'repeater' && !far && l.magazine !== 'drumMagazine') bodies.push(bought ? swap.loose : 'magazine');
   if (bought && l.id === 'musket' && !far) bodies.push(swap.loose);
   if (l.optic === 'longGlass') bodies.push('scope');
   let magazine: THREE.Object3D | undefined, pump: THREE.Object3D | undefined;
-  for (const n of bodies) for (const m of ['forged', 'rifle', 'kit', 'glass', 'metal', 'oak'] as const) { const g = parts.geo.get(`${n}|${m}`); if (g) { const o = new THREE.Mesh(g, parts[m]); if (n === 'magazine' || n === 'akmag') magazine = o; else if (n === 'pump') pump = o; group.add(o); } }
+  for (const n of bodies) for (const m of ['forged', 'rifle', 'kit', 'glass', 'ak', 'shotgun'] as const) { const g = parts.geo.get(`${n}|${m}`); if (g) { const o = new THREE.Mesh(g, parts[m]); if (n === 'magazine' || n === 'akmag') magazine = o; else if (n === 'pump') pump = o; group.add(o); } }
   for (const { m, g } of d.bag) group.add(new THREE.Mesh(g, parts[m]));
   const model: WeaponModel = { id: l.id, group, muzzle: d.muzzle.clone(), fore: d.fore, sight: d.sight, melee: l.id === 'ada', bow: l.id === 'bow', shells: bought && l.id === 'musket', magazine, pump };
   if (model.bow) {

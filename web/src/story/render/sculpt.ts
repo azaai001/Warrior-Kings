@@ -77,3 +77,23 @@ export function plaqueTextures() {
   const tex = (d: Uint8Array, srgb: boolean) => { const t = new THREE.DataTexture(d, W, H); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
   return { map: tex(cd, true), normalMap: tex(nd, false) };
 }
+
+/** Bronze that has stood in the rain: verdigris in the hollows and in runs, bare metal where the relief is high. `age` is 0 to 1. */
+export function patina(m: THREE.MeshStandardMaterial, age: number) {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPt;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vec4 ptW = vec4(position, 1.0);
+      #ifdef USE_INSTANCING
+        ptW = instanceMatrix * ptW;
+      #endif
+      vPt = (modelMatrix * ptW).xyz;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vPt; float ptH(vec2 p){ p = fract(p * vec2(127.1, 311.7) + 0.13); p += dot(p, p.yx + 37.41); return fract((p.x + p.y) * p.x * 17.3); }
+      float ptN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(ptH(i), ptH(i+vec2(1,0)), f.x), mix(ptH(i+vec2(0,1)), ptH(i+vec2(1,1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 ptP = vec2(vPt.x + vPt.z, vPt.y); float ptL = dot(diffuseColor.rgb, vec3(0.33)), ptG = clamp((ptN(ptP * 5.0) * 0.5 + ptN(ptP * vec2(17.0, 4.0)) * 0.5 - 0.5) * 1.6 + ${(0.2 + age * 0.75).toFixed(2)} - smoothstep(0.12, 0.42, ptL) * 0.5, 0.0, 1.0);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.205, 0.16) * (0.3 + ptL * 3.4), ptG);`)
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - ptG * 0.85;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.9, ptG);');
+  };
+  m.customProgramCacheKey = () => `patina-${age}`; return m;
+}

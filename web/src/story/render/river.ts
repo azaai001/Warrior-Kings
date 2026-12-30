@@ -1,27 +1,29 @@
 import * as THREE from 'three';
 import { CASKS, HUTS, JETTY, RIVER_PALMS, RIVER_TREES, SHEDS, SHORE } from '../sim/place';
+import { RIVERSIDE, ROAD_HALF, trace } from '../sim/road';
 import { litAll, type Flame } from './bake';
 import { drop, eaves, hash, horizon, instanced, jar, lamp, soil, stack, thatch, type Place } from './city';
+import { SHOULDER, roadSurface, roadside } from './lane';
 import { foliage, grassGeometry, palmGeometry, treeGeometry } from './plants';
 import { flag } from './flag';
 import { Batch, at, clock, drift, flames, lathe, paint, smoke } from './paint';
 
-const WOOD = '#5a3420', PLANK = '#8a5c34', RAFFIA = '#b08a4e', MUD = '#8a4a28', LEVEL = -0.75, FAR = 92;
+const WOOD = '#5a3420', PLANK = '#8a5c34', RAFFIA = '#b08a4e', MUD = '#a0683a', LEVEL = -0.75, FAR = 92;
 const LIGHTS: [number, number][] = [[-3.4, 10.6], [3.4, 10.6], [-3.4, -14], [3.4, -30]];
 
 /** Land to the north, a muddy bank, the river bed, and the mangrove shore on the far side. */
 function ground() {
   const x0 = -150, x1 = 150, z0 = -110, z1 = 150, nx = 170, nz = 190, pos: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color(), t = new THREE.Color();
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const x = x0 + ((x1 - x0) * i) / nx, z = z0 + ((z1 - z0) * j) / nz, n = hash(i * 9.1 + j * 71.7), wide = Math.abs(x) > 44 ? Math.sin(x * 0.07) * 5 : Math.sin(x * 0.4) * 0.35, near = THREE.MathUtils.smoothstep(z, SHORE - 0.6 + wide, SHORE + 5 + wide), far = THREE.MathUtils.smoothstep(z, FAR - 6 + Math.sin(x * 0.06) * 6, FAR + Math.sin(x * 0.06) * 6);
-    pos.push(x, -3.2 * near * (1 - far) + (z < -64 || Math.abs(x) > 46 ? (hash(i * 3 + j) - 0.4) * 0.8 * (1 - near) : 0), z);
-    const yard = (1 - THREE.MathUtils.smoothstep(Math.abs(x), 26, 36)) * THREE.MathUtils.smoothstep(z, -38, -28), road = 1 - THREE.MathUtils.smoothstep(Math.abs(x + Math.sin(z * 0.11) * 0.9), 2.6, 4.4 + n);
-    c.set('#2f7a2c').lerp(t.set(n > 0.6 ? '#7a9c2c' : '#1c5a34'), 0.6); c.lerp(t.set('#b4653a').lerp(new THREE.Color('#d08a4c'), n * 0.7), Math.max(yard * 0.92, road)); c.lerp(t.set('#6a4028'), THREE.MathUtils.smoothstep(z, SHORE - 5, SHORE + 0.5) * (1 - far));
+    const x = x0 + ((x1 - x0) * i) / nx, z = z0 + ((z1 - z0) * j) / nz, n = hash(i * 9.1 + j * 71.7), off = Math.abs(x - RIVERSIDE.x(z)), wide = Math.abs(x) > 44 ? Math.sin(x * 0.07) * 5 : Math.sin(x * 0.4) * 0.35, near = THREE.MathUtils.smoothstep(z, SHORE - 0.6 + wide, SHORE + 5 + wide), far = THREE.MathUtils.smoothstep(z, FAR - 6 + Math.sin(x * 0.06) * 6, FAR + Math.sin(x * 0.06) * 6);
+    pos.push(x, -3.2 * near * (1 - far) + (z < -64 || Math.abs(x) > 46 ? (hash(i * 3 + j) - 0.4) * 0.8 * (1 - near) * THREE.MathUtils.smoothstep(off, 3, 5) : 0) - (off < 1.75 && z < 4 ? 0.14 : 0), z); // sunk where the road is laid over it
+    const yard = (1 - THREE.MathUtils.smoothstep(Math.abs(x), 26, 36)) * THREE.MathUtils.smoothstep(z, -38, -28), road = 1 - THREE.MathUtils.smoothstep(off, ROAD_HALF, 5.2 + n);
+    c.set('#94803c').lerp(t.set(n > 0.6 ? '#bc9448' : '#6c7236'), 0.6); c.lerp(t.set('#b4653a').lerp(new THREE.Color('#d08a4c'), n * 0.7), yard * 0.92); c.lerp(t.set(SHOULDER), road * 0.9); c.lerp(t.set('#6a4028'), THREE.MathUtils.smoothstep(z, SHORE - 5, SHORE + 0.5) * (1 - far));
     let shade = 9; for (const h of HUTS) shade = Math.min(shade, Math.hypot(Math.max(0, Math.abs(x - h.x) - h.w / 2), Math.max(0, Math.abs(z - h.z) - h.d / 2))); c.multiplyScalar(0.64 + 0.36 * THREE.MathUtils.smoothstep(shade, 0, 2.2)); col.push(c.r, c.g, c.b);
     if (i < nx && j < nz) { const a = j * (nx + 1) + i, b = a + nx + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-  return soil(g, paint({ size: 0.85, tone: 0.6, bump: 1.1 }));
+  const mat = paint({ size: 0.85, tone: 0.6, bump: 1.1 }), all = soil(g, mat); all.add(soil(roadSurface(RIVERSIDE, -108, 7), mat)); return all;
 }
 
 /** Slow brown-green water that slides west to the sea. Waves of unrelated lengths, so no pattern shows. */
@@ -79,13 +81,15 @@ function launch() {
 }
 
 export function buildRiver(): Place {
-  const root = new THREE.Group(), solid = paint({ size: 0.42, tone: 0.36 }), straw = paint({ size: 0.42, tone: 0.75, bump: 1.6, kind: 'straw' }), metal = paint({ size: 0.16, tone: 0.4, metal: 0.8, rough: 0.42, bump: 0.6 }), leaf = foliage();
+  const root = new THREE.Group(), solid = paint({ size: 0.42, tone: 0.36, worn: true }), straw = paint({ size: 0.42, tone: 0.75, bump: 1.6, kind: 'straw' }), metal = paint({ size: 0.16, tone: 0.4, metal: 0.8, rough: 0.42, bump: 0.6 }), leaf = foliage();
   const b = new Batch(), roofs = new Batch(), bronze = new Batch();
   HUTS.forEach((h, i) => hut(b, roofs, h, i)); SHEDS.forEach(([x, z], i) => shed(b, roofs, x, z, i)); LIGHTS.forEach(([x, z]) => lamp(b, bronze, x, z));
   CASKS.forEach(([x, z], i) => { for (let k = 0; k < 5; k++) cask(b, x - 0.72 + (k % 3) * 0.72, k > 2 ? 0.84 : 0, z + (k > 2 ? 0 : (k % 2) * 0.12 - 0.05) + 0.02, k + i); });
   // Jetty: round piles, uneven planks, a rail of rope posts
   const L = JETTY.z + 1.2 - (SHORE - 1.6); for (let k = 0; k * 0.44 < L; k++) b.box(JETTY.x * 2 + 0.2 + hash(k) * 0.35, 0.1, 0.4, k % 4 ? PLANK : '#74492a', (hash(k + 9) - 0.5) * 0.16, -0.06 + (hash(k + 3) - 0.5) * 0.02, SHORE - 1.4 + k * 0.44, (hash(k + 5) - 0.5) * 0.02);
   for (let z = SHORE; z <= JETTY.z + 1; z += 3.1) for (const s of [-1, 1]) b.add(new THREE.CylinderGeometry(0.13, 0.15, 4.6, 9), WOOD, at(s * (JETTY.x + 0.12), -1.5 + hash(z + s) * 0.25, z, 0.02 * s)); for (const s of [-1, 1]) b.box(0.16, 0.2, L, WOOD, s * 1.9, -0.22, SHORE - 1.6 + L / 2);
+  // Where the road turns to mud, split palm logs are laid across it down to the jetty.
+  for (const p of trace(RIVERSIDE.points, 0.27)) if (p.z > 3.6 && p.z < SHORE - 1.6) { const n = p.s * 7.7; b.add(new THREE.CylinderGeometry(0.1 + hash(n) * 0.03, 0.11 + hash(n + 1) * 0.03, 3.3 + hash(n + 2) * 0.9, 7), hash(n + 3) > 0.4 ? '#6e4c30' : '#5a3c28', at(p.x + (hash(n + 4) - 0.5) * 0.3, -0.085 + hash(n + 5) * 0.02, p.z, 0, (hash(n + 6) - 0.5) * 0.08, Math.PI / 2)); }
   // Houses on stilts over the shallows
   for (const [x, z, i] of [[-11.5, 19.5, 1], [-20, 21.5, 2], [12.5, 20, 4], [21.5, 19, 5], [30, 22, 7]] as const) { hut(b, roofs, { x, z, w: 4.8, d: 4, h: 2.2 }, i, 0.35); b.box(5.8, 0.14, 5.4, PLANK, x, 0.28, z + 0.3); for (const sx of [-2.5, 0, 2.5]) for (const sz of [-2, 2.6]) b.add(new THREE.CylinderGeometry(0.1, 0.11, 4, 7), WOOD, at(x + sx, -1.6, z + sz)); for (let k = 0; k < 12; k++) b.box(1, 0.07, 0.28, PLANK, x + (x < 0 ? 1.4 : -1.4), 0.24 - k * 0.02, z - 2.6 - k * 0.42); }
   // Fish racks, nets, and a fire under each rack
@@ -101,6 +105,7 @@ export function buildRiver(): Place {
   for (let i = 0; i < 330; i++) { const over = i < 150, x = (hash(i * 1.9) - 0.5) * 280, z = over ? FAR + 3 + hash(i * 2.7) * 34 + Math.sin(x * 0.06) * 6 : 6 - hash(i * 2.7) * 108, h = over ? 7 + hash(i + 9) * 9 : 12 + hash(i + 9) * 12; if (!over && Math.abs(x) < 46 && z > -70) continue; far.push(at(x, over ? -0.6 : -0.4, z, 0, i, 0, [h * 1.1, h, h * 1.1])); }
   const shapes = [treeGeometry(1), treeGeometry(7.7)], low = treeGeometry(2.6, true); shapes.forEach((g, k) => root.add(instanced(g, leaf, near.filter((_, i) => i % 2 === k), tint))); for (const side of [far.slice(0, 150), far.slice(150).filter((m) => m.elements[12] < 0), far.slice(150).filter((m) => m.elements[12] >= 0)]) root.add(instanced(low, leaf, side, tint, false));
   root.add(instanced(palmGeometry(0.4), leaf, RIVER_PALMS.map(([x, z, h], i) => at(x, 0, z, 0, i * 1.7, 0, h / 8)), tint));
+  root.add(roadside(RIVERSIDE, -100, -1, leaf, instanced, (x, z) => !RIVER_TREES.some(([a, c]) => Math.hypot(x - a, z - c) < 0.8) && !HUTS.some((h) => Math.abs(x - h.x) < h.w / 2 + 0.3 && Math.abs(z - h.z) < h.d / 2 + 0.3)));
   // Reeds along the water's edge
   const reeds: THREE.Matrix4[] = []; for (let i = 0; i < 520; i++) { const x = (hash(i * 1.3) - 0.5) * 110, z = SHORE + 1.2 + hash(i * 2.1) * 2.4; if (Math.abs(x) < 4.5 || drift(x * 0.22 + 40) < 0.45) continue; { const k = 0.9 + hash(i + 7) * 0.7; reeds.push(at(x, -0.95, z, 0, i, 0, [k * 0.75, k * 1.5, k * 0.75])); } } root.add(instanced(grassGeometry(), leaf, reeds, (i) => new THREE.Color(['#8a9c62', '#98a068', '#6c8656'][i % 3]), false));
 

@@ -1,5 +1,5 @@
 /**
- * Builds the castle courtyard and bakes its lighting offline.
+ * Builds the arena, an earth-walled fort, and bakes its lighting offline.
  *
  * Output: public/assets/models/castle.glb   Draco mesh, one primitive per material, with a custom
  *                                           _BAKE attribute: x = sky visibility (AO), y = torch light
@@ -25,6 +25,9 @@ const parts = {};
 const colliders = { boxes: [], circles: [] };
 const torches = [];
 const props = [];
+
+/** What the game itself dresses: `cover` as sandbags, `crates` as ammunition boxes. Their shapes still shade the bake ('hidden'). */
+const dress = { cover: [], crates: [] };
 
 const part = (m) => (parts[m] ??= { pos: [], nor: [], uv: [], idx: [] });
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -117,34 +120,36 @@ function brazier(x, z) {
   colliders.circles.push([x, z, 0.45, 1.15]);
 }
 
-/** Crenellated curtain wall along x or z. `face` points into the courtyard. */
+/** The rain-worn, uneven top of an earth wall. */
+function cap(axis, at, from, to, h, t) {
+  const g = part('wall'), base = g.pos.length / 3, n = Math.round((to - from) / 0.7), m = 8;
+  for (let i = 0; i <= n; i++) {
+    const u = from + ((to - from) * i) / n, H = 0.55 + 0.28 * Math.sin(u * 0.61 + at) + 0.2 * Math.sin(u * 1.73 + at * 2) + 0.1 * Math.sin(u * 4.1);
+    for (let k = 0; k <= m; k++) {
+      const a = (k / m) * Math.PI, c = Math.cos(a), e = Math.sin(a), o = Math.sign(c) * Math.abs(c) ** 0.6 * (t / 2), y = h - 0.03 + H * e ** 0.6, N = V(0, e, c * 0.8).normalize();
+      if (axis === 'x') { g.pos.push(u, y, at + o); g.nor.push(0, N.y, N.z); } else { g.pos.push(at + o, y, u); g.nor.push(N.z, N.y, 0); }
+      g.uv.push(u, y + o);
+      if (i < n && k < m) { const q = base + i * (m + 1) + k, w = q + m + 1; g.idx.push(...(axis === 'x' ? [q, w, q + 1, q + 1, w, w + 1] : [q, q + 1, w, q + 1, w + 1, w])); }
+    }
+  }
+}
+
+/** Earth curtain wall along x or z. `face` points into the courtyard. */
 function curtain(axis, at, from, to, face, h = 8, t = 2.4) {
   const len = to - from, mid = (from + to) / 2;
   const B = (m, u, y, off, w, hh, d, o) => (axis === 'x' ? box(m, u, y, at + off, w, hh, d, o) : box(m, at + off, y, u, d, hh, w, o));
   B('wall', mid, 0, 0, len, h, t, { solid: true });
   B('trim', mid, 0, face * 0.18, len, 0.7, t, {});                       // plinth
   B('trim', mid, h - 0.35, face * 0.12, len, 0.3, t + 0.1, { bottom: true }); // string course
-  for (const s of [-1, 1]) {
-    B('wall', mid, h, s * (t / 2 - 0.22), len, 0.95, 0.44, {});
-    for (let u = from + 0.9; u < to - 0.5; u += 1.75) {
-      const broken = Math.sin(u * 12.9 + at) > 0.86 ? 0.45 : 1;
-      B('wall', u, h + 0.95, s * (t / 2 - 0.22), 0.95, 0.95 * broken, 0.44, { step: 0.9 });
-      if (broken === 1) B('trim', u, h + 1.9, s * (t / 2 - 0.22), 1.05, 0.12, 0.54, { bottom: true });
-    }
-  }
+  cap(axis, at, from, to, h, t);
   for (let u = from + 5.5; u < to - 3; u += 7) B('wall', u, 0, face * (t / 2 + 0.35), 1.3, h - 1.6, 0.9, { batter: 0.25, solid: true });
 }
 
-function tower(x, z, r, h, roof) {
+function tower(x, z, r, h) {
   lathe('trim', x, z, [[r + 0.45, 0], [r + 0.3, 1], [r, 1.5]], 28);
   lathe('wall', x, z, [[r, 1.4], [r * 0.97, h]], 28);
   lathe('trim', x, z, [[r * 0.97, h - 0.7], [r + 0.45, h], [r + 0.45, h + 0.35], [r - 0.2, h + 0.35]], 28);
-  const n = Math.round((r * Math.PI * 2) / 1.9);
-  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; box('wall', x + Math.sin(a) * (r + 0.15), h + 0.35, z + Math.cos(a) * (r + 0.15), 1, 1.35, 0.5, { rot: a, step: 0.9 }); }
-  if (roof) {
-    lathe('wall', x, z, [[r - 0.7, h], [r - 0.7, h + 2]], 24);
-    lathe('roof', x, z, [[r + 0.25, h + 1.7], [r * 0.52, h + 1.7 + r * 0.95], [0.02, h + 1.7 + r * 2.1]], 24, 0.9);
-  } else lathe('trim', x, z, [[r, h + 0.36], [0.01, h + 0.36]], 24, 1.5);
+  lathe('wall', x, z, [[r + 0.3, h + 0.3], [r * 0.92, h + 1], [r * 0.6, h + 1.7], [0.02, h + 1.95]], 28, 0.8);
   for (let k = 0; k < 6; k++) { const a = k * 1.05 + 0.4; box('dark', x + Math.sin(a) * r * 0.985, h * 0.45 + (k % 2) * h * 0.22, z + Math.cos(a) * r * 0.985, 0.18, 1.3, 0.12, { rot: a }); }
   colliders.circles.push([x, z, r + 0.2, h]);
 }
@@ -188,20 +193,20 @@ curtain('z', S, -S, S, -1);
 curtain('x', -S, -S, S, 1);
 curtain('x', S, -S, -7.5, -1);
 curtain('x', S, 7.5, S, -1);
-for (const [x, z, h] of [[-S, -S, 15], [S, -S, 13], [-S, S, 12], [S, S, 14]]) tower(x, z, 4.2, h, true);
+for (const [x, z, h] of [[-S, -S, 15], [S, -S, 13], [-S, S, 12], [S, S, 14]]) tower(x, z, 4.2, h);
 
 // Gatehouse
 for (const s of [-1, 1]) {
   box('wall', s * 5.6, 0, S, 4.6, 12.5, 6.4, { batter: 0.03, solid: true });
   box('trim', s * 5.6, 0, S, 5, 1, 6.8, {});
   box('trim', s * 5.6, 12.4, S, 5.1, 0.4, 6.9, { bottom: true });
-  for (let i = 0; i < 3; i++) for (const e of [-1, 1]) { box('wall', s * 5.6 + (i - 1) * 1.8, 12.8, S + e * 3.1, 1, 1.2, 0.5, {}); box('wall', s * 5.6 + e * 2.2, 12.8, S + (i - 1) * 2.2, 0.5, 1.2, 1, {}); }
+  for (let i = 0; i < 3; i++) for (const e of [-1, 1]) { box('wall', s * 5.6 + (i - 1) * 1.8, 12.8, S + e * 3.1, 0.9, 1.2, 0.7, { batter: 0.6 }); box('wall', s * 5.6 + e * 2.2, 12.8, S + (i - 1) * 2.2, 0.7, 1.2, 0.9, { batter: 0.6 }); }
   litWindow(s * 5.6, 6.2, S - 3.22, 0.7, 1.7, Math.PI, true);
   torch(s * 4.6, 2.9, S - 3.3, 0, -1);
 }
 arch(0, S, 6.6, 3.2, 10.5, 5, -1);
 box('trim', 0, 10.4, S, 6.8, 0.35, 5.4, { bottom: true });
-for (let i = 0; i < 4; i++) box('wall', -2.6 + i * 1.75, 10.75, S - 2.3, 0.95, 1.1, 0.5, {});
+for (let i = 0; i < 4; i++) box('wall', -2.6 + i * 1.75, 10.75, S - 2.3, 0.9, 1.1, 0.7, { batter: 0.6 });
 for (let i = 0; i < 9; i++) beam('iron', V(-3 + i * 0.75, 0, S + 1), V(-3 + i * 0.75, 8, S + 1), 0.11); // portcullis, down
 for (let i = 0; i < 9; i++) beam('iron', V(-3.3, 0.4 + i * 0.8, S + 1), V(3.3, 0.4 + i * 0.8, S + 1), 0.1);
 colliders.boxes.push([-3.4, S + 0.8, 3.4, S + 3, 12]);
@@ -212,11 +217,11 @@ box('wall', 0, 0, KZ, 20, 17, 9, { batter: 0.03, solid: true });
 box('trim', 0, 0, KZ, 20.6, 1.3, 9.6, {});
 box('trim', 0, 8.6, KZ, 20.1, 0.35, 9.1, { bottom: true });
 box('trim', 0, 16.8, KZ, 20.4, 0.5, 9.4, { bottom: true });
-for (let i = 0; i < 11; i++) box('wall', -9.4 + i * 1.88, 17.3, KZ + 4.4, 1.05, 1.3, 0.55, {});
+for (let i = 0; i < 11; i++) box('wall', -9.4 + i * 1.88, 17.3, KZ + 4.2, 1, 1.5, 0.9, { batter: 0.65 });
 for (const s of [-1, 1]) {
   box('wall', s * 9.6, 0, KZ + 4, 3.4, 20.5, 3.4, { batter: 0.04, solid: true });
   box('trim', s * 9.6, 20.4, KZ + 4, 3.8, 0.4, 3.8, { bottom: true });
-  for (let i = 0; i < 4; i++) box('wall', s * 9.6 + (i % 2 ? 1 : -1) * 1.3, 20.8, KZ + 4 + (i < 2 ? 1 : -1) * 1.3, 1, 1.2, 1, {});
+  for (let i = 0; i < 4; i++) box('wall', s * 9.6 + (i % 2 ? 1 : -1) * 1.3, 20.8, KZ + 4 + (i < 2 ? 1 : -1) * 1.3, 1.1, 1.5, 1.1, { batter: 0.65 });
   box('wall', s * 3.4, 0, KZ + 4.9, 1.5, 7.2, 1.6, { batter: 0.12, solid: true });
   litWindow(s * 5.9, 10.2, KZ + 4.42, 1, 2.6, 0, true);
   litWindow(s * 5.9, 4.4, KZ + 4.46, 0.35, 1.8, 0, false);
@@ -242,9 +247,9 @@ function lodge(side, z0, z1) {
   beam('wood', V(front, 3, z0 - 0.4), V(front, 3, z1 + 0.4), 0.26);
   const e = 0.7, A = V(front - side * e, 2.95, z0 - 0.5), B = V(front - side * e, 2.95, z1 + 0.5), C = V(back, 5.35, z1 + 0.5), D = V(back, 5.35, z0 - 0.5);
   const uv = (p) => [p.z, Math.abs(p.x) * 1.1];
-  if (side > 0) { patch('roof', A, D, C, B, { step: 0.8, uv }); } else { patch('roof', A, B, C, D, { step: 0.8, uv }); }
+  if (side < 0) { patch('roof', A, D, C, B, { step: 0.8, uv }); } else { patch('roof', A, B, C, D, { step: 0.8, uv }); } // face up
   const dn = V(0, -0.12, 0), a = A.clone().add(dn), b = B.clone().add(dn), c = C.clone().add(dn), d = D.clone().add(dn);
-  if (side > 0) patch('wood', a, b, c, d, { step: 1 }); else patch('wood', a, d, c, b, { step: 1 });
+  if (side < 0) patch('wood', a, b, c, d, { step: 1 }); else patch('wood', a, d, c, b, { step: 1 });
   beam('wood', a, b, 0.16);
   for (const z of [z0, z1]) box('wood', (front + back) / 2, 0, z, Math.abs(back - front), 2.6, 0.12, { vertical: true, solid: true });
   torch(back, 2.5, (z0 + z1) / 2, -side, 0, 0.9);
@@ -267,20 +272,22 @@ beam('wood', V(9.8, 1.8, -8), V(12.2, 1.8, -8), 0.22);
 patch('roof', V(9.4, 2.9, -6.9), V(12.6, 2.9, -6.9), V(12.6, 3.7, -8), V(9.4, 3.7, -8), { step: 0.8 });
 patch('roof', V(12.6, 2.9, -9.1), V(9.4, 2.9, -9.1), V(9.4, 3.7, -8), V(12.6, 3.7, -8), { step: 0.8 });
 
-// Rubble and a stake barricade by the gate
-for (const [x, z, r] of [[-9, 15, 0.5], [9.5, 16, -0.4], [-13, 10, 0.2]]) {
-  for (let i = 0; i < 6; i++) { const u = (i - 2.5) * 0.55, c = Math.cos(r), s = Math.sin(r); beam('wood', V(x + u * c, 0, z - u * s), V(x + u * c + s * 1.1, 1.55, z - u * s + c * 1.1), 0.13); }
-  beam('wood', V(x - 1.7 * Math.cos(r) + Math.sin(r) * 0.5, 0.75, z + 1.7 * Math.sin(r) + Math.cos(r) * 0.5), V(x + 1.7 * Math.cos(r) + Math.sin(r) * 0.5, 0.75, z - 1.7 * Math.sin(r) + Math.cos(r) * 0.5), 0.12);
+// Two stake barricades by the gate, and the launching rail, which the game draws
+for (const [x, z, r, rail] of [[-9, 15, 0.5, true], [9.5, 16, -0.4], [-13, 10, 0.2]]) {
+  if (!rail) {
+    for (let i = 0; i < 6; i++) { const u = (i - 2.5) * 0.55, c = Math.cos(r), s = Math.sin(r); beam('wood', V(x + u * c, 0, z - u * s), V(x + u * c + s * 1.1, 1.55, z - u * s + c * 1.1), 0.13); }
+    beam('wood', V(x - 1.7 * Math.cos(r) + Math.sin(r) * 0.5, 0.75, z + 1.7 * Math.sin(r) + Math.cos(r) * 0.5), V(x + 1.7 * Math.cos(r) + Math.sin(r) * 0.5, 0.75, z - 1.7 * Math.sin(r) + Math.cos(r) * 0.5), 0.12);
+  }
   for (const u of [-1.1, 0, 1.1]) colliders.circles.push([x + u * Math.cos(r) + Math.sin(r) * 0.5, z - u * Math.sin(r) + Math.cos(r) * 0.5, 0.6, 1.3]);
 }
 
-// Cover: ruined walls and stacked crates break up the long sight lines across the yard
+// Cover: sandbags, ruined walls and stacked crates break up the long sight lines across the yard
 for (const [x, z, w, d, h] of [[-7, 4, 4, 0.8, 1.2], [7, -2.5, 0.8, 4, 1.25], [-6, -5.5, 0.8, 3.4, 2.3], [5.2, 10, 4.4, 0.8, 2.3], [-10.5, 14, 3.6, 0.8, 1.2], [-13, -10, 3.8, 0.8, 2.2], [15, -3, 3, 0.8, 1.2], [1, -5, 3, 0.7, 1.15], [-1.5, 10.5, 0.8, 3, 1.25]]) {
-  box('wall', x, 0, z, w, h, d, { batter: 0.04, solid: true, step: 0.7 });
+  const low = h < 1.5; box(low ? 'hidden' : 'wall', x, 0, z, w, h, d, { batter: 0.04, solid: true, step: 0.7 }); if (low) { dress.cover.push([x, z, w, d, h]); continue; }
   const along = w > d, L = Math.max(w, d);
   for (let i = 0; i < 4; i++) { const u = (i / 3 - 0.5) * (L - 0.7), hh = 0.12 + 0.3 * Math.abs(Math.sin(i * 7.3 + x)); box('trim', along ? x + u : x, h, along ? z : z + u, along ? 0.72 : 0.6, hh, along ? 0.6 : 0.72, { step: 0.7 }); }
 }
-const crate = (x, y, z, s) => { box('wood', x, y, z, s, s, s, { solid: true, step: 0.7 }); for (const a of [-1, 1]) for (const b of [-1, 1]) beam('wood', V(x + a * s / 2, y, z + b * s / 2), V(x + a * s / 2, y + s, z + b * s / 2), 0.12); };
+const crate = (x, y, z, s) => { box('hidden', x, y, z, s, s, s, { solid: true, step: 0.7 }); dress.crates.push([x, y, z, s]); };
 for (const [x, z, s] of [[-12, 7, 1.3], [-12.2, 8.4, 1.1], [3.4, -8.4, 1.2], [14, 1.2, 1.4], [15.3, 1.5, 1], [-3.2, 16, 1.3], [17.5, -9.5, 1.4], [6.2, 5, 1.1], [-16, -13, 1.2]]) crate(x, 0, z, s);
 crate(-12, 1.3, 7, 0.9);
 
@@ -363,6 +370,7 @@ for (const g of all) {
 const doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene();
 let tris = 0;
 for (const [name, g] of Object.entries(parts)) {
+  if (name === 'hidden') continue;
   const acc = (type, A, d) => doc.createAccessor().setType(type).setArray(new A(d)).setBuffer(buffer);
   const prim = doc.createPrimitive().setMaterial(doc.createMaterial(name))
     .setIndices(acc('SCALAR', Uint32Array, g.idx)).setAttribute('POSITION', acc('VEC3', Float32Array, g.pos))
@@ -381,5 +389,5 @@ const round = (v) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === 'numbe
 await writeFile(path.join(ROOT, 'src/game/world/level.json'), JSON.stringify(round({ bounds: S - 1.4,
   spawns: { keep: [[-3, -12], [0, -12.4], [3, -12], [-9, -14], [9, -13.6], [5.4, -11.8]], gate: [[-2.4, 19.5], [0, 20.5], [2.4, 19.5], [-8, 19.5], [8, 19], [0, 17.5]],
     any: [[-3, -12], [3, -12], [-18, -12], [18, -16], [-19, 12], [19, 17], [0, 20], [-8, 19], [8, 19], [-18, -2], [17, 8], [-14, 2], [10, 1]] },
-  points: { A: [-14.5, -4], B: [0.8, 5], C: [14.5, 9] }, sites: { A: [-14.5, -4], B: [11.5, -4.5] }, colliders, torches, props })));
+  points: { A: [-14.5, -4], B: [0.8, 5], C: [14.5, 9] }, sites: { A: [-14.5, -4], B: [11.5, -4.5] }, colliders, torches, props, dress })));
 console.log(`${total / 3} verts, ${tris} tris, ${(glb.length / 1024).toFixed(0)} KB, baked in ${((Date.now() - t0) / 1000).toFixed(1)}s, ${torches.length} torches`);

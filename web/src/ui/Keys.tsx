@@ -16,10 +16,11 @@ const P: Record<string, ReactNode> = {
   jump: <path d="M12 20V5M6 11l6-6 6 6" />,
   crouch: <path d="M12 4v11M6 9l6 6 6-6M5 20h14" />,
   reload: <path d="M20 12a8 8 0 1 1-2.5-5.800L20 8.500M20 3.500v5h-5" />,
+  bomb: <path d="M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM10 9V6h4v3M14 6h3l1.500 4" />,
   pause: <path d="M8 5v14M16 5v14" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
 };
-export type IconName = 'blade' | 'heavy' | 'gun' | 'aim' | 'dodge' | 'swap' | 'lock' | 'horn' | 'vanish' | 'ceasefire' | 'jump' | 'crouch' | 'reload' | 'pause' | 'menu';
+export type IconName = 'blade' | 'heavy' | 'gun' | 'aim' | 'dodge' | 'swap' | 'lock' | 'horn' | 'vanish' | 'ceasefire' | 'jump' | 'crouch' | 'reload' | 'bomb' | 'pause' | 'menu';
 export const Icon = ({ name, className = 'size-6' }: { name: IconName; className?: string }) => <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{P[name]}</svg>;
 
 /** One finger turns the view. It may start on the open screen or on any button, so a thumb never has to let go to aim. */

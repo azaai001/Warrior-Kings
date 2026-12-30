@@ -65,3 +65,6 @@ export function step(u: number, stance: number, run: number): Step {
   const s = (u - stance) / (1 - stance), e = ease(s);
   return { along: e - 0.5 - 0.07 * run, lift: Math.sin(Math.PI * s ** (1 - 0.3 * run)) * (0.07 + 0.2 * run), planted: false, pitch: push + (strike - push) * e };
 }
+
+/** How far the knees give on landing (m) and for how long (s): deep and slow from standing, light and quick into a run. `air` is 0..1, how fully the jump was taken. */
+export function landing(speed: number, air: number) { const run = Math.min(1, Math.max(0, speed / 6)); return { depth: (0.2 - 0.12 * run) * Math.min(1, 0.4 + air * 0.6), time: 0.42 - 0.16 * run }; }
