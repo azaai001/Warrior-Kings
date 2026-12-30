@@ -40,6 +40,8 @@ export function woundable<T extends THREE.Material>(m: T): T {
   };
   m.customProgramCacheKey = function () { return `wound|${key.call({ onBeforeCompile: before } as THREE.Material)}`; }; return m;
 }
+/** For a copy that kept the shader of `src`: it can show wounds if `src` can. */
+export const sameSkin = <T extends THREE.Material>(src: THREE.Material, copy: T): T => { if (able.has(src)) able.add(copy); return copy; };
 /** A copy that keeps the shader changes, and so shares the compiled program. */
 const twin = <T extends THREE.Material>(m: T): T => { const c = m.clone() as T; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return c; };
 

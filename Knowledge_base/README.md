@@ -125,6 +125,10 @@ Historical note: mainstream historians say the Berlin Conference set rules for E
 
 ## 8. Gameplay
 
+### Purse
+
+The browser game uses two currencies named for real Benin money: cowrie shells, and brass manillas that were melted for the Bronzes. Queen Idia’s name is not put on a price. Cowries come from play. Manillas come from milestones. The market sells looks only. Masks stay earned in the story.
+
 ### Weapons
 
 Players switch weapons during the game.

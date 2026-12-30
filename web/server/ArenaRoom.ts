@@ -5,7 +5,8 @@ import { levelFor } from '../src/game/sim/progression';
 import { TICK } from '../src/game/sim/player';
 import { personal, roster, shared } from '../src/game/sim/snapshot';
 import { sanitizeLoadout } from '../src/game/sim/weapons';
-import { identify, saveResults, type Identity } from './profiles';
+import { identify, saveArenaRewards, saveResults, type Identity, type Reward } from './profiles';
+import { type OnlineReward, arenaPayout, levelManillas, sumLines } from '../src/economy/earn';
 
 const SNAPSHOT_EVERY = 3; // 60 Hz simulation, 20 Hz snapshots
 const MAX_STRIKES = 200;
@@ -92,11 +93,20 @@ export class ArenaRoom extends Room {
 
   private async save() {
     const { winner } = this.match;
-    const rows = [...this.seats.values()].filter((s) => s.who.userId).map(({ who, player: p }) => ({
+    const seated = [...this.seats.values()].filter((s) => s.who.userId);
+    const rows = seated.map(({ who, player: p }) => ({
       user_id: who.userId!, mode: this.mode, won: p.team === winner, kills: p.kills, deaths: p.deaths, assists: p.assists, headshots: p.headshots, score: p.score, xp: p.xp,
     }));
+    const run = (p: Player) => ({ kills: p.kills, won: p.team === winner, score: p.score, seconds: this.match.tickNo * TICK, silent: p.silent });
+    const due = [...this.seats.entries()].map(([id, { who, player }]) => ({ id, userId: who.userId, run: run(player), manillas: levelManillas(who.xp, who.xp + player.xp) }));
     for (const s of this.seats.values()) s.who.xp += s.player.xp;
+    let paid: Reward[] = [];
     try { await saveResults(rows); } catch (e) { console.error('Could not save match results:', e); }
+    try { paid = await saveArenaRewards(due.filter((d) => d.userId).map((d) => ({ user_id: d.userId!, cowries: sumLines(arenaPayout(d.run)).cowries, manillas: d.manillas }))); } catch (e) { console.error('Could not save rewards:', e); }
+    for (const d of due) {
+      const got = paid.find((r) => r.user_id === d.userId), message: OnlineReward = { run: d.run, paid: got ? { cowries: got.cowries, manillas: got.manillas } : null };
+      this.clients.find((c) => c.sessionId === d.id)?.send('reward', message);
+    }
   }
 
   private newMatch() {

@@ -37,6 +37,8 @@ export function lit<T extends THREE.Material>(m: T): T {
       .replace('#include <opaque_fragment>', 'if (!(outgoingLight.r + outgoingLight.g + outgoingLight.b < 1000.0) || !(outgoingLight.r + outgoingLight.g + outgoingLight.b >= 0.0)) outgoingLight = diffuseColor.rgb * 0.2;\n#include <opaque_fragment>'); };
   m.customProgramCacheKey = function () { return `lit|${key.call({ onBeforeCompile: before } as THREE.Material)}`; }; m.needsUpdate = true; return m;
 }
+/** For a copy that kept the shader of `src`: it must not be taught the light twice. */
+export const sameLight = <T extends THREE.Material>(src: THREE.Material, copy: T): T => { if (done.has(src)) done.add(copy); return copy; };
 export const litAll = (root: THREE.Object3D) => root.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) (Array.isArray(m) ? m : [m]).forEach(lit); });
 
 /** A lamp or fire: x, z, strength, reach in metres. */

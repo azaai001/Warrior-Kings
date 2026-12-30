@@ -7,6 +7,7 @@ import { live2d } from '@/game/render/Scene';
 import { FULL_HP, MODES, PHASE, TEAM_NAMES } from '@/game/sim/modes';
 import { Btn } from '@/game/sim/player';
 import { Icon, Key, useLook } from './Keys';
+import { Purse, RewardFlash, RewardSummary } from './Purse';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const coarse = () => matchMedia('(pointer: coarse)');
@@ -28,6 +29,8 @@ export function Hud() {
         {h.alive && h.foe && <p className="absolute top-[calc(50%+2.4rem)] left-1/2 -translate-x-1/2 text-lg leading-none font-bold whitespace-nowrap text-theirs">{h.foe}</p>}
         {guide && h.alive && !h.can && h.cover && <p className={`${PANEL} absolute top-[68%] left-1/2 -translate-x-1/2 px-3 py-1 text-lg leading-tight whitespace-nowrap short:text-base`}>{h.cover === 'near' ? <>{!touch && <b className="mr-2 bg-frost px-1.5 text-night">C</b>}{touch ? 'Crouch to take cover' : 'Take cover'}</> : 'In cover. Aim to look over'}</p>}
         <Top h={h} mode={mode} />
+        <div className="absolute top-[max(0.6rem,var(--safe-top))] left-[max(0.8rem,var(--safe-left))]"><Purse compact /></div>
+        <RewardFlash />
         <Feed />
         {guide && h.alive && !h.scoped && <div id="arena-edge" className="way-edge" style={{ display: 'none' }} aria-hidden />}
         <Announce />
@@ -141,6 +144,7 @@ function Board({ over, h }: { over: boolean; h: H }) {
     <div className="pointer-events-auto absolute inset-0 z-10 grid place-items-center overflow-y-auto bg-night/85 p-4">
       <div className="flex w-full max-w-xl flex-col gap-6">
         {over && <h2 className="font-display text-7xl">{tie ? 'Stalemate' : won ? 'Victory' : 'Defeat'}</h2>}
+        {over && <RewardSummary />}
         {teams ? [h.myTeam, 1 - h.myTeam].map((t) => <div key={t}>{table(sorted.filter((r) => r.team === t), TEAM_NAMES[t as 0 | 1], t === h.myTeam ? 'text-ours' : 'text-theirs')}</div>) : table(sorted)}
         {over && <div className="flex flex-wrap items-center gap-5"><button onClick={quit} className="bg-ember px-7 py-3 text-xl font-bold text-night hover:bg-[#f0b75f]">Back to the hall</button><p className="text-ash">{me ? `${me.score} score earned. ` : ''}{online && 'The next match starts shortly.'}</p></div>}
       </div>

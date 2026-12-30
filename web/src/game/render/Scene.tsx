@@ -25,6 +25,10 @@ import { Trail, onEdge, showWay } from './trail';
 import { weaponParts } from './weaponModels';
 import { TorchLights, aimSun, buildWorld, skyLight, snowfall } from './world';
 import type { Session } from '../client/session';
+import { settleArena, settleOnline } from '@/economy/actions';
+import { bannerCloth, currentLook, dropBanner, finish as plated } from '@/economy/dress';
+import { cosmeticKey, useEconomy } from '@/economy/store';
+import { TICK } from '../sim/player';
 import level from '../world/level.json';
 
 /** Overcast daylight, before the player's brightness setting. */
@@ -42,7 +46,7 @@ export function Scene({ assets }: { assets: Assets }) {
   const sun = useMemo(() => skyLight(quality === 'high' ? 2048 : quality === 'medium' ? 1536 : 1024), [quality]);
   const snow = useMemo(() => snowfall(quality === 'high' ? 2600 : quality === 'medium' ? 1400 : 500), [quality]);
   const torches = useMemo(() => new TorchLights(), []);
-  const live = useRef({ session: null as Session | null, rigs: new Map<number, { rig: Rig; house: string; step: number }>(), shooters: new Map<number, number>(), hits: new Map<number, { at: [number, number]; t: number }>(), roll: 0, killer: null as string | null, fx: null as Fx | null, self: null as { rig: Rig; look: string } | null, shoulder: new Shoulder(), sight: null as Sight | null, sprint: 0, faceYaw: 0, facePitch: 0, hurt: 0, shake: 0, punch: 0, steps: 0, hudT: 0, reloading: false, lastPhase: -1, dead: 0, group: new THREE.Group(), trail: new Trail({ start: 2.6, gap: 2, size: 0.62, count: 9, glow: 1.6 }), goal: null as Goal | null, walk: [] as [number, number][], wayT: 0, heard: null as { at: [number, number]; t: number } | null, fight: 0, timer: 0, briefed: false, shoutT: 0, loading: new Set<number>(), stopWarm: () => {} });
+  const live = useRef({ session: null as Session | null, rigs: new Map<number, { rig: Rig; house: string; step: number }>(), shooters: new Map<number, number>(), hits: new Map<number, { at: [number, number]; t: number }>(), roll: 0, killer: null as string | null, fx: null as Fx | null, banner: undefined as THREE.Mesh | undefined, self: null as { rig: Rig; look: string } | null, shoulder: new Shoulder(), sight: null as Sight | null, sprint: 0, faceYaw: 0, facePitch: 0, hurt: 0, shake: 0, punch: 0, steps: 0, hudT: 0, reloading: false, lastPhase: -1, dead: 0, group: new THREE.Group(), trail: new Trail({ start: 2.6, gap: 2, size: 0.62, count: 9, glow: 1.6 }), goal: null as Goal | null, walk: [] as [number, number][], wayT: 0, heard: null as { at: [number, number]; t: number } | null, fight: 0, timer: 0, briefed: false, shoutT: 0, loading: new Set<number>(), stopWarm: () => {} });
 
   useEffect(() => {
     scene.environment = assets.env; scene.environmentIntensity = 0.9;
@@ -122,9 +126,12 @@ export function Scene({ assets }: { assets: Assets }) {
     b.yaw = input.yaw; b.pitch = input.pitch;
     const reloading = b.reloadT > 0, own = snap.players.find((p) => p.id === s.me);
     if (own) {
-      const house = teams ? (own.team === 0 ? 'varrow' : 'ashmark') : own.id % 2 ? 'ashmark' : 'varrow'; let r = l.self;
-      if (r && r.look !== house) { r.rig.dispose(); r = null; }
-      if (!r) { r = l.self = { rig: new Rig(kit.models.fighter(house, OWN, 'self'), kit.parts), look: house }; l.group.add(r.rig.root); l.faceYaw = input.aimYaw; }
+      const house = teams ? (own.team === 0 ? 'varrow' : 'ashmark') : own.id % 2 ? 'ashmark' : 'varrow', dressed = `${house}|${cosmeticKey()}`; let r = l.self;
+      if (r && r.look !== dressed) { r.rig.dispose(); dropBanner(l.banner); r = null; }
+      if (!r) {
+        const look = currentLook(), model = kit.models.fighter(house, OWN, 'self'); r = l.self = { rig: new Rig({ ...model, materials: model.materials.map((m) => plated(m, look.armor, look.metal)) }, kit.parts, look.ada), look: dressed };
+        l.banner = look.banner ? bannerCloth(look.banner) : undefined; if (l.banner) r.rig.pin(l.banner, 'chest');
+        l.group.add(r.rig.root); l.faceYaw = input.aimYaw; }
       l.faceYaw += Math.atan2(Math.sin(input.aimYaw - l.faceYaw), Math.cos(input.aimYaw - l.faceYaw)) * (1 - Math.exp(-22 * dt)); l.facePitch = spring(l.facePitch, input.aimPitch, dt, 22);
       r.rig.update({ ...own, alive, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, eye: b.eye, stance: b.stance, grounded: b.grounded, yaw: l.faceYaw, pitch: l.facePitch, weapon: load.id, ads: b.ads, charge: b.charge, swing: b.swing, cleave: b.cleave, reloading }, dt);
       kit.models.solid.value = spring(kit.models.solid.value, solidity([cam.position.x, cam.position.y, cam.position.z], b, input.yaw), dt, 14);
@@ -181,6 +188,8 @@ export function Scene({ assets }: { assets: Assets }) {
     l.group.add(l.fx.root); 
     s.onFire = (f) => fired(s, f);
     s.onEvent = (e) => event(s, e);
+    s.onReward = (r) => { void settleOnline(r); };
+    useEconomy.getState().set({ summary: null, unsaved: false });
   }
 
   /** The way to the next goal: arrows on the ground, a line under the score, and an arrow at the edge for gunfire out of view. */
@@ -272,13 +281,15 @@ export function Scene({ assets }: { assets: Assets }) {
     }
   }
 
-  /** Offline results count towards the guest career; online ones are recorded by the server. */
+  /** Offline results count towards the guest career and pay the purse here; online, the server does both. */
   function finish(s: Session, winner: number | null) {
     sound.horn();
     if (s.online) return;
     const g = useGame.getState(), r = s.roster.find((q) => q.id === s.me), me = 'match' in s ? (s as { match: import('../sim/match').Match }).match.byId(s.me) : undefined;
-    if (!r || !me || g.account) return;
+    if (!r || !me) return;
     const c = g.career;
+    void settleArena({ kills: me.kills, won: winner === me.team, score: me.score, seconds: (s.snap?.t ?? 0) * TICK, silent: me.silent }, c.xp, c.xp + me.xp);
+    if (g.account) return;
     g.set({ career: { xp: c.xp + me.xp, kills: c.kills + me.kills, deaths: c.deaths + me.deaths, headshots: c.headshots + me.headshots, matches: c.matches + 1, wins: c.wins + (winner === me.team ? 1 : 0) } });
     persist();
   }

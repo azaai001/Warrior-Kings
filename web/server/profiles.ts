@@ -25,3 +25,12 @@ export async function saveResults(rows: MatchRow[]) {
   const { error } = await db.rpc('record_match', { results: rows });
   if (error) throw error;
 }
+
+export interface Reward { user_id: string; cowries: number; manillas: number }
+/** Returns what was really paid, after the daily cap. */
+export async function saveArenaRewards(rows: Reward[]): Promise<Reward[]> {
+  if (!db || !rows.length) return [];
+  const { data, error } = await db.rpc('record_arena_rewards', { results: rows });
+  if (error) throw error;
+  return data ?? [];
+}

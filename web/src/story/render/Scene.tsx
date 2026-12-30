@@ -20,6 +20,7 @@ import { isFolk } from '../sim/town';
 import { voiceFor } from '../sim/script';
 import { useStory, type Hud } from '../store';
 import { Body, Wardrobe, loadStory, type StoryAssets } from './cast';
+import { cosmeticKey, showFlash, useEconomy } from '@/economy/store';
 import { Blood, goreClock } from './gore';
 import { ambience, bakeLight, bakeNothing, flicker, litAll } from './bake';
 import { buildPlace, jar, type Place } from './city';
@@ -45,7 +46,7 @@ const r1 = (x: number, y: number) => { const s = Math.sin(x * 12.9 + y * 78.2) *
 class Effects {
   readonly gun = new GunFx();
   readonly blood = new Blood(() => useGame.getState().settings.quality === 'low');
-  root = new THREE.Group(); private items = new Map<Item, THREE.Object3D>(); private cannons = new Map<number, THREE.Group>(); private puffs; private tracers; private rings; private lights; private marker; private lane = new Trail(); private route: [number, number][] = []; private wayT = 0; private aura; private n = 0; private trails; private tells; private sparks;
+  root = new THREE.Group(); private items = new Map<Item, THREE.Object3D>(); private caches = new Map<string, THREE.Object3D>(); private cannons = new Map<number, THREE.Group>(); private puffs; private tracers; private rings; private lights; private marker; private lane = new Trail(); private route: [number, number][] = []; private wayT = 0; private aura; private n = 0; private trails; private tells; private sparks;
   private solid = paint({ size: 0.12, tone: 0.4 }); private glow = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, color: new THREE.Color(1.7, 1.5, 1.2) });
   constructor(private w: Wardrobe) {
     const soft = puffTexture();
@@ -81,6 +82,7 @@ class Effects {
       case 'ada': plinth(0.6); break;
       case 'standard': b.box(0.12, 4.2, 0.12, '#4a2818', 0, 2.1, 0).box(1.5, 0.09, 0.09, '#4a2818', 0, 3.9, 0).box(1.3, 1.9, 0.03, '#3a2a5a', 0, 2.9, 0).box(1.3, 0.2, 0.04, '#e0a030', 0, 2.2, 0).box(0.5, 0.5, 0.045, '#e0a030', 0, 3.1, 0, 0, 0, 0.785); break;
       case 'mask-warrior': plinth(1.1); mesh(this.w.a.war, this.w.bronze, 1.32, 1.7); break; case 'mask-idia': plinth(1.1); mesh(this.w.a.idia, this.w.gold, 1.34, 1.8); break;
+      case 'cowries': b.add(lathe([[0.001, 0], [0.16, 0], [0.18, 0.06], [0.12, 0.1], [0.001, 0.1]], 12), '#6a3a18'); for (let k = 0; k < 5; k++) b.add(new THREE.SphereGeometry(0.045, 8, 6), '#f3e2b8', at((k - 2) * 0.05, 0.14, (k % 2) * 0.04)); break;
     }
     if (!b.empty) { const m = b.mesh(this.solid); g.add(m); }
     const r = new THREE.Mesh(strokeRing(i.look === 'spark' ? 0.5 : 0.8, '#ffc040'), this.glow); r.position.y = 0.02; g.add(r); if (i.look === 'spark') { const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.075), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.7, 0.6) })); s.position.y = i.id === 'map' ? 2 : 1.5; g.add(s); }
@@ -100,6 +102,8 @@ class Effects {
     this.blood.update(dt); this.gun.update(dt);
     for (const [i, o] of this.items) if (!w.items.includes(i)) { o.removeFromParent(); this.items.delete(i); }
     for (const i of w.items) if (!this.items.has(i)) { const o = this.model(i); this.items.set(i, o); this.root.add(o); }
+    for (const [id, o] of this.caches) if (!w.caches.some((c) => c.id === id)) { o.removeFromParent(); this.caches.delete(id); }
+    for (const c of w.caches) if (!this.caches.has(c.id)) { const o = this.model({ id: c.id, at: c.at, look: 'cowries', label: 'Cowrie cache' }); this.caches.set(c.id, o); this.root.add(o); }
     const guns = w.actors.filter((a) => a.kind === 'cannon'), ids = new Set(guns.map((g) => g.id)); for (const [id, o] of this.cannons) if (!ids.has(id)) { o.removeFromParent(); this.cannons.delete(id); }
     for (const a of guns) { let o = this.cannons.get(a.id); if (!o) { this.cannons.set(a.id, (o = this.cannon())); this.root.add(o); } const kick = a.act === 'fire' ? Math.max(0, 1 - a.t * 2.2) * 0.5 : 0; o.position.set(a.x + Math.sin(a.yaw) * kick, 0, a.z + Math.cos(a.yaw) * kick); o.rotation.set(0, a.yaw, a.act === 'dead' ? 0.5 : 0); }
     this.rings.forEach((r, i) => { const s = w.shells[i]; r.visible = !!s; if (s) { const k = 1 - s.t / s.total; r.position.set(s.x, 0.04, s.z); r.scale.set(3.1 * (1.25 - k * 0.25), 1, 3.1 * (1.25 - k * 0.25)); (r.material as THREE.MeshBasicMaterial).opacity = 0.35 + k * 0.6; } });
@@ -131,7 +135,7 @@ function Stage({ assets }: { assets: StoryAssets }) {
   useEffect(() => { const s = st.current; scene.environment = assets.env; scene.fog = new THREE.FogExp2('#000', 0.006); scene.add(dome.mesh, sun, sun.target, fill, s.people, fx.root); camera.rotation.order = 'YXZ'; return () => { for (const o of [dome.mesh, sun, sun.target, fill, s.people, fx.root]) o.removeFromParent(); }; }, [assets, scene, camera, dome, sun, fill, fx]);
   useEffect(() => {
     const s = st.current, c = screen === 'playing' ? CHAPTERS[chapter] : TITLE; if (screen === 'end') return;
-    const w = (s.world = new World(c)); for (const b of s.bodies.values()) b.dispose(); s.bodies.clear(); fx.blood.clear(); s.sky = ''; s.last = ''; s.fade = 1; s.t = 0;
+    const w = (s.world = new World(c)); { const { chapters, caches } = useEconomy.getState().wallet; w.replay = chapters.includes(c.id); w.caches = w.caches.filter((q) => !caches.includes(q.id)); } for (const b of s.bodies.values()) b.dispose(); s.bodies.clear(); fx.blood.clear(); s.sky = ''; s.last = ''; s.fade = 1; s.t = 0;
     const where = c.room ? 'hall' : c.river ? 'river' : 'city'; fx.blood.wet = c.river ? (x, z) => z > SHORE && (Math.abs(x) > JETTY.x || z > JETTY.z) : (x, z) => z > 46.6 && z < 59.6 && Math.abs(x) > 3.4;
     if (s.at !== where) { s.place?.dispose(); s.place = c.river ? buildRiver() : buildPlace(!!c.room, assets.eben.clone()); s.baked = ''; s.at = where; scene.add(s.place.root); }
     if (ctl.input) { ctl.input.yaw = c.start[2]; ctl.input.pitch = -0.08; ctl.input.clear(); } w.turn = null;
@@ -147,7 +151,7 @@ function Stage({ assets }: { assets: StoryAssets }) {
       const i = ctl.input.read(); if (i.retry && !w.talking && (w.fallen || w.foes().length)) w.retry(); if (w.fallen && w.hero.t > 1.2 && i.press.includes('next')) w.retry();
       s.acc = Math.min(0.1, s.acc + dt); let first = true; while (s.acc >= 1 / 60) { s.acc -= 1 / 60; w.step(1 / 60, first ? i : { ...i, press: [], choice: undefined }); first = false; if (w.toast) g.set({ toast: { text: w.toast, key: performance.now() } }); } if (first && (i.press.length || i.choice !== undefined)) w.step(1 / 240, i);
       if (w.turn !== null) { ctl.input.yaw = w.turn; w.turn = null; }
-      if (w.finished) { g.finish(w.chapter.id); if (document.pointerLockElement) document.exitPointerLock(); return; }
+      if (w.finished) { g.finish(w.chapter.id, w); if (document.pointerLockElement) document.exitPointerLock(); return; }
       const h = hud(w), k = JSON.stringify(h, (q, v) => (q === 'choice' ? !!v : v)); if (k !== s.last) { s.last = k; g.set({ hud: h }); }
     } else if (!playing) { s.acc = Math.min(0.1, s.acc + dt); while (s.acc >= 1 / 60) { s.acc -= 1 / 60; w.step(1 / 60, still(w.hero.yaw)); } }
     if (paused) return;
@@ -161,7 +165,8 @@ function Stage({ assets }: { assets: StoryAssets }) {
 
     // People. Those behind the camera are moved but not drawn.
     const face = cam.rotation.y;
-    for (const [id, b] of s.bodies) if (!w.actors.some((a) => a.id === id && a.look === b.a.look)) { b.dispose(); s.bodies.delete(id); }
+    const dressed = cosmeticKey();
+    for (const [id, b] of s.bodies) if (!w.actors.some((a) => a.id === id && a.look === b.a.look) || (b.dress && b.dress !== dressed)) { b.dispose(); s.bodies.delete(id); }
     const folk = w.actors.filter((a) => isFolk(a)).map((a) => ({ a, d: Math.hypot(a.x - h.x, a.z - h.z) })).sort((p, q) => p.d - q.d);
     const shown = new Set(folk.filter((p, i) => i < (quality === 'low' ? 7 : 12) && p.d < 34).map((p) => p.a.id));
     for (const a of w.actors) { if (a.kind === 'cannon' || (a === h && w.chapter.ghost)) continue; let b = s.bodies.get(a.id); if (!b) { b = new Body(wardrobe, a); s.bodies.set(a.id, b); s.people.add(b.root); } const folkBody = isFolk(a); if (folkBody && !shown.has(a.id)) { b.root.visible = false; continue; } b.root.visible = a === h || Math.hypot(a.x - cam.position.x, a.z - cam.position.z) < 5 || (cam.position.x - a.x) * Math.sin(face) + (cam.position.z - a.z) * Math.cos(face) > 0; if (a === h) { b.aiming = w.aim > 0.3 && !w.talking; b.wear(w.gear.mask); b.update(dt, w.vanish > 0 ? 1 : 0); } else { b.distance(Math.hypot(a.x - cam.position.x, a.z - cam.position.z)); b.update(dt); } const pool = b.rest(); if (pool) fx.blood.stain(pool.x, pool.z, 0.5 + Math.random() * 0.25, 5, 40); }
@@ -214,6 +219,7 @@ function shot(w: World, fx: Effects, s: { bodies: Map<number, Body> }, e: World[
 function hitmark(strong: boolean) { const el = document.getElementById('story-hit'); if (!el) return; el.style.color = strong ? '#ff5a3c' : '#fff'; el.getAnimations().forEach((a) => a.cancel()); el.animate([{ opacity: 1, transform: 'scale(1.3)' }, { opacity: 0, transform: 'scale(0.95)' }], { duration: strong ? 340 : 220, easing: 'ease-out' }); sound.marker(strong); }
 function noises(w: World, fx: Effects, s: { shake: number; step: number; bodies: Map<number, Body> }) {
   let mine = false;
+  const paid = w.sfx.reduce((n, e) => n + (e.pay ?? 0), 0); if (paid) showFlash(paid, 0, w.sfx.some((e) => e.pay && e.type === 'pickup') ? 'Cowrie cache' : 'Invaders defeated');
   for (const e of w.sfx) switch (e.type) {
     case 'swing': sound.swing(e.at); break; case 'slash': sound.slash(e.kind ?? 'slash', e.at); break; case 'cleave': sound.slash(e.kind ?? 'cleave', e.at); if (!calm()) s.shake = Math.max(s.shake, e.big ? 0.7 : 0.4); break;
     case 'dodge': sound.whoosh(true); sound.dust([w.hero.x, 0.2, w.hero.z]); break; case 'dust': if (e.at) fx.burst(e.at, 7, '#a8623a', 0.45, 1.6, 0.45, 0.5); break;

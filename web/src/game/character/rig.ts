@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PublicPlayer } from '../sim/snapshot';
 import { weaponModel, type WeaponModel, type WeaponParts } from '../render/weaponModels';
 import type { FighterModel } from './models';
+import { finish } from '../../economy/dress';
 import { BIND, BONES, type Bone } from './skeleton';
 
 /** Beyond this distance a fighter uses the lighter mesh. */
@@ -28,7 +29,8 @@ export class Rig {
   private recoil = 0; private flinch = 0; private twist = 0;
   private lag = 0;
 
-  constructor(private model: FighterModel, private parts: WeaponParts) {
+  /** `blade` recolours the ada, for the player's own cosmetics. */
+  constructor(private model: FighterModel, private parts: WeaponParts, private blade: string | null = null) {
     this.mesh = new THREE.SkinnedMesh(model.near, model.materials);
     for (const b of BONES) { this.bones[b] = new THREE.Bone(); const p = PARENT[b]; if (p) this.bones[p].add(this.bones[b]); }
     for (const b of BONES) { const p = PARENT[b], o = p ? BIND[p] : [0, 0, 0]; this.bones[b].position.set(BIND[b][0] - o[0], BIND[b][1] - o[1], BIND[b][2] - o[2]); }
@@ -41,6 +43,8 @@ export class Rig {
     this.root.add(this.mesh);
   }
 
+  /** Fix something modelled in body space, standing and facing +Z, to a bone. */
+  pin(o: THREE.Object3D, b: Bone) { o.position.sub(t1.set(...BIND[b])); this.bones[b].add(o); }
   kick() { this.recoil = 1; }
   /** Struck: the upper body jerks back. */
   hit(head: boolean) { this.flinch = head ? 1 : 0.65; this.twist = Math.random() - 0.5; }
@@ -73,7 +77,7 @@ export class Rig {
     if (!this.weapon || this.weapon.id !== p.weapon) {
       if (this.weapon) this.root.remove(this.weapon.group);
       this.weapon = weaponModel(p.weapon, this.parts, true);
-      this.weapon.group.traverse((o) => { o.castShadow = true; });
+      this.weapon.group.traverse((o) => { o.castShadow = true; const m = o as THREE.Mesh; if (this.blade && p.weapon === 'ada' && m.isMesh) m.material = finish(m.material as THREE.Material, this.blade, 0.85); });
       this.root.add(this.weapon.group);
     }
     this.dead = p.alive ? 0 : Math.min(1, this.dead + dt * 1.7);
