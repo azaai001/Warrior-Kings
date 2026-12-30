@@ -5,12 +5,12 @@ export const POINT_NAMES: Record<string, string> = { A: 'the Smithy', B: 'the He
 export const REASONS = ['The keg went up', 'Defenders eliminated', 'Attackers eliminated', 'Time ran out', 'Keg defused'] as const;
 export const say = {
   brief: (mode: ModeId, attacking: boolean) => ({
-    tdm: 'Team Deathmatch. The first house to forty kills wins.', ffa: 'Free for all. Trust no one. The first to twenty kills wins.', dom: 'Domination. Hold the smithy, the hearth and the stables.',
+    tdm: 'Warriors of Benin, this is London. The first side to forty kills wins.', ffa: 'Free for all. Win your own glory. The first to twenty kills wins.', dom: 'Domination. Hold the smithy, the hearth and the stables.',
     snd: attacking ? 'You carry the powder keg. Plant it at A or B.' : 'Defend A and B. Do not let them plant the keg.',
   })[mode],
   live: 'To arms!',
   minute: 'One minute remains.',
-  capture: (team: number, point: string) => `${TEAM_NAMES[team as 0 | 1]} holds ${POINT_NAMES[point]}.`,
+  capture: (team: number, point: string) => `The ${TEAM_NAMES[team as 0 | 1]} hold ${POINT_NAMES[point]}.`,
   plant: (site: string) => `The keg is planted at ${site}. The fuse is burning.`,
   round: (won: boolean, reason: string) => `${reason}. ${won ? 'The round is ours.' : 'The round is lost.'}`,
   end: (result: 'won' | 'lost' | 'tie') => ({ won: 'Victory!', lost: 'Defeat.', tie: 'A stalemate.' })[result],

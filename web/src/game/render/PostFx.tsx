@@ -3,6 +3,7 @@ import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three
 import { BlendFunction, Effect, ToneMappingMode } from 'postprocessing';
 import { useMemo } from 'react';
 import { HalfFloatType, Uniform } from 'three';
+import { LensEffect, lens } from './lens';
 import type { Quality } from '../client/store';
 
 /**
@@ -34,6 +35,7 @@ export const grade = { effect: null as GradeEffect | null, hurt(v: number) { if 
 
 export function PostFx({ quality }: { quality: Quality }) {
   const effect = useMemo(() => (grade.effect = new GradeEffect()), []);
+  const glass = useMemo(() => (lens.effect = new LensEffect()), []);
   // Low skips bloom and anti-aliasing passes but keeps tone mapping and the grade: they define the look.
   return quality === 'low' ? (
     <EffectComposer multisampling={0} frameBufferType={HalfFloatType}>
@@ -46,6 +48,7 @@ export function PostFx({ quality }: { quality: Quality }) {
       <Bloom mipmapBlur intensity={0.55} luminanceThreshold={1.05} luminanceSmoothing={0.3} levels={6} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <SMAA />
+      <primitive object={glass} />
       <primitive object={effect} />
       <Vignette offset={0.26} darkness={0.62} />
     </EffectComposer>

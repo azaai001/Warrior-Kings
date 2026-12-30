@@ -3,16 +3,17 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { COMBO, COUNTER, HEAVY, SWING, type Actor, type Weapon } from '../sim/world';
+import { BREECH, MAGAZINE, RELOADS, between, type HandKey } from '@/game/character/moves';
 import { barrel, gun, type Guns } from './arms';
 import { sameSkin, woundable, Wounds, type Strike } from './gore';
 import { lighter, simplifierReady } from './lod';
 import { sameLight, ENV, lit, litAll } from './bake';
 import { at, drift, lathe, SCANS } from './paint';
 import { strawTexture } from './straw';
-import { face, idiaMask, warMask } from './sculpt';
+import { idiaMask, warMask } from './sculpt';
+import { B, OUTFITS, cloths, deepSkin, neckOf, sew, trim } from './tailor';
 import { bannerCloth, currentLook, dropBanner, finish, painted } from '@/economy/dress';
 import { cosmeticKey } from '@/economy/store';
 
@@ -40,139 +41,22 @@ function halves(t: THREE.DataTexture) {
   ENV.sky.setRGB(sum[0][0] / sum[0][3], sum[0][1] / sum[0][3], sum[0][2] / sum[0][3], THREE.LinearSRGBColorSpace); ENV.land.setRGB(sum[1][0] / sum[1][3], sum[1][1] / sum[1][3], sum[1][2] / sum[1][3], THREE.LinearSRGBColorSpace);
 }
 
-type W = Record<string, number>;
-const B = { hips: 'DEF-hips', s1: 'DEF-spine.001', s2: 'DEF-spine.002', s3: 'DEF-spine.003', neck: 'DEF-neck', head: 'DEF-head', uL: 'DEF-upper_arm.L', fL: 'DEF-forearm.L', hL: 'DEF-hand.L', uR: 'DEF-upper_arm.R', fR: 'DEF-forearm.R', hR: 'DEF-hand.R', tL: 'DEF-thigh.L', cL: 'DEF-shin.L', pL: 'DEF-foot.L', tR: 'DEF-thigh.R', cR: 'DEF-shin.R', pR: 'DEF-foot.R' } as const;
-type Slot = 'cloth' | 'coral' | 'skin' | 'metal' | 'hide';
-const SLOTS: Slot[] = ['cloth', 'coral', 'skin', 'metal', 'hide'];
-interface Ring { p: [number, number, number]; rx: number; rz: number; w: W }
-
-/** Costumes are lofted round the warrior's own skeleton, then posed by his animations. */
-class Tailor {
-  private g = new Map<Slot, THREE.BufferGeometry[]>();
-  constructor(private bones: string[]) {}
-  loft(slot: Slot, rings: Ring[], color: string, o: { seg?: number; fold?: (a: number, t: number) => number; tint?: (a: number, t: number) => string | null; cap?: boolean; sub?: number; arc?: [number, number] } = {}) {
-    const seg = o.seg ?? 20, sub = o.sub ?? 3, R: Ring[] = [], [a0, a1] = o.arc ?? [0, Math.PI * 2], cr = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3);
-    for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < sub; k++) { const t = k / sub, A = rings[Math.max(0, i - 1)], P = rings[i], C = rings[i + 1], D = rings[Math.min(rings.length - 1, i + 2)], w: W = {}; for (const [b, v] of Object.entries(P.w)) w[b] = (w[b] ?? 0) + v * (1 - t); for (const [b, v] of Object.entries(C.w)) w[b] = (w[b] ?? 0) + v * t; R.push({ p: [0, 1, 2].map((q) => cr(A.p[q], P.p[q], C.p[q], D.p[q], t)) as Ring['p'], rx: Math.max(0.001, cr(A.rx, P.rx, C.rx, D.rx, t)), rz: Math.max(0.001, cr(A.rz, P.rz, C.rz, D.rz, t)), w }); }
-    R.push(rings[rings.length - 1]);
-    const pos: number[] = [], uv: number[] = [], col: number[] = [], si: number[] = [], sw: number[] = [], idx: number[] = [], c = new THREE.Color(), T = new THREE.Vector3(), X = new THREE.Vector3(), Z = new THREE.Vector3(), v = new THREE.Vector3(); let len = 0;
-    R.forEach((r, j) => {
-      const a = R[Math.max(0, j - 1)].p, b = R[Math.min(R.length - 1, j + 1)].p; T.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); if (j) len += Math.hypot(r.p[0] - R[j - 1].p[0], r.p[1] - R[j - 1].p[1], r.p[2] - R[j - 1].p[2]);
-      if (T.y > 0) T.negate(); Z.set(0, 0, 1).addScaledVector(T, -T.z).normalize(); X.crossVectors(Z, T).normalize().negate(); if (X.x < 0) X.negate();
-      const t = j / (R.length - 1), e = Object.entries(r.w).sort((p, q) => q[1] - p[1]).slice(0, 4), sum = e.reduce((p, q) => p + q[1], 0);
-      for (let i = 0; i <= seg; i++) { const q = a0 + (i / seg) * (a1 - a0), f = o.fold ? o.fold(q, t) : 1; v.set(...r.p).addScaledVector(X, Math.sin(q) * r.rx * f).addScaledVector(Z, Math.cos(q) * r.rz * f); pos.push(v.x, v.y, v.z); uv.push(q * Math.max(0.06, (r.rx + r.rz) / 2), len); c.set(o.tint?.(q, t) ?? color).multiplyScalar(0.62 + 0.38 * Math.min(1, f * f)); col.push(c.r, c.g, c.b); for (let k = 0; k < 4; k++) { si.push(e[k] ? this.bones.indexOf(e[k][0]) : 0); sw.push(e[k] ? e[k][1] / sum : 0); } if (j && i < seg) { const n = j * (seg + 1) + i, m = n - seg - 1; idx.push(m, m + 1, n, n, m + 1, n + 1); } }
-    });
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-    // Make sure faces look outwards whichever way the rings were listed.
-    const [A, D] = [R[0].p, R[R.length - 1].p]; if (A[1] < D[1]) for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
-    g.setIndex(idx); g.computeVertexNormals(); if (!o.arc) this.seam(g, seg, R.length); this.put(slot, g);
-  }
-  private seam(g: THREE.BufferGeometry, seg: number, rows: number) { const n = g.attributes.normal, v = new THREE.Vector3(); for (let j = 0; j < rows; j++) { const a = j * (seg + 1), b = a + seg; v.set(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); } }
-  /** A rigid piece fixed to one bone. */
-  rigid(slot: Slot, src: THREE.BufferGeometry, color: string, bone: string, m?: THREE.Matrix4) {
-    const g = src.clone(); if (m) g.applyMatrix4(m); const n = g.attributes.position.count, c = new THREE.Color(color), i = this.bones.indexOf(bone); if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from({ length: n }, () => [i, 0, 0, 0]).flat(), 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [1, 0, 0, 0]).flat(), 4)); if (!g.index) g.setIndex(Array.from({ length: n }, (_, k) => k)); this.put(slot, g);
-  }
-  private put(s: Slot, g: THREE.BufferGeometry) { this.g.set(s, [...(this.g.get(s) ?? []), g]); }
-  /** Points that belong to no visible triangle end up without a direction; give them one. */
-  private mend(g: THREE.BufferGeometry) { const n = g.attributes.normal; for (let i = 0; i < n.count; i++) if (!(n.getX(i) ** 2 + n.getY(i) ** 2 + n.getZ(i) ** 2 > 0.25)) n.setXYZ(i, 0, 1, 0); return g; }
-  build() { const used = SLOTS.filter((s) => this.g.has(s)), g = mergeGeometries(used.map((s) => mergeGeometries(this.g.get(s)!)!), true)!; g.groups.forEach((q, i) => { q.materialIndex = SLOTS.indexOf(used[i]); }); return this.mend(g); }
-}
-
-interface Outfit { head: string; skin: string; scale?: [number, number]; make(t: Tailor, skin: string): void }
-const Y = -0.085;
-const torso = (t: Tailor, slot: Slot, c: string, k = 1, o: Parameters<Tailor['loft']>[3] = {}, low = 0.9) => t.loft(slot, [
-  { p: [0, 1.545, -0.06], rx: 0.075 * k, rz: 0.075 * k, w: { [B.neck]: 1, [B.s3]: 1 } }, { p: [0, 1.505, -0.07], rx: 0.17 * k, rz: 0.1 * k, w: { [B.s3]: 1 } }, { p: [0, 1.44, -0.08], rx: 0.235 * k, rz: 0.125 * k, w: { [B.s3]: 1 } }, { p: [0, 1.34, Y], rx: 0.236 * k, rz: 0.142 * k, w: { [B.s3]: 1 } }, { p: [0, 1.2, Y], rx: 0.205 * k, rz: 0.137 * k, w: { [B.s2]: 1 } }, { p: [0, 1.06, Y], rx: 0.185 * k, rz: 0.132 * k, w: { [B.s1]: 1 } }, { p: [0, 0.96, Y], rx: 0.198 * k, rz: 0.142 * k, w: { [B.hips]: 1 } }, { p: [0, low, Y], rx: 0.206 * k, rz: 0.15 * k, w: { [B.hips]: 1 } }], c, { seg: 28, ...o });
-function sleeve(t: Tailor, slot: Slot, c: string, k: number, end: 'wrist' | 'elbow' | 'shoulder', o: Parameters<Tailor['loft']>[3] = {}) {
-  for (const s of [1, -1]) { const [U, F] = s > 0 ? [B.uL, B.fL] : [B.uR, B.fR], r: Ring[] = [{ p: [s * 0.15, 1.44, -0.08], rx: 0.062 * k, rz: 0.08 * k, w: { [B.s3]: 1 } }, { p: [s * 0.25, 1.432, -0.085], rx: 0.068 * k, rz: 0.082 * k, w: { [B.s3]: 1, [U]: 0.6 } }, { p: [s * 0.322, 1.37, -0.088], rx: 0.062 * k, rz: 0.074 * k, w: { [U]: 1 } }, { p: [s * 0.36, 1.29, -0.08], rx: 0.057 * k, rz: 0.062 * k, w: { [U]: 1 } }]; if (end !== 'shoulder') r.push({ p: [s * 0.386, 1.185, -0.072], rx: 0.05 * k, rz: 0.053 * k, w: { [U]: 1, [F]: 1 } }); if (end === 'wrist') r.push({ p: [s * 0.4, 1.08, -0.055], rx: 0.048 * k, rz: 0.05 * k, w: { [F]: 1 } }, { p: [s * 0.415, 0.955, -0.028], rx: 0.037 * k, rz: 0.041 * k, w: { [F]: 1 } }); t.loft(slot, r, c, { seg: 14, ...o }); }
-}
-function hands(t: Tailor, skin: string) {
-  for (const s of [1, -1]) { const H = s > 0 ? B.hL : B.hR, w = { [H]: 1 }, x = s * 0.42; t.loft('skin', [{ p: [s * 0.413, 0.975, -0.032], rx: 0.028, rz: 0.03, w: { [s > 0 ? B.fL : B.fR]: 1 } }, { p: [x, 0.93, -0.022], rx: 0.026, rz: 0.031, w }, { p: [x, 0.88, -0.014], rx: 0.02, rz: 0.043, w }, { p: [x, 0.845, -0.01], rx: 0.018, rz: 0.043, w }, { p: [x, 0.832, -0.01], rx: 0.004, rz: 0.03, w }], skin, { seg: 12 });
-    for (let f = 0; f < 4; f++) { const z = 0.024 - f * 0.021, l = [0.92, 1.05, 1, 0.82][f]; t.loft('skin', [{ p: [x, 0.846, z], rx: 0.0095, rz: 0.0095, w }, { p: [x - s * 0.006, 0.846 - 0.036 * l, z], rx: 0.0092, rz: 0.0092, w }, { p: [x - s * 0.026, 0.846 - 0.055 * l, z + 0.001], rx: 0.0085, rz: 0.0085, w }, { p: [x - s * 0.043, 0.846 - 0.045 * l, z + 0.002], rx: 0.0075, rz: 0.0075, w }, { p: [x - s * 0.047, 0.846 - 0.036 * l, z + 0.002], rx: 0.002, rz: 0.002, w }], skin, { seg: 7, sub: 2 }); }
-    t.loft('skin', [{ p: [x, 0.905, 0.008], rx: 0.013, rz: 0.013, w }, { p: [x - s * 0.012, 0.878, 0.034], rx: 0.0115, rz: 0.0115, w }, { p: [x - s * 0.022, 0.85, 0.04], rx: 0.01, rz: 0.01, w }, { p: [x - s * 0.026, 0.838, 0.04], rx: 0.002, rz: 0.002, w }], skin, { seg: 8, sub: 2 }); }
-}
-function legs(t: Tailor, slot: Slot, c: string, k: number, low = 0.1) {
-  for (const s of [1, -1]) { const [T, C, P] = s > 0 ? [B.tL, B.cL, B.pL] : [B.tR, B.cR, B.pR], r = ([{ p: [s * 0.1, 0.94, Y], rx: 0.1 * k, rz: 0.125 * k, w: { [B.hips]: 1, [T]: 1 } }, { p: [s * 0.15, 0.82, -0.09], rx: 0.095 * k, rz: 0.108 * k, w: { [T]: 1 } }, { p: [s * 0.18, 0.66, -0.1], rx: 0.078 * k, rz: 0.088 * k, w: { [T]: 1 } }, { p: [s * 0.205, 0.52, -0.105], rx: 0.062 * k, rz: 0.07 * k, w: { [T]: 1, [C]: 1 } }, { p: [s * 0.225, 0.38, -0.118], rx: 0.06 * k, rz: 0.069 * k, w: { [C]: 1 } }, { p: [s * 0.248, 0.2, -0.128], rx: 0.043 * k, rz: 0.05 * k, w: { [C]: 1 } }, { p: [s * 0.258, low, -0.13], rx: 0.04 * k, rz: 0.047 * k, w: { [C]: 1, [P]: 1 } }] as Ring[]).filter((q) => q.p[1] >= low - 0.001); t.loft(slot, r, c, { seg: 16 }); }
-}
-/** Shoes, boots or bare feet: a shape along the foot. */
-function feet(t: Tailor, slot: Slot, c: string, k = 1, high = 0) {
-  for (const s of [1, -1]) { const P = s > 0 ? B.pL : B.pR, w = { [P]: 1 }, sole = new THREE.SphereGeometry(1, 16, 10); { const p = sole.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setY(i, Math.max(-0.62, p.getY(i) * (1 - 0.42 * z))); } sole.computeVertexNormals(); } t.rigid(slot, sole, c, P, at(s * 0.268, 0.038, -0.045, 0, s * 0.1, 0, [0.047 * k, 0.05 * k, 0.138 * k]));
-    t.loft(slot, [...(high ? [{ p: [s * 0.23, high, -0.118], rx: 0.071 * k, rz: 0.08 * k, w: { [s > 0 ? B.cL : B.cR]: 1 } } as Ring, { p: [s * 0.248, 0.2, -0.128], rx: 0.055 * k, rz: 0.062 * k, w: { [s > 0 ? B.cL : B.cR]: 1 } } as Ring] : []), { p: [s * 0.256, 0.12, -0.13], rx: 0.044 * k, rz: 0.051 * k, w }, { p: [s * 0.26, 0.055, -0.12], rx: 0.046 * k, rz: 0.064 * k, w }, { p: [s * 0.26, 0.01, -0.115], rx: 0.044 * k, rz: 0.066 * k, w }], c, { seg: 14 }); }
-}
-/** Wrapped cloth from the waist or chest down, following the thighs. */
-function wrapper(t: Tailor, c: string, top: number, bottom: number, k: number, tint?: (a: number, q: number) => string | null, slot: Slot = 'cloth') {
-  const R: Ring[] = [], n = 7; for (let i = 0; i <= n; i++) { const q = i / n, y = top + (bottom - top) * q, low = THREE.MathUtils.clamp((0.95 - y) / 0.5, 0, 1); R.push({ p: [0, y, Y - 0.01 * q], rx: (y > 1.25 ? 0.24 : 0.2 + 0.075 * low + 0.02 * q) * k, rz: (y > 1.25 ? 0.147 : 0.15 + 0.06 * low + 0.02 * q) * k, w: y > 1.25 ? { [B.s3]: 1 } : y > 1.02 ? { [B.s2]: 1 } : { [B.hips]: 1.1 - low * 0.75, [B.tL]: low * 0.42, [B.tR]: low * 0.42 } }); }
-  t.loft(slot, R, c, { seg: 56, sub: 6, tint, fold: (a, q) => 1 + q * (0.035 * Math.sin(a * 9) + 0.025 * Math.sin(a * 17 + 2)) });
-}
-const bands = (c: string[], n: number) => (a: number, q: number) => { const k = Math.floor(q * n * 6) % 6; return k === 0 ? c[0] : k === 1 && Math.floor(a * 7) % 2 ? c[1] : null; };
-const CORAL = '#c2301c', GOLD = '#d29a3e';
-/** Stacked bead strings, from the shoulders up to the chin when `high`. */
-function collar(t: Tailor, high: boolean, n = high ? 9 : 4) { for (let i = 0; i < n; i++) { const q = i / (n - 1), y = 1.475 + q * (high ? 0.145 : 0.05); t.loft('coral', [0.011, 0, -0.011].map((o, j) => ({ p: [0, y + o, -0.055 + q * 0.012] as Ring['p'], rx: (high ? 0.112 : 0.135) - q * (high ? 0.03 : 0.045) + (j === 1 ? 0.012 : 0), rz: (high ? 0.106 : 0.125) - q * (high ? 0.018 : 0.04) + (j === 1 ? 0.012 : 0), w: { [i > n * 0.5 ? B.neck : B.s3]: 1 } })), CORAL, { seg: 26, sub: 2 }); } }
-function strands(t: Tailor, n: number) { for (let i = 0; i < n; i++) { const r = 0.12 + i * 0.022, g = new THREE.TorusGeometry(r, 0.0085, 7, 40), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), d = Math.max(0, -y) / r; p.setXYZ(k, x, 1.43 + (y < 0 ? y * (1.25 + i * 0.22) : y * 0.45), -0.075 + p.getZ(k) + (0.105 + 0.04 * d) * Math.sqrt(Math.max(0, 1 - (x / 0.25) ** 2)) + (y > 0 ? -0.12 * (y / r) : 0.012)); } g.computeVertexNormals(); t.rigid('coral', g, i % 3 === 1 ? '#8e2414' : CORAL, B.s3); } }
-function bangles(t: Tailor, c: string, n: number, slot: Slot = 'metal') { for (const s of [1, -1]) for (let i = 0; i < n; i++) t.rigid(slot, new THREE.TorusGeometry(0.045, 0.009, 7, 20), c, s > 0 ? B.fL : B.fR, at(s * (0.411 - i * 0.003), 0.985 + i * 0.021, -0.035 - i * 0.004, Math.PI / 2 - 0.2)); }
-const helmet = () => lathe([[0.001, 0.155], [0.03, 0.152], [0.07, 0.137], [0.1, 0.1], [0.113, 0.05], [0.117, 0.005], [0.135, -0.012], [0.172, -0.035], [0.17, -0.041], [0.116, -0.012]], 30);
-const uniform = (coat: string, trousers: string, pale: string, rank: boolean): Outfit['make'] => (t, skin) => {
-  torso(t, 'cloth', coat, 1.03); wrapper(t, coat, 0.98, 0.72, 1.09); sleeve(t, 'cloth', coat, 1.12, 'wrist'); legs(t, 'cloth', trousers, 1.06, 0.2); feet(t, 'hide', '#1c1411', 1.06, 0.36); hands(t, skin);
-  t.loft('cloth', [{ p: [0, 1.6, -0.045], rx: 0.066, rz: 0.068, w: { [B.neck]: 1 } }, { p: [0, 1.53, -0.06], rx: 0.078, rz: 0.08, w: { [B.s3]: 1 } }], rank ? '#8e1e18' : coat, { seg: 18 });
-  t.loft('hide', [{ p: [0, 1.075, Y], rx: 0.2, rz: 0.146, w: { [B.s1]: 1 } }, { p: [0, 1.02, Y], rx: 0.203, rz: 0.15, w: { [B.s1]: 1 } }], rank ? '#5a2c14' : '#c8b48a', { seg: 24, sub: 1 }); t.rigid('metal', new THREE.BoxGeometry(0.065, 0.05, 0.015), GOLD, B.s1, at(0, 1.048, 0.066));
-  for (let i = 0; i < 6; i++) t.rigid('metal', new THREE.SphereGeometry(0.0085, 8, 6), GOLD, i > 3 ? B.s3 : B.s2, at(0, 1.13 + i * 0.062, 0.063 - Math.abs(i - 3) * 0.004));
-  for (const s of rank ? [1] : [1, -1]) { const g = new THREE.PlaneGeometry(0.045, 0.62, 1, 18), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const q = 0.5 - p.getY(i) / 0.62, x = s * (0.15 - q * 0.25) + p.getX(i), y = 1.48 - q * 0.42; p.setXYZ(i, x, y, Y + 0.158 * Math.sqrt(Math.max(0.05, 1 - (x / 0.26) ** 2)) - (q < 0.12 ? (0.12 - q) * 0.45 : 0)); } g.computeVertexNormals(); t.rigid('hide', g, rank ? '#5a2c14' : '#c8b48a', B.s2); }
-  if (!rank) for (const s of [1, -1]) t.rigid('hide', new THREE.BoxGeometry(0.1, 0.085, 0.055), '#a88e60', B.s1, at(s * 0.105, 1.03, 0.07, 0, s * 0.45)); else for (const s of [1, -1]) t.rigid('metal', new THREE.BoxGeometry(0.12, 0.014, 0.06), GOLD, B.s3, at(s * 0.2, 1.492, -0.08, 0, 0, -s * 0.35));
-  t.rigid('cloth', helmet(), pale, B.head, at(0, 1.768, -0.04, -0.13)); t.rigid('hide', new THREE.TorusGeometry(0.116, 0.007, 6, 30), '#6a4a2a', B.head, at(0, 1.778, -0.04, Math.PI / 2 - 0.13)); t.rigid('metal', lathe([[0.001, 0.05], [0.008, 0.03], [0.014, 0.008], [0.02, 0]], 10), GOLD, B.head, at(0, 1.918, -0.06, -0.13));
-};
-const frock: Outfit['make'] = (t, skin) => {
-  torso(t, 'cloth', '#17161c', 1.03); wrapper(t, '#17161c', 0.98, 0.52, 1.06); sleeve(t, 'cloth', '#17161c', 1.1, 'wrist'); legs(t, 'cloth', '#2c2a30', 1.05, 0.1); feet(t, 'hide', '#0c0a0a'); hands(t, skin);
-  t.loft('cloth', [{ p: [0, 1.605, -0.045], rx: 0.064, rz: 0.068, w: { [B.neck]: 1 } }, { p: [0, 1.545, -0.058], rx: 0.07, rz: 0.076, w: { [B.neck]: 1 } }], '#ece4d4', { seg: 18 });
-  const v = new THREE.BufferGeometry(); v.setAttribute('position', new THREE.Float32BufferAttribute([-0.055, 1.52, 0.035, 0.055, 1.52, 0.035, 0, 1.22, 0.066], 3)); v.setIndex([0, 2, 1]); v.computeVertexNormals(); t.rigid('cloth', v, '#ece4d4', B.s3); for (const s of [1, -1]) t.rigid('cloth', new THREE.BoxGeometry(0.036, 0.26, 0.012), '#0e0d12', B.s3, at(s * 0.052, 1.38, 0.058, -0.1, 0, s * 0.19)); t.rigid('cloth', new THREE.BoxGeometry(0.06, 0.028, 0.02), '#5a1418', B.neck, at(0, 1.545, 0.032));
-};
-const soldier = (head: string, skin: string): Outfit => ({ head, skin, make: uniform('#17213a', '#141a28', '#d8c8a0', false) });
-const OUTFITS: Record<string, Outfit> = {
-  emotan: { head: 'emotan', skin: '#5c3421', scale: [0.84, 0.93], make(t, skin) {
-    torso(t, 'skin', skin, 0.98); sleeve(t, 'skin', skin, 0.93, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 0.95); feet(t, 'skin', skin, 0.94);
-    wrapper(t, '#1f3f8e', 1.36, 0.18, 1.04, bands(['#e0a83a', '#e8d8b0'], 3)); t.loft('cloth', [{ p: [0, 1.4, Y], rx: 0.243, rz: 0.15, w: { [B.s3]: 1 } }, { p: [0, 1.35, Y], rx: 0.252, rz: 0.16, w: { [B.s3]: 1 } }, { p: [0, 1.3, Y], rx: 0.243, rz: 0.152, w: { [B.s3]: 1 } }], '#e0a83a', { seg: 30 }); strands(t, 3); bangles(t, GOLD, 3);
-    t.loft('cloth', [{ p: [0, 1.93, -0.09], rx: 0.004, rz: 0.004, w: { [B.head]: 1 } }, { p: [0, 1.915, -0.09], rx: 0.09, rz: 0.09, w: { [B.head]: 1 } }, { p: [0, 1.85, -0.075], rx: 0.13, rz: 0.13, w: { [B.head]: 1 } }, { p: [0, 1.785, -0.045], rx: 0.112, rz: 0.125, w: { [B.head]: 1 } }, { p: [0, 1.745, -0.04], rx: 0.1, rz: 0.115, w: { [B.head]: 1 } }], '#c8321e', { seg: 30, fold: (a, q) => 1 + 0.05 * Math.sin(a * 4 + q * 9) }); t.rigid('cloth', new THREE.TorusKnotGeometry(0.035, 0.016, 40, 8, 2, 3), '#c8321e', B.head, at(0.055, 1.83, 0.062)); } },
-  idia: { head: 'idia', skin: '#532c18', scale: [0.86, 0.95], make(t, skin) {
-    torso(t, 'skin', skin, 0.97); sleeve(t, 'skin', skin, 0.93, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 0.95); feet(t, 'skin', skin, 0.94);
-    wrapper(t, '#8e1c16', 1.38, 0.12, 1.05, bands([GOLD, '#e8d8b0'], 4)); wrapper(t, CORAL, 1.44, 1.06, 1.09, undefined, 'coral'); collar(t, true); strands(t, 6); bangles(t, CORAL, 6, 'coral');
-    // The tall swept crown of coral that marks an iyoba
-    t.loft('coral', [{ p: [0, 2.09, 0.05], rx: 0.012, rz: 0.012, w: { [B.head]: 1 } }, { p: [0, 2.06, 0.025], rx: 0.042, rz: 0.045, w: { [B.head]: 1 } }, { p: [0, 1.97, -0.04], rx: 0.08, rz: 0.085, w: { [B.head]: 1 } }, { p: [0, 1.86, -0.065], rx: 0.105, rz: 0.115, w: { [B.head]: 1 } }, { p: [0, 1.77, -0.04], rx: 0.1, rz: 0.122, w: { [B.head]: 1 } }, { p: [0, 1.745, -0.035], rx: 0.1, rz: 0.118, w: { [B.head]: 1 } }], CORAL, { seg: 30 }); for (const s of [1, -1]) for (let k = 0; k < 4; k++) t.rigid('coral', new THREE.CapsuleGeometry(0.0075, 0.17, 4, 8), CORAL, B.head, at(s * (0.098 + (k % 2) * 0.008), 1.67, -0.005 - k * 0.022)); } },
-  oba: { head: 'oba', skin: '#633523', scale: [0.93, 0.98], make(t, skin) {
-    torso(t, 'skin', skin, 0.99); sleeve(t, 'skin', skin, 1, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 1); feet(t, 'skin', skin); wrapper(t, '#ece2ca', 1.1, 0.1, 1.13, (_a, q) => (q > 0.95 ? '#c2301c' : null)); wrapper(t, '#a82418', 1.1, 0.52, 1.17, bands([GOLD, GOLD], 2));
-    torso(t, 'coral', CORAL, 1.07, {}, 0.94); sleeve(t, 'coral', CORAL, 1.12, 'elbow'); collar(t, true, 10); strands(t, 8); bangles(t, GOLD, 4); t.rigid('metal', face(40), '#ead9b0', B.hips, at(0.17, 0.96, 0.075, 0, 0.5, 0, 0.62));
-    t.loft('coral', [{ p: [0, 1.875, -0.045], rx: 0.004, rz: 0.004, w: { [B.head]: 1 } }, { p: [0, 1.86, -0.045], rx: 0.06, rz: 0.07, w: { [B.head]: 1 } }, { p: [0, 1.8, -0.04], rx: 0.1, rz: 0.118, w: { [B.head]: 1 } }, { p: [0, 1.745, -0.035], rx: 0.105, rz: 0.124, w: { [B.head]: 1 } }], CORAL, { seg: 28 }); t.rigid('coral', new THREE.SphereGeometry(0.022, 10, 8), '#8e2414', B.head, at(0, 1.89, -0.045)); for (const s of [1, -1]) { t.rigid('coral', new THREE.CapsuleGeometry(0.006, 0.17, 4, 8), CORAL, B.head, at(s * 0.105, 1.86, -0.01, 0, 0, -s * 0.18)); for (let k = 0; k < 3; k++) t.rigid('coral', new THREE.CapsuleGeometry(0.0065, 0.14, 4, 8), CORAL, B.head, at(s * 0.1, 1.68, -0.005 - k * 0.022)); }
-    // Ukhurhe, the rattle staff
-    t.rigid('hide', new THREE.CylinderGeometry(0.014, 0.018, 1.5, 10, 30), '#5a2e16', B.hR, at(-0.445, 0.84, 0.0)); for (let k = 0; k < 14; k++) t.rigid('hide', new THREE.TorusGeometry(0.018, 0.005, 6, 12), '#7a4420', B.hR, at(-0.445, 0.92 + k * 0.045, 0, Math.PI / 2)); t.rigid('metal', new THREE.SphereGeometry(0.035, 12, 10), GOLD, B.hR, at(-0.445, 1.6, 0, 0, 0, 0, [1, 1.4, 1])); } },
-  chief: { head: 'chief', skin: '#6f432c', scale: [0.92, 0.97], make(t, skin) { torso(t, 'skin', skin, 1); sleeve(t, 'skin', skin, 1, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 1); feet(t, 'skin', skin); wrapper(t, '#e2d2ac', 1.12, 0.2, 1.1, bands(['#8e2416', '#1f3f8e'], 3)); t.loft('cloth', [{ p: [0, 1.12, Y], rx: 0.215, rz: 0.158, w: { [B.s1]: 1 } }, { p: [0, 1.07, Y], rx: 0.224, rz: 0.166, w: { [B.s1]: 1 } }, { p: [0, 1.02, Y], rx: 0.215, rz: 0.16, w: { [B.hips]: 1 } }], '#8e2416', { seg: 28 }); collar(t, false); strands(t, 2); bangles(t, CORAL, 2, 'coral'); } },
-  sailor: { head: 'sailor', skin: '#a8745a', scale: [0.93, 0.97], make(t, skin) { torso(t, 'cloth', '#5a1c1a', 1.05); wrapper(t, '#5a1c1a', 1, 0.78, 1.02, bands([GOLD, GOLD], 1)); sleeve(t, 'cloth', '#5a1c1a', 1.35, 'elbow', { fold: (a) => 1 + 0.05 * Math.sin(a * 7), tint: (a) => (Math.sin(a * 7) > 0.55 ? GOLD : null) }); sleeve(t, 'cloth', '#d8c8a8', 1.02, 'wrist'); legs(t, 'cloth', '#2a2230', 1.02); feet(t, 'hide', '#3a2216', 1.05, 0.44); hands(t, skin); t.loft('cloth', [{ p: [0, 1.6, -0.045], rx: 0.105, rz: 0.108, w: { [B.neck]: 1 } }, { p: [0, 1.565, -0.05], rx: 0.115, rz: 0.118, w: { [B.neck]: 1 } }, { p: [0, 1.53, -0.055], rx: 0.085, rz: 0.088, w: { [B.neck]: 1 } }], '#ece4d4', { seg: 60, fold: (a) => 1 + 0.07 * Math.sin(a * 15) }); t.loft('hide', [{ p: [0, 1.07, Y], rx: 0.205, rz: 0.15, w: { [B.s1]: 1 } }, { p: [0, 1.03, Y], rx: 0.208, rz: 0.153, w: { [B.s1]: 1 } }], '#3a2216', { sub: 1 }); t.rigid('metal', new THREE.TorusGeometry(0.13, 0.007, 6, 40), GOLD, B.s3, at(0, 1.42, 0.04, -0.35)); t.loft('cloth', [{ p: [0, 1.88, -0.06], rx: 0.004, rz: 0.004, w: { [B.head]: 1 } }, { p: [0, 1.87, -0.06], rx: 0.1, rz: 0.11, w: { [B.head]: 1 } }, { p: [0, 1.81, -0.05], rx: 0.135, rz: 0.145, w: { [B.head]: 1 } }, { p: [0, 1.775, -0.04], rx: 0.106, rz: 0.125, w: { [B.head]: 1 } }, { p: [0, 1.755, -0.04], rx: 0.106, rz: 0.124, w: { [B.head]: 1 } }], '#1c1a2a', { seg: 26 }); } },
-  envoy: { head: 'envoy', skin: '#bf8a6e', scale: [0.93, 0.98], make: uniform('#1a2440', '#d8c8a0', '#e8dcc0', true) }, officer: { head: 'grey', skin: '#b98f76', scale: [0.94, 0.98], make: uniform('#1a2440', '#1a2030', '#e8dcc0', true) },
-  soldierA: { ...soldier('soldierA', '#c38e6a'), scale: [0.93, 0.97] }, soldierB: { ...soldier('soldierB', '#ce9e81'), scale: [0.93, 0.98] },
-  folk: { head: 'chief', skin: '#6a3e28', scale: [0.9, 0.96], make(t, skin) { torso(t, 'skin', skin, 1); sleeve(t, 'skin', skin, 1, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 1); feet(t, 'skin', skin); wrapper(t, '#1f3f8e', 1.18, 0.16, 1.08, bands(['#e0a83a', '#e8d8b0'], 2)); } },
-  marketer: { head: 'chief', skin: '#73462e', scale: [0.91, 0.97], make(t, skin) { torso(t, 'skin', skin, 1); sleeve(t, 'skin', skin, 1, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 1); feet(t, 'skin', skin); wrapper(t, '#8e2416', 1.1, 0.18, 1.08, bands(['#e8d8b0', '#1f3f8e'], 3)); collar(t, false); bangles(t, CORAL, 2, 'coral'); } },
-  buyer: { head: 'emotan', skin: '#5c3421', scale: [0.84, 0.93], make(t, skin) { torso(t, 'skin', skin, 0.98); sleeve(t, 'skin', skin, 0.93, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 0.95); feet(t, 'skin', skin, 0.94); wrapper(t, '#c8321e', 1.34, 0.16, 1.04, bands(['#e8d8b0', '#e0a83a'], 3)); strands(t, 2); bangles(t, GOLD, 2); t.loft('cloth', [{ p: [0, 1.9, -0.08], rx: 0.01, rz: 0.01, w: { [B.head]: 1 } }, { p: [0, 1.84, -0.07], rx: 0.12, rz: 0.12, w: { [B.head]: 1 } }, { p: [0, 1.76, -0.04], rx: 0.1, rz: 0.11, w: { [B.head]: 1 } }], '#1f3f8e', { seg: 22 }); } },
-  porter: { head: 'chief', skin: '#633820', scale: [0.92, 0.97], make(t, skin) { torso(t, 'skin', skin, 1.02); sleeve(t, 'skin', skin, 1, 'shoulder'); hands(t, skin); legs(t, 'skin', skin, 1); feet(t, 'skin', skin); wrapper(t, '#c4a46a', 1.02, 0.2, 1.05, bands(['#8e3a1c', '#e8d8b0'], 2)); } },
-  elderfolk: { head: 'chief', skin: '#5a3424', scale: [0.9, 0.95], make(t, skin) { torso(t, 'skin', skin, 0.98); sleeve(t, 'skin', skin, 0.98, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 0.98); feet(t, 'skin', skin); wrapper(t, '#e8dcc0', 1.12, 0.14, 1.1, bands(['#8e2416', '#c4a46a'], 2)); collar(t, false); strands(t, 2); } },
-  smithy: { head: 'chief', skin: '#6e4028', scale: [0.93, 0.97], make(t, skin) { torso(t, 'skin', skin, 1.04); sleeve(t, 'skin', skin, 1.02, 'elbow'); hands(t, skin); legs(t, 'skin', skin, 1); feet(t, 'skin', skin); wrapper(t, '#3a2418', 1.06, 0.22, 1.06, bands(['#8e5628', '#c4a46a'], 2)); } },
-  drummer: { head: 'chief', skin: '#6a3c26', scale: [0.91, 0.96], make(t, skin) { torso(t, 'skin', skin, 1); sleeve(t, 'skin', skin, 1, 'wrist'); hands(t, skin); legs(t, 'skin', skin, 1); feet(t, 'skin', skin); wrapper(t, '#e8d8b0', 1.08, 0.18, 1.06, bands(['#c8321e', '#1f3f8e'], 2)); bangles(t, CORAL, 1, 'coral'); } },
-  'delegate-elder': { head: 'elder', skin: '#ae755a', scale: [0.95, 0.96], make: frock }, 'delegate-envoy': { head: 'envoy', skin: '#bf8a6e', scale: [0.93, 0.98], make: frock }, 'delegate-grey': { head: 'grey', skin: '#b98f76', scale: [0.96, 0.95], make: frock }, 'delegate-soldierA': { head: 'soldierA', skin: '#c38e6a', scale: [0.92, 0.97], make: frock },
-};
-
 /** Builds and caches everything a figure needs; `body` hands out animated copies. */
 export class Wardrobe {
   private cut = new Map<string, THREE.BufferGeometry>(); private mats: THREE.Material[]; private skin: (m: THREE.MeshStandardMaterial) => THREE.MeshStandardMaterial; private tints = new Map<string, THREE.Material>(); readonly bones: string[]; readonly gold: THREE.MeshStandardMaterial; readonly bronze: THREE.MeshStandardMaterial; readonly bind = new Map<string, THREE.Matrix4>();
   constructor(readonly a: StoryAssets) {
     const sk = this.find(a.warrior.scene, 'Warrior').skeleton; this.bones = sk.bones.map((b) => b.userData.name ?? b.name); sk.bones.forEach((_, i) => this.bind.set(this.bones[i], sk.boneInverses[i]));
     // The warrior's face is painted very red; bring skin (only) back to a deep brown.
-    const body = this.find(a.warrior.scene, 'Warrior'), box = (body.geometry.computeBoundingBox(), body.geometry.boundingBox!), neck = box.min.y + (box.max.y - box.min.y) * 0.815;
-    this.skin = (m) => { m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHead;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvHead = step(${neck.toFixed(4)}, position.y);`); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHead;').replace('#include <map_fragment>', `#include <map_fragment>
-        { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.4, 0.5, 0.1)); diffuseColor.rgb = mix(c, l * vec3(1.05, 0.53, 0.3), vHead * smoothstep(1.5, 2.6, c.r / (c.g + 0.004)) * 0.85); }`); }; m.customProgramCacheKey = () => 'warrior-skin'; return m; };
+    const body = this.find(a.warrior.scene, 'Warrior'), box = (body.geometry.computeBoundingBox(), body.geometry.boundingBox!), neck = neckOf(box);
+    this.skin = (m) => deepSkin(m, neck);
     this.skin(body.material as THREE.MeshStandardMaterial); woundable(body.material as THREE.Material); for (const h of a.heads.values()) (Array.isArray(h.material) ? h.material : [h.material]).forEach(woundable);
-    const rep = (t: THREE.Texture, r: number) => { const c = t.clone(); c.repeat.set(r, r); return c; }, two = { vertexColors: true, side: THREE.DoubleSide } as const;
-    this.mats = [new THREE.MeshStandardMaterial({ ...two, roughness: 0.92, normalMap: rep(a.hide, 5), normalScale: new THREE.Vector2(0.45, 0.45) }), new THREE.MeshStandardMaterial({ ...two, roughness: 0.42, normalMap: rep(a.beads, 9), normalScale: new THREE.Vector2(1.8, 1.8), aoMap: rep(a.beadsArm, 9) }), new THREE.MeshStandardMaterial({ ...two, roughness: 0.55 }), new THREE.MeshStandardMaterial({ ...two, roughness: 0.32, metalness: 0.85 }), new THREE.MeshStandardMaterial({ ...two, roughness: 0.55, normalMap: rep(a.hide, 3) })]; this.mats.forEach(woundable);
+    this.mats = cloths(a); this.mats.forEach(woundable);
     this.gold = new THREE.MeshStandardMaterial({ color: '#e0a63a', metalness: 0.95, roughness: 0.27, side: THREE.DoubleSide, envMapIntensity: 1.6 }); this.bronze = new THREE.MeshStandardMaterial({ color: '#8e5628', metalness: 0.9, roughness: 0.38, side: THREE.DoubleSide, envMapIntensity: 1.4 }); lit(this.gold); lit(this.bronze);
   }
   find(root: THREE.Object3D, name: string) { let m: THREE.SkinnedMesh | undefined; root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh && (o.userData.name ?? o.name) === name) m = o as THREE.SkinnedMesh; }); if (!m) throw new Error(`warrior.glb has no ${name}`); return m; }
   outfit(look: string) { return OUTFITS[look]; }
-  costume(look: string) { let g = this.cut.get(look); if (!g) { const t = new Tailor(this.bones); OUTFITS[look].make(t, OUTFITS[look].skin); this.cut.set(look, (g = t.build())); } return { geometry: g, materials: this.mats }; }
-  trim() { let g = this.cut.get('trim'); if (!g) { const t = new Tailor(this.bones); for (let i = 0; i < 5; i++) t.rigid('coral', new THREE.TorusGeometry(0.135 - i * 0.008, 0.0125, 8, 36), CORAL, B.neck, at(0, 1.51 + i * 0.02, -0.06, Math.PI / 2 - 0.12)); for (let i = 0; i < 4; i++) { const h = new THREE.TorusGeometry(0.17 + i * 0.03, 0.0105, 7, 40, Math.PI); t.rigid('coral', h, i % 2 ? '#e8862a' : CORAL, B.s3, at(0, 1.5, 0.045 + i * 0.006, 0.22, 0, Math.PI, [1, 1.05, 1])); } for (const s of [1, -1]) for (let i = 0; i < 4; i++) t.rigid('coral', new THREE.TorusGeometry(0.075, 0.0105, 7, 24), CORAL, s > 0 ? B.fL : B.fR, at(s * (0.411 - i * 0.003), 0.985 + i * 0.022, -0.035, Math.PI / 2 - 0.2)); this.cut.set('trim', (g = t.build())); } return { geometry: g, materials: this.mats }; }
+  costume(look: string) { let g = this.cut.get(look); if (!g) this.cut.set(look, (g = sew(this.bones, look))); return { geometry: g, materials: this.mats }; }
+  trim() { let g = this.cut.get('trim'); if (!g) this.cut.set('trim', (g = trim(this.bones))); return { geometry: g, materials: this.mats }; }
   tint(src: THREE.MeshStandardMaterial, color: string) { const k = color; let m = this.tints.get(k); if (!m) { const c = woundable(this.skin(src.clone())); c.color.set(color); this.tints.set(k, (m = c)); } return m; }
 }
 
@@ -187,7 +71,14 @@ function shouldered(clips: THREE.AnimationClip[]): Pose {
     const f = (t as unknown as { createInterpolant(r?: unknown): { evaluate(t: number): ArrayLike<number> } }).createInterpolant(); return [{ bone: nodeName, prop: propertyName, v: Array.from(f.evaluate(c.duration * 0.35)) }]; }));
 }
 
-const AX = new THREE.Vector3(), V = new THREE.Vector3(), Q0 = new THREE.Quaternion(), E0 = new THREE.Euler();
+/** Both hands on a gun held across the body, for the arms alone: the running clip leaves it dangling from one. */
+let across: Pose | undefined;
+function carried(clips: THREE.AnimationClip[]): Pose {
+  if (across) return across; const c = clips.find((q) => q.name === 'Rifle_Idle'); if (!c) return [];
+  return (across = c.tracks.flatMap((t) => { const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(t.name); if (!/shoulder|arm|hand|weapon|rifle/i.test(nodeName) || propertyName === 'scale') return []; return [{ bone: nodeName, prop: propertyName, v: Array.from(t.values.slice(0, t.getValueSize())) }]; }));
+}
+
+const AX = new THREE.Vector3(), V = new THREE.Vector3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), E0 = new THREE.Euler();
 /** One animated person: follows an Actor from the simulation. */
 /** Dress a material and keep what it already knows about light and wounds. */
 const redone = (src: THREE.Material, dress: (m: THREE.Material) => THREE.Material) => sameSkin(src, sameLight(src, dress(src)));
@@ -223,6 +114,9 @@ export class Body {
     this.mixer = new THREE.AnimationMixer(f); for (const c of w.a.warrior.animations) { const q = this.mixer.clipAction(c); this.acts.set(c.name, q); }
     f.traverse((q) => { q.castShadow = q.receiveShadow = true; q.frustumCulled = false; });
     for (const q of shouldered(w.a.warrior.animations)) { const b = f.getObjectByName(q.bone); if (b) this.stance.push([b, q.prop === 'position' ? new THREE.Vector3(...q.v) : new THREE.Quaternion(...q.v)]); }
+    for (const q of carried(w.a.warrior.animations)) { const b = f.getObjectByName(q.bone); if (b) this.carry.push([b, q.prop === 'position' ? new THREE.Vector3(...q.v) : new THREE.Quaternion(...q.v)]); }
+    const bone = (n: string) => main.skeleton.bones[w.bones.indexOf(n)]; this.joints = { hips: bone(B.hips), spine: bone(B.s1), arm: bone(B.uL), fore: bone(B.fL), hand: bone(B.hL) };
+    this.palm.set(0.386, 0.82, -0.008).applyMatrix4(main.skeleton.boneInverses[w.bones.indexOf(B.hL)]);
     litAll(f); f.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh) this.detail.push([m, m.geometry, a.kind === 'hero' ? m.geometry : lighter(m.geometry)]); }); this.play('Idle', 1, 0); this.mixer.setTime((a.id * 0.77) % 2);
   }
   /** Fix something modelled in body space to a bone. */
@@ -254,9 +148,41 @@ export class Body {
   aiming = false; private stance: [THREE.Object3D, THREE.Vector3 | THREE.Quaternion][] = []; private raised = 0; private hold = 0;
   /** Bring the rifle to the shoulder over whatever the legs are doing, and keep it there for a moment after a shot. */
   private raise(dt: number) {
-    const a = this.a, gun = a.weapon === 'rifle' || a.weapon === 'assault'; this.hold = a.act === 'fire' ? 0.6 : Math.max(0, this.hold - dt);
-    const want = gun && a.act !== 'dead' && a.act !== 'dodge' && (this.aiming || a.act === 'aim' || this.hold > 0) ? 1 : 0; this.raised += (want - this.raised) * Math.min(1, dt * (a.act === 'fire' ? 40 : want ? 14 : 7)); if (this.raised < 0.01) return;
-    const seen = new Set<THREE.Object3D>(); for (const [b, v] of this.stance) { if (!seen.has(b)) { seen.add(b); this.moved.push([b, b.position.clone(), b.quaternion.clone()]); } if (v instanceof THREE.Quaternion) b.quaternion.slerp(v, this.raised); else b.position.lerp(v, this.raised); }
+    const a = this.a, gun = a.weapon === 'rifle' || a.weapon === 'assault'; this.held += ((gun && this.now === 'Run' && a.act !== 'dodge' && a.act !== 'dead' ? 0.9 : 0) - this.held) * Math.min(1, dt * 9); if (this.held > 0.01) this.pose(this.carry, this.held); this.hold = a.act === 'fire' ? 0.6 : Math.max(0, this.hold - dt);
+    const want = gun && a.act !== 'dead' && a.act !== 'dodge' && this.reload < 0 && (this.aiming || a.act === 'aim' || this.hold > 0) ? 1 : 0; this.raised += (want - this.raised) * Math.min(1, dt * (a.act === 'fire' ? 40 : want ? 14 : 7)); if (this.raised < 0.01) return;
+    this.pose(this.stance, this.raised);
+  }
+  private carry: [THREE.Object3D, THREE.Vector3 | THREE.Quaternion][] = []; private held = 0;
+  private pose(to: [THREE.Object3D, THREE.Vector3 | THREE.Quaternion][], k: number) {
+    const seen = new Set<THREE.Object3D>(); for (const [b, v] of to) { if (!seen.has(b)) { seen.add(b); this.keep(b); } if (v instanceof THREE.Quaternion) b.quaternion.slerp(v, k); else b.position.lerp(v, k); }
+  }
+  /** Remember a bone as the clip left it, before bending it further. */
+  private keep(b: THREE.Object3D) { this.moved.push([b, b.position.clone(), b.quaternion.clone()]); }
+  private joints!: { hips: THREE.Object3D; spine: THREE.Object3D; arm: THREE.Object3D; fore: THREE.Object3D; hand: THREE.Object3D }; private palm = new THREE.Vector3(); private side = 0; private back = 1;
+  /** Turn a bone in the world. */
+  private twist(b: THREE.Object3D, by: THREE.Quaternion) { b.parent!.getWorldQuaternion(Q1); b.quaternion.premultiply(Q1.clone().invert().multiply(by).multiply(Q1)); b.updateMatrixWorld(true); }
+  /** Going sideways, the hips and legs turn towards the way of travel and the shoulders stay on the fight. */
+  private strafe(dt: number, v: number) {
+    const a = this.a, s = Math.sin(this.yaw), c = Math.cos(this.yaw), on = -s * a.vx - c * a.vz, across = -c * a.vx + s * a.vz; if (v > 0.35) this.back = on < (this.back > 0 ? -0.3 : 0.1) ? -1 : 1;
+    const want = v > 0.35 && a.act !== 'dead' && a.act !== 'dodge' ? THREE.MathUtils.clamp(Math.atan2(across * this.back, Math.abs(on) + 0.001), -1.1, 1.1) * 0.85 : 0; this.side += (want - this.side) * Math.min(1, dt * 9); if (Math.abs(this.side) < 0.02) return;
+    const { hips, spine } = this.joints; this.keep(hips); this.keep(spine); this.root.updateWorldMatrix(true, true); this.twist(hips, Q0.setFromAxisAngle(AX.set(0, 1, 0), this.side)); this.twist(spine, Q0.setFromAxisAngle(AX.set(0, 1, 0), -this.side * 0.92));
+  }
+  /** How far the hero's reload has come, 0..1, or -1. */
+  reload = -1;
+  /** The left hand leaves the gun, fetches a magazine or a cartridge from the belt, and comes back. */
+  private refill() {
+    const k = this.a.weapon, g = this.gear[k], mag = this.gear.assault?.getObjectByName('magazine'), t = this.reload; if (t < 0 || !g || (k !== 'assault' && k !== 'rifle')) { if (mag) { mag.position.set(0, 0, 0); mag.visible = true; } return; }
+    const { hips, arm, fore, hand } = this.joints, body = this.figure.parent!, inGun = g.children[0]; for (const b of [arm, fore, hand]) this.keep(b); this.root.updateWorldMatrix(true, true);
+    const home = hand.localToWorld(this.palm.clone()), at = ([, space, x = 0, y = 0, z = 0]: HandKey) => space === 'home' ? home.clone() : space === 'gun' ? inGun.localToWorld(new THREE.Vector3(x, y, z)) : new THREE.Vector3(x, y, z).applyQuaternion(body.getWorldQuaternion(Q1)).add(hips.getWorldPosition(new THREE.Vector3()));
+    const [a, b, e] = between(k === 'assault' ? RELOADS.repeater!.left : BREECH, t), to = at(a).lerp(at(b), e), P = [0, 1, 2, 3].map(() => new THREE.Vector3());
+    for (let i = 0; i < 2; i++) { // shoulder and elbow, twice, since the palm turns with the arm
+      arm.getWorldPosition(P[0]); fore.getWorldPosition(P[1]); hand.getWorldPosition(P[2]); const wrist = to.clone().sub(hand.localToWorld(P[3].copy(this.palm))).add(P[2]), l1 = P[0].distanceTo(P[1]), l2 = P[1].distanceTo(P[2]), way = wrist.clone().sub(P[0]), d = THREE.MathUtils.clamp(way.length(), 0.12, (l1 + l2) * 0.995); way.normalize();
+      const near = (l1 * l1 - l2 * l2 + d * d) / (2 * d), pole = P[1].clone().sub(P[0]).add(new THREE.Vector3(0, -0.12, 0)); pole.addScaledVector(way, -pole.dot(way)).normalize();
+      const elbow = P[0].clone().addScaledVector(way, near).addScaledVector(pole, Math.sqrt(Math.max(0, l1 * l1 - near * near)));
+      this.twist(arm, Q0.setFromUnitVectors(P[1].clone().sub(P[0]).normalize(), elbow.clone().sub(P[0]).normalize())); fore.getWorldPosition(P[1]); hand.getWorldPosition(P[2]);
+      this.twist(fore, Q0.setFromUnitVectors(P[2].clone().sub(P[1]).normalize(), P[0].clone().addScaledVector(way, d).sub(P[1]).normalize()));
+    }
+    if (mag && k === 'assault') { const out = t > MAGAZINE.out && t < MAGAZINE.in; mag.visible = !(t > MAGAZINE.gone && t < MAGAZINE.fresh); if (out) mag.position.copy(inGun.worldToLocal(hand.localToWorld(P[3].copy(this.palm)))).sub(P[0].set(...MAGAZINE.at)); else mag.position.set(0, 0, 0); }
   }
   private age = 0; private head?: THREE.Object3D;
   /** Breathing drifts in pace and heads wander, so a still crowd never moves in step. */
@@ -278,7 +204,7 @@ export class Body {
     for (const [b, side] of this.arms) { this.moved.push([b, b.position.clone(), b.quaternion.clone()]); b.parent!.updateWorldMatrix(true, false); V.copy(AX).applyQuaternion(b.parent!.getWorldQuaternion(Q0).invert()); b.quaternion.premultiply(Q0.setFromAxisAngle(V, -side * by)); V.set(-side * 0.055, -0.012, 0).applyQuaternion(this.root.getWorldQuaternion(Q0)).applyQuaternion(b.parent!.getWorldQuaternion(Q0).invert()); b.position.add(V); }
   }
   update(dt: number, vanish = 0) {
-    for (const [b, p, q] of this.moved) { b.position.copy(p); b.quaternion.copy(q); } this.moved.length = 0;
+    for (let i = this.moved.length; i--; ) { const [b, p, q] = this.moved[i]; b.position.copy(p); b.quaternion.copy(q); } this.moved.length = 0; // the first kept is the clip's own
     const a = this.a, v = Math.hypot(a.vx, a.vz), to = a.face ?? a.yaw, turn = Math.atan2(Math.sin(to - this.yaw), Math.cos(to - this.yaw)); this.yaw += turn * Math.min(1, dt * 14);
     const along = (-Math.sin(a.yaw) * a.vx - Math.cos(a.yaw) * a.vz) < -0.3 ? -1 : 1;
     if (a.act === 'swing' || a.act === 'wind') { const total = a.kind === 'hero' ? (a.strike === 'heavy' ? HEAVY.dur : a.strike === 'counter' ? COUNTER.dur : COMBO[Math.max(0, a.combo)]?.dur ?? SWING) : a.act === 'wind' ? (a.kind === 'ally' ? 0.22 : a.kind === 'champion' ? 0.72 : 0.46) : a.kind === 'ally' ? 0.68 : 0.74; if (this.now !== 'Sword_Attack' || a.t < dt * 1.5) { this.now = this.now === 'Sword_Attack' ? '' : this.now; this.play('Sword_Attack', (a.act === 'wind' ? 0.55 : 1.5) / total, 0.08, true); } }
@@ -293,6 +219,7 @@ export class Body {
     const lean = a.act === 'dodge' ? 0.28 : a.act === 'wind' ? -0.12 - a.tell * 0.1 : a.act === 'swing' && a.strike === 'cross' ? 0.16 : a.act === 'swing' && (a.strike === 'cleave' || a.strike === 'heavy') ? -0.18 : a.act === 'hit' ? Math.sin(Math.min(1, a.t * 5) * Math.PI) * 0.16 * side : 0;
     this.root.position.set(a.x, 0.12 * k, a.z); this.root.rotation.set(0, this.yaw + Math.PI, 0); this.figure.rotation.set(-side * k * 1.5, a.act === 'swing' && a.strike === 'cross' ? 0.22 : a.act === 'swing' && a.strike === 'slash' ? -0.12 : 0, lean); if (a.act === 'dead' && a.t > 7 && a.kind !== 'hero') this.root.position.y = 0.12 - (a.t - 7) * 0.25;
     this.jolt.multiplyScalar(Math.exp(-7 * dt)); this.figure.rotation.x += this.jolt.y; this.figure.rotation.z -= this.jolt.x; if (this.hurts.any && a.hp >= a.max) this.hurts.heal(); if (a.act !== 'dead') this.pooled = false; this.hurts.update(dt);
+    this.strafe(dt, v); this.refill();
     this.live(dt, a.act === 'idle' && v < 0.3);
     if (a.act !== 'dead' && (a.weapon === 'none' || a.weapon === 'eben')) this.relax(a.look === 'emotan' || a.look === 'idia' || a.look === 'buyer' ? 0.2 : 0.13);
     if (a.act !== 'dead' && (a.gesture ?? 0) > 0.08) this.gesture(a.gesture);

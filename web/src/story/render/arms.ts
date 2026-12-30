@@ -10,7 +10,7 @@ export type GunKind = keyof typeof PARTS;
 /** A gun in the warrior's bind space, for the rifle.R bone. */
 export function gun({ geo, rifle, kit }: Guns, kind: GunKind) {
   const g = new THREE.Group(), turn = new THREE.Group(); g.name = kind; turn.position.set(...GRIP); turn.rotation.y = Math.PI; turn.scale.setScalar(SCALE); g.add(turn);
-  for (const n of PARTS[kind]) { const q = geo.get(n); if (!q) throw new Error(`weapons.glb has no ${n}`); const m = new THREE.Mesh(q, n.endsWith('kit') ? kit : rifle); m.userData.shared = true; turn.add(m); }
+  for (const n of PARTS[kind]) { const q = geo.get(n); if (!q) throw new Error(`weapons.glb has no ${n}`); const m = new THREE.Mesh(q, n.endsWith('kit') ? kit : rifle); m.userData.shared = true; m.name = n.split('|')[0]; turn.add(m); }
   return g;
 }
 /** The end of the barrel in the same space as `gun`. */

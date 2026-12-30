@@ -5,7 +5,7 @@ import type { Loadout, WeaponId } from './weapons';
 
 /** What other people may know about a player. Ammo and exact health stay private to their owner. */
 export interface PublicPlayer {
-  id: number; team: Team; alive: boolean;
+  id: number; team: Team; side: 0 | 1; alive: boolean;
   x: number; y: number; z: number; yaw: number; pitch: number; eye: number;
   vx: number; vz: number; stance: number; grounded: boolean;
   weapon: WeaponId; ads: number; charge: number; swing: number; cleave: boolean; reloading: boolean;
@@ -28,7 +28,7 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 export function publicState(p: Player): PublicPlayer {
   const b = p.body, l = b.slot === 0 ? p.loadout.primary : p.loadout.secondary;
   return {
-    id: p.id, team: p.team, alive: p.alive, x: r3(b.x), y: r3(b.y), z: r3(b.z), yaw: r3(b.yaw), pitch: r3(b.pitch), eye: r3(b.eye), vx: r3(b.vx), vz: r3(b.vz),
+    id: p.id, team: p.team, side: p.side, alive: p.alive, x: r3(b.x), y: r3(b.y), z: r3(b.z), yaw: r3(b.yaw), pitch: r3(b.pitch), eye: r3(b.eye), vx: r3(b.vx), vz: r3(b.vz),
     stance: b.stance, grounded: b.grounded, weapon: l.id, ads: r3(b.ads), charge: r3(b.charge), swing: r3(b.swing), cleave: b.cleave, reloading: b.reloadT > 0,
   };
 }

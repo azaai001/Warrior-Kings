@@ -14,6 +14,8 @@ export interface WeaponModel {
   /** Sight line in weapon space: height, and distance of the eye behind the grip. */
   sight: [number, number];
   melee: boolean; bow: boolean;
+  /** The loose magazine, on guns drawn in full. */
+  magazine?: THREE.Object3D;
   setDraw?: (k: number) => void; nock?: (k: number) => THREE.Vector3;
 }
 type Mat = 'steel' | 'dark' | 'wood' | 'brass' | 'leather' | 'glass' | 'string';
@@ -89,9 +91,10 @@ export function weaponModel(w: WeaponId | GunLoadout, parts: WeaponParts, far = 
   const group = new THREE.Group(), scanned = l.id === 'repeater' || l.id === 'longrifle', bodies = [scanned && far ? `${l.id}_lod` : l.id];
   if (l.id === 'repeater' && !far && l.magazine !== 'drumMagazine') bodies.push('magazine');
   if (l.optic === 'longGlass') bodies.push('scope');
-  for (const n of bodies) for (const m of ['forged', 'rifle', 'kit', 'glass'] as const) { const g = parts.geo.get(`${n}|${m}`); if (g) group.add(new THREE.Mesh(g, parts[m])); }
+  let magazine: THREE.Object3D | undefined;
+  for (const n of bodies) for (const m of ['forged', 'rifle', 'kit', 'glass'] as const) { const g = parts.geo.get(`${n}|${m}`); if (g) { const o = new THREE.Mesh(g, parts[m]); if (n === 'magazine') magazine = o; group.add(o); } }
   for (const { m, g } of d.bag) group.add(new THREE.Mesh(g, parts[m]));
-  const model: WeaponModel = { id: l.id, group, muzzle: d.muzzle.clone(), fore: d.fore, sight: d.sight, melee: l.id === 'ada', bow: l.id === 'bow' };
+  const model: WeaponModel = { id: l.id, group, muzzle: d.muzzle.clone(), fore: d.fore, sight: d.sight, melee: l.id === 'ada', bow: l.id === 'bow', magazine };
   if (model.bow) {
     const nock = (k: number) => new THREE.Vector3(0, 0.03, 0.17 + k * 0.36), half = [0, 1].map(() => new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 1, 5), parts.string)), arrow = arrowModel(parts);
     group.add(...half, arrow);

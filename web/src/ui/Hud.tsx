@@ -78,15 +78,15 @@ function Top({ h, mode }: { h: H; mode: keyof typeof MODES }) {
   const guide = useGame((s) => s.settings.guide), roster = useGame((s) => s.roster), m = MODES[mode], mine = h.myTeam === 1 ? 1 : 0;
   const best = [...roster].sort((a, b) => b.kills - a.kills), my = roster.find((r) => r.id === h.me);
   const left = m.teams ? h.scores[mine] : my?.kills ?? 0, right = m.teams ? h.scores[1 - mine] : best.find((r) => r.id !== h.me)?.kills ?? 0;
-  const c = (t: number) => (t < 0 ? 'var(--color-frost)' : t === h.myTeam ? 'var(--color-ours)' : 'var(--color-theirs)'), held = (t: number) => (t < 0 ? 'held by nobody' : t === h.myTeam ? 'held by your house' : 'held by the enemy');
+  const c = (t: number) => (t < 0 ? 'var(--color-frost)' : t === h.myTeam ? 'var(--color-ours)' : 'var(--color-theirs)'), held = (t: number) => (t < 0 ? 'held by nobody' : t === h.myTeam ? 'held by Benin' : 'held by the enemy');
   const bar = (n: number, cls: string) => <div className="flex h-1.5 flex-1 bg-frost/20"><div className={cls} style={{ width: `${Math.min(1, n / m.limit) * 100}%` }} /></div>, label = 'sr-only text-base leading-none md:not-sr-only';
   return (
     <div className="absolute top-[max(0.6rem,var(--safe-top))] left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
       <div className={`${PANEL} w-[clamp(15rem,38cqw,26rem)] px-3 pt-2 pb-2.5`}>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center leading-none tabular-nums">
-          <p className="flex items-baseline gap-2 text-ours"><b className="text-4xl leading-none short:text-3xl">{left}</b><span className={label}>{m.teams ? 'Your house' : 'You'}</span></p>
+          <p className="flex items-baseline gap-2 text-ours"><b className="text-4xl leading-none short:text-3xl">{left}</b><span className={label}>{m.teams ? 'Benin' : 'You'}</span></p>
           <b className={`text-3xl leading-none short:text-2xl ${h.keg ? 'text-theirs' : ''}`}>{clock(h.timer)}</b>
-          <p className="flex flex-row-reverse items-baseline gap-2 text-theirs"><b className="text-4xl leading-none short:text-3xl">{right}</b><span className={label}>{m.teams ? 'Enemy' : 'Best rival'}</span></p>
+          <p className="flex flex-row-reverse items-baseline gap-2 text-theirs"><b className="text-4xl leading-none short:text-3xl">{right}</b><span className={label}>{m.teams ? 'British' : 'Best rival'}</span></p>
         </div>
         <div className="mt-2 flex items-center gap-2.5">
           {bar(left, 'ml-auto bg-ours')}

@@ -16,7 +16,7 @@ const cmd = (p: Player, o: Partial<Cmd> = {}): Cmd => ({ seq: p.lastSeq + 1, mx:
 function duel(weapon: WeaponId = 'longrifle', mode: ModeId = 'tdm') {
   const m = new Match(mode, 5);
   const l = { primary: gun(weapon), secondary: gun(weapon === 'ada' ? 'repeater' : 'ada') };
-  const a = m.join('a', l), b = m.join('b');
+  const a = m.join('a', l), b = m.join('b', undefined, false, 1);
   m.phase = PHASE.live; m.timer = 1000;
   Object.assign(a.body, { x: 9.5, z: 17.5, y: 0 }); Object.assign(b.body, { x: 9.5, z: 12.5, y: 0 });
   a.shield = b.shield = 0;
@@ -190,6 +190,7 @@ describe('modes', () => {
   it.each(MODE_IDS)('%s plays to a finish with bots', (mode) => {
     const m = new Match(mode, 11);
     m.fillBots();
+    if (mode === 'ffa') m.join('Osaro', undefined, true, 0); // soldiers alone have nobody to fight
     let guard = 60 * 60 * 14;
     while (m.phase !== PHASE.over && guard-- > 0) { m.step(); m.events = m.events.filter((e) => e.e === 'phase'); }
     expect(m.phase).toBe(PHASE.over);
@@ -199,7 +200,7 @@ describe('modes', () => {
     for (const p of m.players) { expect(Number.isFinite(p.body.x)).toBe(true); expect(p.xp).toBeGreaterThan(0); }
   }, 30_000);
   it('plants and explodes in Search and Destroy', () => {
-    const m = new Match('snd', 2), a = m.join('a'), b = m.join('b');
+    const m = new Match('snd', 2), a = m.join('a'), b = m.join('b', undefined, false, 1);
     m.phase = PHASE.live; m.timer = 100;
     const atk = a.team === m.attackers ? a : b;
     Object.assign(atk.body, { x: level.sites.A[0], z: level.sites.A[1] });
@@ -218,6 +219,18 @@ describe('modes', () => {
     const m = new Match('tdm', 4); m.fillBots(); m.join('p'); m.fillBots();
     expect(m.players).toHaveLength(8);
     expect(m.players.filter((p) => p.team === 0)).toHaveLength(4);
+  });
+  it.each(MODE_IDS)('%s sets people as Benin warriors against British soldiers', (mode) => {
+    const teams = mode !== 'ffa', m = new Match(mode, 4), people = ['p', 'q'].map((n) => m.join(n)); m.fillBots();
+    expect(people.every((p) => p.side === 0)).toBe(true);
+    const soldiers = m.players.filter((p) => p.side === 1); expect(soldiers.every((p) => p.bot && p.loadout.primary.id !== 'bow')).toBe(true);
+    expect(soldiers).toHaveLength(4); expect(m.players.filter((p) => p.side === 0)).toHaveLength(teams ? 4 : 2);
+    m.leave(people[1].id); m.fillBots(); expect(m.players.filter((p) => p.side === 1)).toHaveLength(teams ? 4 : 3);
+  });
+  it('lets soldiers spare each other in Free for All, but not warriors', () => {
+    const go = (side: 0 | 1) => { const m = new Match('ffa', 5), a = m.join('a', { primary: gun('longrifle'), secondary: gun('ada') }, false, side), b = m.join('b', undefined, false, side); m.phase = PHASE.live; m.timer = 1000; Object.assign(a.body, { x: 9.5, z: 17.5, y: 0 }); Object.assign(b.body, { x: 9.5, z: 12.5, y: 0 }); a.shield = b.shield = 0;
+      for (let i = 0; i < 24; i++) { m.pushCmd(a, cmd(a)); m.pushCmd(b, cmd(b)); m.step(); } a.body.ads = 1; m.pushCmd(a, cmd(a, { pitch: down, b: Btn.fire | Btn.aim })); m.step(); return b.hp; };
+    expect(go(1)).toBe(FULL_HP); expect(go(0)).toBeLessThan(FULL_HP);
   });
 });
 

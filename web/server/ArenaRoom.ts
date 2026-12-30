@@ -1,5 +1,5 @@
 import { Room, type Client } from '@colyseus/core';
-import { EVERYONE, Match, type MatchEvent, type Player } from '../src/game/sim/match';
+import { EVERYONE, Match, seats, type MatchEvent, type Player } from '../src/game/sim/match';
 import { MODE_IDS, PHASE, type ModeId } from '../src/game/sim/modes';
 import { levelFor } from '../src/game/sim/progression';
 import { TICK } from '../src/game/sim/player';
@@ -28,6 +28,7 @@ export class ArenaRoom extends Room {
 
   onCreate(options: { mode?: unknown; code?: unknown }) {
     this.mode = MODE_IDS.includes(options?.mode as ModeId) ? (options.mode as ModeId) : 'tdm';
+    this.maxClients = seats(this.mode);
     this.match = new Match(this.mode, Date.now() % 1e9);
     this.match.fillBots();
 

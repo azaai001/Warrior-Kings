@@ -2,7 +2,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { Models, VARIANTS } from '../character/models';
+import { Models, lookFor, type Look } from '../character/models';
 import { Rig } from '../character/rig';
 import { rt } from '../client/runtime';
 import { sound } from '../client/audio';
@@ -19,6 +19,7 @@ import { WEAPONS, stats } from '../sim/weapons';
 import { fieldOfView, spring } from '@/story/sim/camera';
 import type { Assets } from './assets';
 import { Fx } from './fx';
+import { lens } from './lens';
 import { FOG, fading, globals } from './materials';
 import { grade } from './PostFx';
 import { Trail, onEdge, showWay } from './trail';
@@ -26,15 +27,14 @@ import { weaponParts } from './weaponModels';
 import { TorchLights, aimSun, buildWorld, skyLight, snowfall } from './world';
 import type { Session } from '../client/session';
 import { settleArena, settleOnline } from '@/economy/actions';
-import { bannerCloth, currentLook, dropBanner, finish as plated } from '@/economy/dress';
+import { bannerCloth, currentLook, dropBanner } from '@/economy/dress';
 import { cosmeticKey, useEconomy } from '@/economy/store';
 import { TICK } from '../sim/player';
 import level from '../world/level.json';
 
 /** Overcast daylight, before the player's brightness setting. */
 export const EXPOSURE = 1.25;
-/** The player's own fighter: full plate, crested helm and a fur mantle. */
-const OWN = 2;
+/** As on the rest of the screen: blue for the player's side, which is always Benin, and red for the British. */
 const TEAM_COLOURS = ['#7fa8dc', '#d2553f'];
 let key = 0;
 
@@ -46,7 +46,7 @@ export function Scene({ assets }: { assets: Assets }) {
   const sun = useMemo(() => skyLight(quality === 'high' ? 2048 : quality === 'medium' ? 1536 : 1024), [quality]);
   const snow = useMemo(() => snowfall(quality === 'high' ? 2600 : quality === 'medium' ? 1400 : 500), [quality]);
   const torches = useMemo(() => new TorchLights(), []);
-  const live = useRef({ session: null as Session | null, rigs: new Map<number, { rig: Rig; house: string; step: number }>(), shooters: new Map<number, number>(), hits: new Map<number, { at: [number, number]; t: number }>(), roll: 0, killer: null as string | null, fx: null as Fx | null, banner: undefined as THREE.Mesh | undefined, self: null as { rig: Rig; look: string } | null, shoulder: new Shoulder(), sight: null as Sight | null, sprint: 0, faceYaw: 0, facePitch: 0, hurt: 0, shake: 0, punch: 0, steps: 0, hudT: 0, reloading: false, lastPhase: -1, dead: 0, group: new THREE.Group(), trail: new Trail({ start: 2.6, gap: 2, size: 0.62, count: 9, glow: 1.6 }), goal: null as Goal | null, walk: [] as [number, number][], wayT: 0, heard: null as { at: [number, number]; t: number } | null, fight: 0, timer: 0, briefed: false, shoutT: 0, loading: new Set<number>(), stopWarm: () => {} });
+  const live = useRef({ session: null as Session | null, rigs: new Map<number, { rig: Rig; look: string; step: number }>(), shooters: new Map<number, number>(), hits: new Map<number, { at: [number, number]; t: number }>(), roll: 0, tilt: 0, landed: 9, stood: true, killer: null as string | null, fx: null as Fx | null, banner: undefined as THREE.Mesh | undefined, self: null as { rig: Rig; look: string } | null, shoulder: new Shoulder(), sight: null as Sight | null, sprint: 0, faceYaw: 0, facePitch: 0, hurt: 0, shake: 0, punch: 0, steps: 0, hudT: 0, reloading: false, lastPhase: -1, dead: 0, group: new THREE.Group(), trail: new Trail({ start: 2.6, gap: 2, size: 0.62, count: 9, glow: 1.6 }), goal: null as Goal | null, walk: [] as [number, number][], wayT: 0, heard: null as { at: [number, number]; t: number } | null, fight: 0, timer: 0, briefed: false, shoutT: 0, loading: new Set<number>(), stopWarm: () => {} });
 
   useEffect(() => {
     scene.environment = assets.env; scene.environmentIntensity = 0.9;
@@ -61,7 +61,8 @@ export function Scene({ assets }: { assets: Assets }) {
   useEffect(() => {
     let on = true;
     const warm = new THREE.Group();
-    const rigs = Array.from({ length: VARIANTS * 2 + 1 }, (_, i) => i === VARIANTS * 2 ? new Rig(kit.models.fighter('varrow', OWN, 'self'), kit.parts) : new Rig(kit.models.fighter(i % 2 ? 'ashmark' : 'varrow', i >> 1, i % 2 ? 'foe' : 'mate'), kit.parts)), fx = new Fx(kit.parts, true, []);
+    const cast: [Look, 'foe' | 'mate' | 'self'][] = [['asoro', 'self'], ['warrior', 'mate'], ['warrior', 'foe'], ['soldierA', 'foe'], ['soldierB', 'foe'], ['officer', 'foe']];
+    const rigs = cast.map(([look, side]) => new Rig(kit.models.fighter(look, 0, side), kit.parts)), fx = new Fx(kit.parts, true, []);
     warm.add(...rigs.map((r) => r.root), fx.root); warm.position.y = -50; scene.add(warm);
     gl.compileAsync(scene, camera).catch(() => {}).finally(() => { warm.removeFromParent(); if (on) useGame.getState().set({ ready: true }); });
     return () => { on = false; };
@@ -91,10 +92,10 @@ export function Scene({ assets }: { assets: Assets }) {
     const teams = MODES[s.mode].teams, mine = snap.players.find((p) => p.id === s.me)?.team;
     for (const p of s.others) {
       seen.add(p.id);
-      const house = teams ? (p.team === 0 ? 'varrow' : 'ashmark') : p.id % 2 ? 'ashmark' : 'varrow', foe = !teams || p.team !== mine, look = `${house}${foe}`;
+      const foe = !teams || p.team !== mine, look = `${p.side}${foe}${foe ? '' : cosmeticKey()}`;
       let r = l.rigs.get(p.id);
-      if (r && r.house !== look) { r.rig.dispose(); r = undefined; }
-      if (!r) { r = { rig: new Rig(kit.models.fighter(house, p.id % VARIANTS, foe ? 'foe' : 'mate'), kit.parts), house: look, step: 0 }; l.rigs.set(p.id, r); l.group.add(r.rig.root); }
+      if (r && r.look !== look) { r.rig.dispose(); r = undefined; }
+      if (!r) { r = { rig: new Rig(kit.models.fighter(lookFor(p.side, p.id), p.id, foe ? 'foe' : 'mate'), kit.parts), look, step: 0 }; l.rigs.set(p.id, r); l.group.add(r.rig.root); }
       r.rig.update(p, dt, Math.hypot(p.x - b.x, p.z - b.z) / input.zoom);
       // Bodies do not block each other, so never draw one from the inside.
       r.rig.root.visible = Math.hypot(p.x - b.x, p.z - b.z) > 0.6 || Math.abs(p.y - b.y) > 1.8;
@@ -116,9 +117,13 @@ export function Scene({ assets }: { assets: Assets }) {
     input.lead = alive ? [Math.atan2(Math.sin(aim.yaw - input.yaw), Math.cos(aim.yaw - input.yaw)), aim.pitch - input.pitch] : [0, 0];
     cam.rotation.set(input.pitch + Math.sin(t * 61) * shake, input.yaw + Math.sin(t * 53) * shake, (roll + l.roll) * 0.6 + Math.sin(t * 47) * shake);
     if (b.grounded && alive && b.stance !== 2 && (l.steps += speed * dt) > (speed > 5 ? 2.1 : 1.7)) { l.steps = 0; if (speed > 1) sound.step(undefined, speed > 5); }
+    // The camera has weight: it dips with each stride and landing, and leans a little into a side-step. Where shots go does not change.
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; if (b.grounded && !l.stood) l.landed = 0; l.stood = b.grounded; l.landed += dt; l.tilt = spring(l.tilt, alive && !scoped && !calm ? -(b.vx * Math.cos(input.yaw) - b.vz * Math.sin(input.yaw)) * 0.0022 * (1 - ads * 0.7) : 0, dt, 7);
+    cam.rotation.z += l.tilt; if (!scoped && !calm && alive) cam.position.y += (b.grounded ? Math.cos((l.steps / (speed > 5 ? 2.1 : 1.7)) * Math.PI * 2) * 0.004 * Math.min(1, speed / 4) * (1 + l.sprint) * (1 - ads * 0.8) : 0) - (l.landed < 0.3 ? Math.sin((l.landed / 0.3) * Math.PI) * 0.05 : 0);
+    lens.set(0, 4, alive ? ads : 0.8 * l.dead);
     const zoom = scoped ? w.zoom : 1 + (Math.max(1, w.zoom * 0.9) - 1) * ads;
     input.zoom = zoom;
-    const wide = fieldOfView({ aim: 0, sprint: l.sprint, tactical: 0, combat: 0, calm: matchMedia('(prefers-reduced-motion: reduce)').matches }) + (g.settings.fov - 78) * 0.5 + l.punch;
+    const wide = fieldOfView({ aim: 0, sprint: l.sprint, tactical: 0, combat: 0, calm }) + (g.settings.fov - 78) * 0.5 + l.punch;
     fov(cam, (2 * Math.atan(Math.tan((wide * Math.PI) / 360) / zoom) * 180) / Math.PI);
     cam.updateMatrixWorld();
     sound.listen(b.x, b.z, input.yaw);
@@ -126,14 +131,14 @@ export function Scene({ assets }: { assets: Assets }) {
     b.yaw = input.yaw; b.pitch = input.pitch;
     const reloading = b.reloadT > 0, own = snap.players.find((p) => p.id === s.me);
     if (own) {
-      const house = teams ? (own.team === 0 ? 'varrow' : 'ashmark') : own.id % 2 ? 'ashmark' : 'varrow', dressed = `${house}|${cosmeticKey()}`; let r = l.self;
+      const dressed = cosmeticKey(); let r = l.self;
       if (r && r.look !== dressed) { r.rig.dispose(); dropBanner(l.banner); r = null; }
       if (!r) {
-        const look = currentLook(), model = kit.models.fighter(house, OWN, 'self'); r = l.self = { rig: new Rig({ ...model, materials: model.materials.map((m) => plated(m, look.armor, look.metal)) }, kit.parts, look.ada), look: dressed };
+        const look = currentLook(); r = l.self = { rig: new Rig(kit.models.fighter('asoro', own.id, 'self'), kit.parts, look.ada), look: dressed };
         l.banner = look.banner ? bannerCloth(look.banner) : undefined; if (l.banner) { l.banner.material = fading(l.banner.material as THREE.MeshStandardMaterial, kit.models.solid); r.rig.pin(l.banner, 'chest'); }
         l.group.add(r.rig.root); l.faceYaw = input.aimYaw; }
       l.faceYaw += Math.atan2(Math.sin(input.aimYaw - l.faceYaw), Math.cos(input.aimYaw - l.faceYaw)) * (1 - Math.exp(-22 * dt)); l.facePitch = spring(l.facePitch, input.aimPitch, dt, 22);
-      r.rig.update({ ...own, alive, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, eye: b.eye, stance: b.stance, grounded: b.grounded, yaw: l.faceYaw, pitch: l.facePitch, weapon: load.id, ads: b.ads, charge: b.charge, swing: b.swing, cleave: b.cleave, reloading }, dt);
+      r.rig.update({ ...own, alive, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, eye: b.eye, stance: b.stance, grounded: b.grounded, yaw: l.faceYaw, pitch: l.facePitch, weapon: load.id, ads: b.ads, charge: b.charge, swing: b.swing, cleave: b.cleave, reloading }, dt, 0, reloading ? 1 - b.reloadT / w.reload : -1);
       kit.models.solid.value = spring(kit.models.solid.value, solidity([cam.position.x, cam.position.y, cam.position.z], b, input.yaw), dt, 14);
       // Pressed against a wall the camera comes right up to the head; never look at it from the inside.
       r.rig.root.visible = !scoped && Math.hypot(cam.position.x - b.x, cam.position.y - b.y - b.eye, cam.position.z - b.z) > 0.6;
@@ -264,7 +269,7 @@ export function Scene({ assets }: { assets: Assets }) {
         if (e.by === s.me) { sound.killed(); hitmark(true, true); } else if (e.by) shout(s, e.by, 'kill'); break;
       }
       case 'spawn': if (e.id === s.me) { rt.input?.steady(); l.shoulder.cut(); l.hits.clear(); l.killer = null; if (rt.input) rt.input.duck = false; } break;
-      case 'capture': g.set({ banner: { key: ++key, title: `${TEAM_NAMES[e.team]} holds ${POINT_NAMES[e.p]}` } }); herald(say.capture(e.team, e.p)); sound.horn(); break;
+      case 'capture': g.set({ banner: { key: ++key, title: `${TEAM_NAMES[e.team]} hold ${POINT_NAMES[e.p]}` } }); herald(say.capture(e.team, e.p)); sound.horn(); break;
       case 'plant': g.set({ banner: { key: ++key, title: `Keg planted at ${e.site}`, sub: 'The fuse is burning' } }); herald(say.plant(e.site)); sound.horn(); break;
       case 'defuse': g.set({ banner: { key: ++key, title: 'Keg defused' } }); break;
       case 'explode': if (s.snap) l.fx?.explode(s.snap.keg.x, s.snap.keg.z); l.shake = 2.2; sound.boom(); break;

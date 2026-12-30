@@ -1,120 +1,96 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { currentLook, finish, painted } from '@/economy/dress';
+import { lighter } from '@/story/render/lod';
+import { B, OUTFITS, cloths, deepSkin, neckOf, sew, trim } from '@/story/render/tailor';
 import type { Assets } from '../render/assets';
-import { fading, fighterMaterials, outlined, type House } from '../render/materials';
-import { BONES } from './skeleton';
+import { fading, outlined } from '../render/materials';
+import { BONES, type Bone } from './skeleton';
 
-/** 0: great helm, 1 and 3: open helm over a scanned face, 2: crested plate with a fur mantle. */
-export const VARIANTS = 4;
-const BODY = ['base', 'arm', 'leg', 'coat', 'skirt'];
-const PARTS = [['plate', 'pauldron', 'helm0'], ['jerkin', 'helm1'], ['plate', 'pauldron', 'mantle', 'helm2'], ['plate', 'helm1']];
-/** The right side is the left side mirrored, sharing its texture space. */
-const MIRRORED = new Set(['arm', 'leg', 'pauldron']);
-const SIDES = ['foe', 'mate', 'self'] as const;
+/** The story's people, cut to the arena's skeleton: Benin's warriors on one side, British soldiers on the other. */
+export type Look = 'asoro' | 'warrior' | 'soldierA' | 'soldierB' | 'officer';
 /** How a fighter is drawn for this player: outlined as an enemy or a comrade, or plain for the player's own. */
-export type Side = (typeof SIDES)[number];
-const SURFACES = ['baked', 'mail', 'fur'] as const;
-const FUR = { varrow: '#4a443c', ashmark: '#2c241e' };
+export type Side = 'foe' | 'mate' | 'self';
+/** An officer for every four soldiers. */
+export const lookFor = (side: 0 | 1, id: number): Look => (side === 0 ? 'warrior' : id % 4 === 0 ? 'officer' : id % 2 ? 'soldierA' : 'soldierB');
+const TINTS = ['#d2cac4', '#b9b4b8', '#dcc4a8', '#c4b0a0', '#a8a4a0'];
 
-export interface FighterModel { near: THREE.BufferGeometry; far: THREE.BufferGeometry; materials: THREE.Material[] }
+type Joints = Record<Bone, THREE.Vector3>;
+/** How the arena's poses fit a body: where its joints are, the length of its limbs, what brings each part from its bind pose to hang straight down, and where each closed hand holds, from its wrist. */
+export interface Frame { joints: Joints; inverses: THREE.Matrix4[]; arm: [number, number]; leg: [number, number]; hips: number; ankle: number; apart: number; /** The aiming eye, from the head's joint. */ eye: THREE.Vector3; hold: { handL: THREE.Vector3; handR: THREE.Vector3 } }
+export interface FighterModel { near: THREE.BufferGeometry; far: THREE.BufferGeometry; materials: THREE.Material[]; frame: Frame }
 
-/** Plain float copy of a packed part, with its baked occlusion turned into vertex colour. */
-function unpack(src: THREE.BufferGeometry, tint: THREE.Color): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry(), n = src.attributes.position.count, ao = src.attributes._ao;
-  const copy = (from: string, to: string, size: number) => {
-    const a = src.attributes[from], out = new Float32Array(n * size);
-    for (let i = 0; i < n; i++) for (let k = 0; k < size; k++) out[i * size + k] = a.getComponent(i, k);
-    g.setAttribute(to, new THREE.BufferAttribute(out, size));
-  };
-  copy('position', 'position', 3); copy('normal', 'normal', 3); copy('uv', 'uv', 2); copy('skinWeight', 'skinWeight', 4);
-  const w = g.attributes.skinWeight, joints = new Uint8Array(n * 4), color = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    for (let k = 0; k < 4; k++) joints[i * 4 + k] = src.attributes.skinIndex.getComponent(i, k);
-    let sum = 0;
-    for (let k = 0; k < 4; k++) sum += w.getComponent(i, k);
-    for (let k = 0; k < 4; k++) w.setComponent(i, k, w.getComponent(i, k) / sum); // compression rounds them
-    const k = ao ? ao.getX(i) : 1;
-    color.set([tint.r * k, tint.g * k, tint.b * k], i * 3);
-  }
-  g.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4)); g.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  g.setIndex(Array.from(src.index!.array));
-  return g;
+/** The arena's bones, and the joint of the story's skeleton that each one turns about. */
+const AT: Record<Bone, string> = { hips: B.hips, spine: B.s1, chest: B.s3, head: B.head, armL: B.uL, foreL: B.fL, handL: B.hL, armR: B.uR, foreR: B.fR, handR: B.hR, thighL: B.tL, shinL: B.cL, footL: B.pL, thighR: B.tR, shinR: B.cR, footR: B.pR };
+/** What moves with which bone, for joints the arena does not have. */
+const FOLLOW: Record<string, Bone> = { 'root': 'hips', [B.s2]: 'spine', [B.neck]: 'head', 'DEF-shoulder.L': 'chest', 'DEF-shoulder.R': 'chest', 'DEF-forearm_twist.R': 'foreR', 'weapon.L': 'handL', 'weapon.R': 'handR', 'rifle.R': 'handR', bow_string: 'handL', bow_arrow: 'handL', 'DEF-toe.L': 'footL', 'DEF-toe.R': 'footR' };
+const LIMBS: Partial<Record<Bone, Bone>> = { armL: 'foreL', foreL: 'handL', handL: 'handL', armR: 'foreR', foreR: 'handR', handR: 'handR', thighL: 'shinL', shinL: 'footL', thighR: 'shinR', shinR: 'footR' };
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+function frameOf(joint: (name: string) => THREE.Vector3, [w, h]: [number, number]): Frame {
+  const raw = Object.fromEntries(BONES.map((b) => [b, joint(AT[b]).multiply(new THREE.Vector3(w, h, w))])) as Joints, len = (a: Bone, b: Bone) => raw[a].distanceTo(raw[b]);
+  const inverses = BONES.map((b) => {
+    const end = LIMBS[b], q = new THREE.Quaternion(); // a hand keeps in line with its forearm
+    if (end) { const from = b === end ? raw[b === 'handL' ? 'foreL' : 'foreR'] : raw[b]; q.setFromUnitVectors(raw[end].clone().sub(from).normalize(), DOWN); }
+    return new THREE.Matrix4().makeRotationFromQuaternion(q).multiply(new THREE.Matrix4().makeTranslation(-raw[b].x, -raw[b].y, -raw[b].z));
+  });
+  // The story's people stand a little behind their own feet; the arena turns a body about its hips.
+  const z = raw.hips.z, joints = Object.fromEntries(BONES.map((b) => [b, raw[b].clone().setZ(raw[b].z - z)])) as Joints;
+  const hold = (b: 'handL' | 'handR', s: number) => new THREE.Vector3(s * 0.386 * w, 0.82 * h, -0.008 * w).applyMatrix4(inverses[BONES.indexOf(b)]);
+  const eye = new THREE.Vector3(-0.034 * w, 1.7 * h, 0.035 * w).sub(raw.head);
+  return { eye, hold: { handL: hold('handL', 1), handR: hold('handR', -1) }, joints, inverses, arm: [len('armL', 'foreL'), len('foreL', 'handL')], leg: [len('thighL', 'shinL'), len('shinL', 'footL')], hips: joints.hips.y - 0.02, ankle: joints.footL.y, apart: 0.17 * w };
 }
 
-function mirror(src: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = src.clone(), p = g.attributes.position, n = g.attributes.normal, j = g.attributes.skinIndex, idx = g.index!.array;
-  for (let i = 0; i < p.count; i++) {
-    p.setX(i, -p.getX(i)); n.setX(i, -n.getX(i));
-    for (let k = 0; k < 4; k++) { const b = BONES[j.getComponent(i, k)], s = b.at(-1); if (s === 'L') j.setComponent(i, k, BONES.indexOf(`${b.slice(0, -1)}R` as (typeof BONES)[number])); }
-  }
-  for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 1]; idx[i + 1] = t; }
-  return g;
+/** Plain float copy with every attribute a fighter has, following the arena's bones. */
+function fit(src: THREE.BufferGeometry, map: number[] | number, [w, h]: [number, number]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry(), n = src.attributes.position.count, k = [w, h, w];
+  const copy = (name: string, size: number, or: number, f = (v: number, _i: number) => v) => { const a = src.attributes[name], out = new Float32Array(n * size); for (let i = 0; i < n; i++) for (let j = 0; j < size; j++) out[i * size + j] = a ? f(a.getComponent(i, j), j) : or; g.setAttribute(name, new THREE.BufferAttribute(out, size)); };
+  copy('position', 3, 0, (v, i) => v * k[i]); copy('normal', 3, 0); copy('uv', 2, 0); copy('color', 3, 1);
+  const joints = new Uint8Array(n * 4), weights = new Float32Array(n * 4), J = src.attributes.skinIndex, W = src.attributes.skinWeight;
+  for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) { joints[i * 4 + j] = typeof map === 'number' ? map : map[J.getComponent(i, j)]; weights[i * 4 + j] = typeof map === 'number' ? (j ? 0 : 1) : W.getComponent(i, j); }
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+  g.setIndex(src.index ? Array.from(src.index.array) : Array.from({ length: n }, (_, i) => i)); return g;
 }
 
 export class Models {
-  private parts = new Map<string, THREE.BufferGeometry>();
-  private fighters = new Map<string, FighterModel>();
-  private arms = new Map<string, THREE.BufferGeometry>();
-  private materials: ReturnType<typeof fighterMaterials>;
-  /** How solid the player's own fighter is drawn, 0 to 1. */
+  /** How solid the player's own fighter is drawn: 1, or less when it is between the camera and the fight. */
   readonly solid = { value: 1 };
-  private sides: Record<Side, ReturnType<typeof fighterMaterials>>;
+  private cut = new Map<Look, Omit<FighterModel, 'materials'> & { slots: number[] }>(); private made = new Map<string, THREE.Material>();
+  private bones: string[]; private body: THREE.SkinnedMesh; private cloth: THREE.MeshStandardMaterial[]; private map: number[]; private box: THREE.Box3;
 
-  constructor(assets: Assets) {
-    const base = (this.materials = fighterMaterials(assets.tex)), side = (foe: boolean) => Object.fromEntries(Object.entries(base).map(([k, m]) => [k, outlined(m, foe)])) as typeof base;
-    // The player's own back fills a good part of the screen: no outline, and mail that does not glare in the snow light.
-    const self = Object.fromEntries(Object.entries(base).map(([k, src]) => { const m = fading(src, this.solid); if (k === 'mail') { m.color.multiplyScalar(0.4); m.envMapIntensity = 0.7; } else if (k !== 'fur') m.color.multiplyScalar(0.75); return [k, m]; })) as typeof base;
-    this.sides = { foe: side(true), mate: side(false), self };
-    for (const o of assets.models.fighters.children) {
-      const mesh = o as THREE.Mesh;
-      this.parts.set(mesh.userData.name ?? mesh.name, mesh.geometry);
-    }
+  constructor(private assets: Assets) {
+    let body: THREE.SkinnedMesh | undefined; assets.people.warrior.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh && (o.userData.name ?? o.name) === 'Warrior') body = o as THREE.SkinnedMesh; });
+    if (!body) throw new Error('warrior.glb has no Warrior'); this.body = body;
+    this.bones = body.skeleton.bones.map((b) => b.userData.name ?? b.name);
+    const own = new Map(BONES.map((b, i) => [AT[b], i])); this.map = this.bones.map((n) => own.get(n) ?? BONES.indexOf(FOLLOW[n] ?? 'hips'));
+    body.geometry.computeBoundingBox(); this.box = body.geometry.boundingBox!;
+    this.cloth = cloths({ hide: assets.tex.leather_nor, beads: assets.tex.mail_nor, beadsArm: assets.tex.mail_arm });
   }
 
-  private pick(groups: string[], house: House, lod: string): (THREE.BufferGeometry | null)[] {
-    return SURFACES.map((s) => {
-      const tint = new THREE.Color(s === 'mail' ? (house === 'varrow' ? '#8b9096' : '#6d6966') : s === 'fur' ? FUR[house] : '#ffffff'), list: THREE.BufferGeometry[] = [];
-      for (const g of groups) {
-        const src = this.parts.get(`${g}|${s}${lod}`);
-        if (!src) continue;
-        const a = unpack(src, tint);
-        list.push(a);
-        if (MIRRORED.has(g)) list.push(mirror(a));
+  private shape(look: Look) {
+    const old = this.cut.get(look); if (old) return old;
+    const o = OUTFITS[look], scale = o?.scale ?? [1, 1], joint = (n: string) => new THREE.Vector3().setFromMatrixPosition(this.body.skeleton.boneInverses[this.bones.indexOf(n)].clone().invert());
+    // Slot 0 is the armoured body or the head; the rest are the tailor's stuffs.
+    const parts = [{ g: o ? fit(this.assets.people.heads.get(o.head)!.geometry, BONES.indexOf('head'), scale) : fit(this.body.geometry, this.map, scale), groups: null as THREE.BufferGeometry['groups'] | null }];
+    if (o || look === 'asoro') { const c = o ? sew(this.bones, look) : trim(this.bones); parts.push({ g: fit(c, this.map, scale), groups: c.groups }); }
+    const near = mergeGeometries(parts.map((p) => p.g))!, slots: number[] = []; let at = 0;
+    for (const { g, groups } of parts) { for (const q of groups ?? [{ start: 0, count: g.index!.count, materialIndex: -1 }]) { near.addGroup(at + q.start, q.count, slots.length); slots.push(q.materialIndex! + 1); } at += g.index!.count; }
+    const model = { near, far: lighter(near), frame: frameOf(joint, scale), slots }; this.cut.set(look, model); return model;
+  }
+
+  /** `id` picks a warrior's shade. The player's own finery and that of comrades comes from the purse. */
+  fighter(look: Look, id: number, side: Side): FighterModel {
+    const { slots, ...model } = this.shape(look), o = OUTFITS[look], wear = currentLook();
+    const materials = slots.map((s) => {
+      const tint = !s && look === 'warrior' ? TINTS[id % TINTS.length] : '', key = `${s ? s : o?.head ?? 'body'}|${tint}|${side}`; let m = this.made.get(key) as THREE.MeshStandardMaterial | undefined;
+      if (!m) {
+        const src = s ? this.cloth[s - 1] : ((o ? this.assets.people.heads.get(o.head)! : this.body).material as THREE.MeshStandardMaterial).clone();
+        if (!s && !o) deepSkin(src, neckOf(this.box)); if (tint) src.color.set(tint);
+        m = side === 'self' ? fading(src, this.solid) : outlined(src, side === 'foe'); this.made.set(key, m);
       }
-      return list.length ? mergeGeometries(list) : null;
+      if (s || o) return m;
+      return side === 'self' ? painted(finish(m, wear.armor, wear.metal), wear.paint, this.box) : side === 'mate' ? finish(m, wear.allies, 0.7) : m;
     });
-  }
-
-  fighter(house: House, variant: number, side: Side = 'foe'): FighterModel {
-    const key = `${house}${variant}${side}`, hit = this.fighters.get(key);
-    if (hit) return hit;
-    // Two faces per house, so no face fights on both sides.
-    const face = variant === 1 ? (house === 'varrow' ? 'faceA' : 'faceC') : variant === 3 ? 'faceB' : null, white = new THREE.Color(1, 1, 1);
-    const m = this.sides[side], materials = [m[house], m.mail, m.fur, face ? m[face] : m.fur], twin = SIDES.map((o) => this.fighters.get(`${house}${variant}${o}`)).find(Boolean);
-    if (twin) { const model = { ...twin, materials }; this.fighters.set(key, model); return model; }
-    const build = (lod: string) => {
-      const list = this.pick([...BODY, ...PARTS[variant]], house, lod), used = list.map((g, i) => ({ g, i })).filter((x) => x.g);
-      if (face) used.push({ g: unpack(this.parts.get(`${face}|${face}${lod}`)!, white), i: 3 });
-      const g = mergeGeometries(used.map((x) => x.g!), true)!;
-      g.groups.forEach((grp, k) => { grp.materialIndex = used[k].i; });
-      return g;
-    };
-    const model = { near: build(''), far: build('_lod'), materials };
-    this.fighters.set(key, model);
-    return model;
-  }
-
-  /** First-person arm: grip centre at the origin, thumb towards +Y, forearm running back along +Z. */
-  arm(side: 1 | -1, house: House): { geometry: THREE.BufferGeometry; materials: THREE.Material[] } {
-    const key = `${house}${side}`;
-    let g = this.arms.get(key);
-    if (!g) {
-      const list = (['baked', 'mail'] as const).map((s) => { const a = unpack(this.parts.get(`arm|${s}`)!, new THREE.Color(s === 'mail' ? '#8b9096' : '#ffffff')); return side > 0 ? a : mirror(a); });
-      g = mergeGeometries(list, true)!;
-      g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight');
-      g.applyMatrix4(new THREE.Matrix4().set(-1, 0, 0, side * 0.175, 0, 0, 1, 0, 0, 1, 0, -0.822, 0, 0, 0, 1));
-      this.arms.set(key, g);
-    }
-    return { geometry: g, materials: [this.materials[house], this.materials.mail] };
+    return { ...model, materials };
   }
 }

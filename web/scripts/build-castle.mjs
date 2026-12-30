@@ -379,7 +379,7 @@ const glb = await io.writeBinary(doc);
 await writeFile(path.join(ROOT, 'public/assets/models/castle.glb'), glb);
 const round = (v) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === 'number' ? Math.round(x * 1000) / 1000 : x)));
 await writeFile(path.join(ROOT, 'src/game/world/level.json'), JSON.stringify(round({ bounds: S - 1.4,
-  spawns: { varrow: [[-3, -12], [0, -12.4], [3, -12], [-9, -14], [9, -13.6], [5.4, -11.8]], ashmark: [[-2.4, 19.5], [0, 20.5], [2.4, 19.5], [-8, 19.5], [8, 19], [0, 17.5]],
+  spawns: { keep: [[-3, -12], [0, -12.4], [3, -12], [-9, -14], [9, -13.6], [5.4, -11.8]], gate: [[-2.4, 19.5], [0, 20.5], [2.4, 19.5], [-8, 19.5], [8, 19], [0, 17.5]],
     any: [[-3, -12], [3, -12], [-18, -12], [18, -16], [-19, 12], [19, 17], [0, 20], [-8, 19], [8, 19], [-18, -2], [17, 8], [-14, 2], [10, 1]] },
   points: { A: [-14.5, -4], B: [0.8, 5], C: [14.5, 9] }, sites: { A: [-14.5, -4], B: [11.5, -4.5] }, colliders, torches, props })));
 console.log(`${total / 3} verts, ${tris} tris, ${(glb.length / 1024).toFixed(0)} KB, baked in ${((Date.now() - t0) / 1000).toFixed(1)}s, ${torches.length} torches`);

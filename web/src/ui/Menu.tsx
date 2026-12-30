@@ -57,6 +57,7 @@ function Play({ armoury, loading }: { armoury: () => void; loading: ReactNode })
           <div>
             <h2 className="font-display text-[clamp(2.1rem,5.9cqw,4.5rem)] leading-none text-balance">{m.name}</h2>
             <p className="mt-2 text-lg md:text-xl short:mt-1.5 short:text-lg">{m.blurb}</p>
+            <p className="mt-2 max-w-xl text-ash short:hidden">They burned Benin City. Its warriors sailed down the Benin River and on to London, and tonight they are through the castle gate. This revenge is imagined. The burning, in 1897, was real.</p>
             <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 short:mt-0"><span><span className="text-ash">You carry</span> <b>{WEAPONS[loadout.primary.id].name}</b> <span className="text-ash">and</span> <b>{WEAPONS[loadout.secondary.id].name}</b></span><button onClick={armoury} className="min-h-11 border-2 border-ash bg-night/60 px-4 font-bold hover:border-frost short:border-0 short:bg-transparent short:px-1 short:underline short:underline-offset-4">Change</button></p>
             {loading}
           </div>

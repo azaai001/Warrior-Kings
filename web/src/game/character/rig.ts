@@ -3,7 +3,9 @@ import type { PublicPlayer } from '../sim/snapshot';
 import { weaponModel, type WeaponModel, type WeaponParts } from '../render/weaponModels';
 import type { FighterModel } from './models';
 import { finish } from '../../economy/dress';
-import { BIND, BONES, type Bone } from './skeleton';
+import { WEAPONS } from '../sim/weapons';
+import { BOLT, BOLT_TIME, MAGAZINE, RELOADS, between, contactOf, stanceOf, step, type Drill, type HandKey } from './moves';
+import { BONES, type Bone } from './skeleton';
 
 /** Beyond this distance a fighter uses the lighter mesh. */
 const FAR = 13;
@@ -12,7 +14,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const PARENT: Partial<Record<Bone, Bone>> = { spine: 'hips', chest: 'spine', head: 'chest', armL: 'chest', foreL: 'armL', handL: 'foreL', armR: 'chest', foreR: 'armR', handR: 'foreR', thighL: 'hips', shinL: 'thighL', footL: 'shinL', thighR: 'hips', shinR: 'thighR', footR: 'shinR' };
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt));
 
-const t1 = V(), t2 = V(), t3 = V(), t4 = V(), mat = new THREE.Matrix4(), q1 = new THREE.Quaternion(), e1 = new THREE.Euler();
+const smooth = (v: number, a: number, b: number) => THREE.MathUtils.smoothstep(v, a, b), clamp = THREE.MathUtils.clamp;
+const UP = V(0, 1, 0), t1 = V(), t2 = V(), t3 = V(), t4 = V(), mat = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), e1 = new THREE.Euler();
 
 /** Skinned fighter posed entirely in code: feet are planted with IK, hands are IK'd onto the weapon. */
 export class Rig {
@@ -28,24 +31,29 @@ export class Rig {
   private weapon?: WeaponModel;
   private recoil = 0; private flinch = 0; private twist = 0;
   private lag = 0;
+  private up = 0; private hot = 0; private draw = 0; private bolt = 9; private load = -1; private loadK = 0;
+  private air = 0; private land = 9; private grounded = true; private turn = 0; private gait = 1;
+  /** Standing, the feet keep their ground while the body turns above them, then step round. */
+  private feet = 0; private pace = 9; private heading?: number; private spin = 0;
 
   /** `blade` recolours the ada, for the player's own cosmetics. */
   constructor(private model: FighterModel, private parts: WeaponParts, private blade: string | null = null) {
     this.mesh = new THREE.SkinnedMesh(model.near, model.materials);
     for (const b of BONES) { this.bones[b] = new THREE.Bone(); const p = PARENT[b]; if (p) this.bones[p].add(this.bones[b]); }
-    for (const b of BONES) { const p = PARENT[b], o = p ? BIND[p] : [0, 0, 0]; this.bones[b].position.set(BIND[b][0] - o[0], BIND[b][1] - o[1], BIND[b][2] - o[2]); }
+    for (const b of BONES) { const p = PARENT[b]; this.bones[b].position.copy(model.frame.joints[b]); if (p) this.bones[b].position.sub(model.frame.joints[p]); }
+    for (const [mid, end, [a, b]] of [['foreL', 'handL', model.frame.arm], ['foreR', 'handR', model.frame.arm], ['shinL', 'footL', model.frame.leg], ['shinR', 'footR', model.frame.leg]] as const) { this.bones[mid].position.set(0, -a, 0); this.bones[end].position.set(0, -b, 0); } // limbs hang straight, whatever the bind pose
     this.mesh.add(this.bones.hips);
     this.mesh.updateMatrixWorld(true);
-    this.mesh.bind(new THREE.Skeleton(BONES.map((b) => this.bones[b])));
+    this.mesh.bind(new THREE.Skeleton(BONES.map((b) => this.bones[b]), model.frame.inverses), new THREE.Matrix4());
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     // One generous bound: skinned bounds would otherwise be recomputed from every vertex.
     this.mesh.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 1.6);
     this.root.add(this.mesh);
   }
 
-  /** Fix something modelled in body space, standing and facing +Z, to a bone. */
-  pin(o: THREE.Object3D, b: Bone) { o.position.sub(t1.set(...BIND[b])); this.bones[b].add(o); }
-  kick() { this.recoil = 1; }
+  /** Fix something modelled in the body's own space to a bone. */
+  pin(o: THREE.Object3D, b: Bone) { const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(this.model.frame.inverses[BONES.indexOf(b)]); g.add(o); this.bones[b].add(g); }
+  kick() { this.recoil = 1; this.hot = 1.3; if (this.weapon?.id === 'longrifle') this.bolt = 0; }
   /** Struck: the upper body jerks back. */
   hit(head: boolean) { this.flinch = head ? 1 : 0.65; this.twist = Math.random() - 0.5; }
   /** Where spent brass leaves: the right side of the action. */
@@ -60,6 +68,12 @@ export class Rig {
     this.rot[b].setFromRotationMatrix(mat);
   }
 
+  /** The magazine is in the gun, or in the hand at `at`, or out of sight at the belt. */
+  private carry(m: THREE.Object3D, at: THREE.Vector3, g: THREE.Group) {
+    const t = this.load, held = t > MAGAZINE.out && t < MAGAZINE.in; m.visible = !(t > MAGAZINE.gone && t < MAGAZINE.fresh);
+    if (held) m.position.copy(at).applyMatrix4(mat.copy(g.matrix).invert()).sub(t1.set(...MAGAZINE.at)); else m.position.set(0, 0, 0);
+  }
+
   private limb(up: Bone, low: Bone, end: Bone, target: THREE.Vector3, a: number, b: number, pole: THREE.Vector3, front: number) {
     const root = this.pos[up], to = t1.copy(target).sub(root), d = Math.min(a + b - 0.002, Math.max(0.12, to.length()));
     to.normalize();
@@ -72,59 +86,100 @@ export class Rig {
     this.aim(low, this.pos[end].clone().sub(mid), f);
   }
 
-  update(p: PublicPlayer, dt: number, distance = 0) {
+  private arm(id: PublicPlayer['weapon'], full: boolean) {
+    if (this.weapon) this.root.remove(this.weapon.group);
+    this.weapon = weaponModel(id, this.parts, !full);
+    this.weapon.group.traverse((o) => { o.castShadow = true; const m = o as THREE.Mesh; if (this.blade && id === 'ada' && m.isMesh) m.material = finish(m.material as THREE.Material, this.blade, 0.85); });
+    this.root.add(this.weapon.group);
+  }
+
+  /** `loaded` is how far a reload has come, 0..1, when it is known; otherwise it is timed from here. */
+  update(p: PublicPlayer, dt: number, distance = 0, loaded = -1) {
+    dt = Math.min(dt, 0.05);
     this.mesh.geometry = distance > FAR + (this.mesh.geometry === this.model.far ? -1 : 1) ? this.model.far : this.model.near;
-    if (!this.weapon || this.weapon.id !== p.weapon) {
-      if (this.weapon) this.root.remove(this.weapon.group);
-      this.weapon = weaponModel(p.weapon, this.parts, true);
-      this.weapon.group.traverse((o) => { o.castShadow = true; const m = o as THREE.Mesh; if (this.blade && p.weapon === 'ada' && m.isMesh) m.material = finish(m.material as THREE.Material, this.blade, 0.85); });
-      this.root.add(this.weapon.group);
+    // ---- reload and weapon in hand
+    const drilling = p.reloading && p.alive;
+    if (!this.weapon || this.weapon.id !== p.weapon) { this.draw = this.weapon ? 1 : 0; this.bolt = 9; this.load = -1; this.loadK = 0; this.arm(p.weapon, false); }
+    if (!drilling) { this.load = -1; if (this.weapon!.magazine && distance > FAR + 2) this.arm(p.weapon, false); }
+    else {
+      if (this.load < 0) { this.load = 0; if (p.weapon === 'repeater' && distance < FAR && !this.weapon!.magazine) this.arm(p.weapon, true); } // its magazine comes out
+      this.load = loaded >= 0 ? loaded : Math.min(1, this.load + dt / WEAPONS[p.weapon].reload); this.bolt = 9;
     }
+    this.loadK = damp(this.loadK, drilling ? 1 : 0, 22, dt); this.bolt += dt; this.draw = damp(this.draw, 0, 9, dt);
     this.dead = p.alive ? 0 : Math.min(1, this.dead + dt * 1.7);
     if (p.alive && this.lag) { this.lag = 0; this.fall = Math.random() < 0.5 ? 1 : -1; }
     if (!p.alive) this.lag = 1;
-    this.crouch = damp(this.crouch, p.alive ? 1.66 - p.eye : 0.35, 14, dt);
+    if (p.grounded && !this.grounded && this.air > 0.35) this.land = 0;
+    this.grounded = p.grounded; this.air = damp(this.air, p.grounded || !p.alive ? 0 : 1, p.grounded ? 16 : 9, dt); this.land += dt;
+    const dip = this.land < 0.36 ? Math.sin((this.land / 0.36) * Math.PI) * 0.17 : 0;
+    this.crouch = damp(this.crouch, p.alive ? 1.66 - p.eye : this.dead < 0.5 ? 0.35 : 0.04, p.alive ? 14 : 8, dt);
+    const crouch = this.crouch + dip * (1 - Math.min(1, this.crouch));
     this.slide = damp(this.slide, p.stance === 2 && p.alive ? 1 : 0, 12, dt);
-    this.ads = damp(this.ads, p.ads, 16, dt);
+    this.ads = damp(this.ads, p.ads, 16, dt); this.hot = Math.max(0, this.hot - dt);
+    this.up = damp(this.up, drilling ? 0 : Math.max(this.ads, this.hot > 0 ? 0.85 : 0), this.hot > 0 ? 24 : 10, dt);
     this.recoil = damp(this.recoil, 0, 14, dt); this.flinch = damp(this.flinch, 0, 8, dt);
 
     // Velocity in the fighter's own frame. The model faces +Z; the sim's yaw 0 faces -Z.
     const heading = p.yaw + Math.PI, s = Math.sin(heading), c = Math.cos(heading);
-    this.vx = damp(this.vx, p.alive ? p.vx * c - p.vz * s : 0, 14, dt);
-    this.vz = damp(this.vz, p.alive ? p.vx * s + p.vz * c : 0, 14, dt);
+    const toX = p.alive ? p.vx * c - p.vz * s : 0, toZ = p.alive ? p.vx * s + p.vz * c : 0, push = clamp((toZ - this.vz) * 0.06, -0.16, 0.16), veer = clamp((toX - this.vx) * 0.05, -0.12, 0.12);
+    this.vx = damp(this.vx, toX, 12, dt); this.vz = damp(this.vz, toZ, 12, dt);
     const speed = Math.hypot(this.vx, this.vz), sprint = speed > 5.1 && this.slide < 0.3 ? 1 : 0;
     this.run = damp(this.run, sprint, 9, dt);
-    const move = Math.min(1, speed / 1.2) * (1 - this.slide), stride = 0.55 + speed * 0.19, stance = 0.62 - Math.min(0.24, speed * 0.04);
-    if (speed > 0.15) this.phase = (this.phase + (dt * speed * stance) / stride) % 1;
+    const move = smooth(speed, 0.1, 1.3) * (1 - this.slide) * (1 - this.air), run = smooth(speed, 2.2, 4.6), stance = stanceOf(speed), contact = contactOf(speed) * (1 - crouch * 0.2);
+    if (speed > 0.12) this.phase = (this.phase + (dt * speed * stance) / contact) % 1;
+    // Hips swing towards the way of travel; walking backwards they turn the other way, so the feet never cross.
+    const back = this.vz < -0.4 ? -1 : 1; this.gait = damp(this.gait, back, 9, dt);
+    this.turn = damp(this.turn, speed > 0.4 ? clamp(Math.atan2(this.vx * back, Math.abs(this.vz) + 0.001), -1.2, 1.2) * 0.72 * (1 - this.slide) : 0, 9, dt);
+    // Turning on the spot.
+    const spin = this.heading === undefined ? 0 : Math.atan2(Math.sin(heading - this.heading), Math.cos(heading - this.heading)); this.heading = heading;
+    this.spin = damp(this.spin, dt > 0 ? clamp(spin / dt, -6, 6) : 0, 12, dt);
+    if (speed > 0.3 || !p.alive || this.air > 0.3) { this.feet = damp(this.feet, 0, 12, dt); this.pace = 9; }
+    else {
+      this.feet = clamp(this.feet - spin, -1, 1);
+      if (this.pace > 0.42 && Math.abs(this.feet) > 0.55) this.pace = 0;
+      if (this.pace < 0.42) { this.pace += dt; this.feet = damp(this.feet, 0, 11, dt); }
+    }
 
-    const { pos, rot } = this;
-    const sway = this.phase * Math.PI * 2;
-    this.bob = move * (0.012 + speed * 0.005) * Math.cos(sway * 2);
-    const lean = this.run * 0.22 + Math.max(-0.1, this.vz * 0.02) - this.slide * 0.5 + this.crouch * 0.35;
-    pos.hips.set(Math.sin(sway) * 0.018 * move, 0.955 - this.crouch * 0.88 + this.slide * 0.02 + this.bob, -this.crouch * 0.12 - this.slide * 0.1);
-    rot.hips.setFromEuler(e1.set(lean * 0.4, Math.sin(sway) * 0.1 * move + 0.28 * (1 - this.run), -this.vx * 0.012, 'YXZ'));
-    const child = (b: Bone, p0: Bone) => pos[b].set(BIND[b][0] - BIND[p0][0], BIND[b][1] - BIND[p0][1], BIND[b][2] - BIND[p0][2]).applyQuaternion(rot[p0]).add(pos[p0]);
-    child('spine', 'hips'); rot.spine.setFromEuler(e1.set(lean * 0.8 - p.pitch * 0.25, 0.3 * (1 - this.run), 0, 'YXZ'));
-    child('chest', 'spine'); rot.chest.setFromEuler(e1.set(lean - this.flinch * 0.42 - p.pitch * 0.55 + Math.sin(performance.now() * 0.0016 + this.fall) * 0.012, 0.35 * (1 - this.run) - Math.sin(sway) * 0.12 * move + this.flinch * this.twist * 0.7, 0, 'YXZ'));
-    child('head', 'chest'); rot.head.setFromEuler(e1.set(-p.pitch * 0.9 - this.flinch * 0.3 + this.ads * 0.12, this.ads * -0.1, this.ads * -0.14, 'YXZ'));
+    const { pos, rot } = this, { joints, arm, leg, hips, ankle, apart, hold, eye } = this.model.frame, w = this.weapon!, g = w.group;
+    const face = w.melee ? 1 : -1; // a shot is taken with the left shoulder forward
+    const TAU = Math.PI * 2, wave = Math.cos(this.phase * TAU), over = Math.cos((this.phase - stance / 2) * TAU), beat = Math.cos((this.phase - stance / 2) * TAU * 2), clock = performance.now() * 0.001;
+    // A walk rises over the planted leg; a run sinks onto it and floats between.
+    this.bob = move * beat * (0.017 * (1 - run) - (0.02 + 0.004 * this.run) * run);
+    const still = (1 - move) * (1 - this.dead), breath = Math.sin(clock * 1.55 + this.fall * 2) * still, shift = Math.sin(clock * 0.43 + this.fall) * still;
+    const lean = this.run * 0.2 + clamp(this.vz * 0.02, -0.08, 0.1) + push - this.slide * 0.5 + crouch * 0.35, open = 1 - this.run;
+    const gait = this.gait * move, set = 0.28 * face * open * (1 - move * 0.6);
+    pos.hips.set((0.02 - 0.008 * run) * over * move + shift * 0.018, hips - crouch * 0.88 + this.slide * 0.02 + this.bob - move * (0.02 + 0.012 * run) - this.air * 0.03, -crouch * 0.12 - this.slide * 0.1);
+    rot.hips.setFromEuler(e1.set(lean * 0.4, set + this.turn + this.feet * 0.6 - wave * (0.1 + 0.08 * run) * gait, -this.vx * 0.012 + over * 0.045 * move + shift * 0.02, 'YXZ'));
+    const child = (b: Bone, p0: Bone) => pos[b].copy(joints[b]).sub(joints[p0]).applyQuaternion(rot[p0]).add(pos[p0]);
+    child('spine', 'hips'); rot.spine.setFromEuler(e1.set(lean * 0.8 - p.pitch * 0.25 + breath * 0.006, 0.3 * face * open + this.turn * 0.45 + this.feet * 0.25, -over * 0.02 * move - veer * 0.6, 'YXZ'));
+    const guard = w.melee ? 1 : 0.45; // both hands on a gun hold the shoulders still
+    child('chest', 'spine'); rot.chest.setFromEuler(e1.set(lean - this.flinch * 0.42 - p.pitch * 0.55 + breath * 0.014 + dip * 0.5 - this.recoil * 0.035, (w.melee ? 0.35 : -0.42) * open + this.turn * 0.1 + wave * (0.12 + 0.12 * run) * gait * guard + this.flinch * this.twist * 0.7 - this.spin * 0.012, -this.vx * 0.014 - veer - over * 0.015 * move, 'YXZ'));
+    const watch = drilling ? this.loadK * smooth(this.load, 0.02, 0.15) * (1 - smooth(this.load, 0.75, 0.95)) : 0; // eyes on the work
+    child('head', 'chest'); rot.head.setFromEuler(e1.set(-p.pitch * 0.9 - this.flinch * 0.3 + this.up * 0.07 + watch * 0.34 + this.run * 0.06, this.up * -0.1 + watch * 0.12 + clamp(this.spin * 0.03, -0.18, 0.18), this.up * -0.09 + veer * 0.4, 'YXZ'));
 
     // ---- legs
+    const way = speed > 0.05 ? 1 / speed : 0, dx = this.vx * way, dz = this.vz * way, roll = this.gait > 0 ? this.gait * Math.abs(dz) + (1 - Math.abs(dz)) * 0.45 : this.gait * 0.35;
     for (const [T, S, F, off, side] of [['thighL', 'shinL', 'footL', 0, 1], ['thighR', 'shinR', 'footR', 0.5, -1]] as const) {
       child(T, 'hips');
-      const u = (this.phase + off) % 1, inv = speed > 0.05 ? stride / speed : 0;
-      const planted = u < stance, k = planted ? 0.5 - u / stance : -0.5 + (u - stance) / (1 - stance), ease = planted ? k : k * (1.5 - 2 * k * k);
-      const lift = planted ? 0 : Math.sin(((u - stance) / (1 - stance)) * Math.PI) * (0.07 + speed * 0.035) * move;
-      const foot = V(side * (0.12 + this.crouch * 0.1) * (1 - this.run * 0.5) + this.vx * inv * ease * move, 0.1 + lift, (side > 0 ? 0.11 : -0.12) * (1 - move) + this.vz * inv * ease * move - this.crouch * 0.05 + side * this.crouch * 0.3 * (1 - move));
+      const q = step((this.phase + off) % 1, stance, run), along = q.along * contact * move, wide = apart * (1 - 0.35 * run * Math.abs(dz) * move) + crouch * 0.08;
+      let toe = q.pitch * roll * move, y = ankle + q.lift * move * (roll > 0.4 ? 1 : 0.55);
+      // Turning on the spot, first one foot steps and then the other.
+      const lifted = this.pace < 0.42 ? Math.max(0, Math.sin((this.pace / 0.42) * TAU) * (Math.sign(this.feet || 1) * side)) : 0; y += lifted * 0.06 * (1 - move);
+      const foot = V(side * wide + dx * along, 0, (side > 0 ? 0.11 : -0.12) * (1 - move) + dz * along - crouch * 0.05 + side * crouch * 0.3 * (1 - move));
+      // The foot rolls over its ball to push off, and over its heel as it lands.
+      y += toe > 0 ? Math.sin(toe) * 0.14 : Math.sin(-toe) * 0.05; if (toe > 0) foot.z += (1 - Math.cos(toe)) * 0.14 * Math.sign(this.gait);
+      foot.y = y; foot.applyAxisAngle(UP, this.feet);
+      if (this.air > 0.01) { foot.lerp(V(side * (apart + 0.03), ankle + (side > 0 ? 0.26 : 0.13), side > 0 ? 0.17 : -0.24), this.air); toe += ((side > 0 ? 0.25 : 0.65) - toe) * this.air; }
       if (this.slide > 0.01) foot.lerp(V(side * 0.12, side > 0 ? 0.16 : 0.1, side > 0 ? 0.78 : 0.42), this.slide);
-      this.limb(T, S, F, foot, 0.42, 0.41, V(side * 0.18, 0.1, 1), 1);
-      const toe = planted ? Math.max(0, -k - 0.25) * 1.6 * move : 0.55 * move * Math.cos(((u - stance) / (1 - stance)) * Math.PI);
-      rot[F].setFromEuler(e1.set(toe - this.slide * 0.7, side * 0.22, 0));
+      const point = this.turn * 0.9 + this.feet + side * 0.2 * (1 - 0.6 * move);
+      this.limb(T, S, F, foot, ...leg, V(side * 0.16 + Math.sin(this.turn + this.feet), 0.1, 1), 1);
+      rot[F].setFromEuler(e1.set(toe * (1 - this.slide) - this.slide * 0.7, point, 0, 'YXZ'));
     }
 
     // ---- weapon and arms
-    const w = this.weapon, g = w.group;
     child('armL', 'chest'); child('armR', 'chest');
-    const pivot = V(0, 1.42 - this.crouch * 0.9 + this.bob, this.slide * -0.25), pitch = -p.pitch;
+    const pivot = V(shift * 0.01, 1.42 - crouch * 0.9 + this.bob * 0.7 + breath * 0.004, this.slide * -0.25), pitch = -p.pitch;
+    const drill: Drill | null = this.loadK > 0.02 && this.load >= 0 ? RELOADS[p.weapon] ?? null : this.bolt < BOLT_TIME && w.id === 'longrifle' ? BOLT : null, T0 = drill === BOLT ? this.bolt / BOLT_TIME : this.load, much = drill === BOLT ? 1 : this.loadK;
     const grip = V(), look = q1;
     let leftOn = true;
     if (w.melee) {
@@ -137,37 +192,67 @@ export class Rig {
       const f = T < 0 ? rest.slice(1) : key(cleave
         ? [rest, [0.28, -0.18, 0.42, -0.08, 2.4, 0, 0], [0.42, -0.05, -0.02, 0.6, 0.1, 0, 0], [0.55, 0.08, -0.5, 0.42, -0.9, 0.3, 0], [1.05, ...rest.slice(1)]]
         : [rest, [0.1, -0.5, 0.08, 0.0, 0.7, -1.5, 1.2], [0.17, -0.12, -0.06, 0.6, 0.05, 0, 1.4], [0.26, 0.28, -0.16, 0.34, -0.1, 1.5, 1.4], [0.52, ...rest.slice(1)]]);
-      grip.set(f[0], f[1], f[2]);
-      look.setFromEuler(e1.set(-f[3] + pitch * 0.6, f[4], f[5], 'YXZ'));
+      const pump = T < 0 ? wave * gait * (0.05 + 0.13 * run) : 0; // the sword arm swings with the stride
+      grip.set(f[0], f[1] + Math.abs(pump) * 0.25, f[2] + pump);
+      look.setFromEuler(e1.set(-f[3] + pitch * 0.6 - pump * 0.8, f[4], f[5], 'YXZ'));
       leftOn = cleave && T >= 0;
     } else if (w.bow) {
       const a = Math.max(this.ads * 0.4, p.charge);
       grip.set(0.06 + 0.1 * (1 - a), -0.28 + 0.27 * a, 0.42 + 0.12 * a);
       look.setFromEuler(e1.set(pitch + (1 - a) * 0.5, (1 - a) * -0.35, 0.18, 'YXZ'));
-      w.setDraw?.(p.charge);
+      w.setDraw?.(p.reloading ? -1 : p.charge); grip.applyAxisAngle(V(1, 0, 0), pitch * (1 - this.run));
     } else {
-      const a = Math.max(this.ads, 0.35) * (1 - this.run);
-      grip.set(-0.13 + 0.04 * a, -0.2 + 0.13 * a - this.run * 0.06, 0.2 + 0.04 * a - this.recoil * 0.05);
-      look.setFromEuler(e1.set(pitch * (1 - this.run) + this.run * 0.5 - this.recoil * 0.06, this.run * 0.85, p.reloading ? -0.5 : 0, 'YXZ'));
-      if (p.reloading) look.multiply(new THREE.Quaternion().setFromEuler(e1.set(-0.45, 0, 0)));
+      // At rest the muzzle hangs low; in a fight the stock comes up until the sights are before the eye.
+      const a = this.up * (1 - this.run), low = (1 - this.up) * (1 - this.run), jog = wave * gait * run;
+      grip.set(-0.17 + jog * 0.012, -0.2 - low * 0.05 - this.run * 0.05 + Math.abs(jog) * 0.012, 0.29 - this.recoil * 0.05);
+      look.setFromEuler(e1.set(pitch * open + this.run * 0.5 + low * 0.3 - this.recoil * 0.06 + breath * 0.008 + jog * 0.03, this.run * (0.85 + jog * 0.09) + low * 0.2 - clamp(this.spin * 0.02, -0.12, 0.12), jog * 0.05, 'YXZ'));
+      grip.applyAxisAngle(V(1, 0, 0), pitch * open);
+      if (a > 0.01) {
+        const at = eye.clone().applyQuaternion(rot.head).add(pos.head).sub(pivot).sub(V(0.012, w.sight[0] + 0.008, -(w.sight[1] + 0.1) + this.recoil * 0.045).applyQuaternion(look));
+        grip.lerp(at, a);
+      }
     }
-    if (!w.melee) grip.applyAxisAngle(V(1, 0, 0), pitch * (1 - this.run));
+    if (this.draw > 0.01) { grip.y -= this.draw * 0.32; grip.z -= this.draw * 0.06; look.premultiply(q2.setFromEuler(e1.set(this.draw * 0.9, 0, 0))); } // brought up from the hip
+    if (drill) {
+      const [A, B, k] = between(drill.gun, T0), v = (i: number) => ((A[i] as number) + ((B[i] as number) - (A[i] as number)) * k) * much;
+      grip.x += v(1); grip.y += v(2); grip.z += v(3); look.multiply(q2.setFromEuler(e1.set(v(4), v(5), v(6), 'YXZ')));
+    }
     g.position.copy(pivot).add(grip);
     // Weapon models point down -Z, the body faces +Z.
-    g.quaternion.copy(look).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI));
+    g.quaternion.copy(look).multiply(q2.setFromAxisAngle(UP, Math.PI));
     g.updateMatrix();
 
-    const main = V(0, 0, 0).applyMatrix4(g.matrix), other = w.bow ? w.nock!(p.charge).applyMatrix4(g.matrix) : V(...w.fore).applyMatrix4(g.matrix);
-    if (p.reloading && !w.bow) other.lerp(pos.hips.clone().add(V(0.15, 0.12, 0.16)), 0.5 + 0.5 * Math.sin(performance.now() * 0.006));
-    const right = w.bow ? other : main, left = w.bow ? main : leftOn ? other : pos.hips.clone().add(V(0.3, 0.12 + 0.05 * Math.sin(sway), 0.2 - this.vz * 0.02 * Math.sin(sway)));
+    const main = V(0, 0, 0).applyMatrix4(g.matrix), other = w.bow ? w.nock!(p.charge).applyMatrix4(g.matrix) : V(...w.fore).applyMatrix4(g.matrix), sway = -wave * gait;
+    const right = w.bow ? other : main, left = w.bow ? main : leftOn ? other : pos.hips.clone().add(V(0.3, 0.12 + 0.07 * run + 0.05 * Math.abs(sway), 0.14 + 0.08 * run + sway * (0.1 + 0.16 * run)));
+    /** Where a drill wants a hand, and how much it is still on its own hold there. */
+    const busy = (keys: readonly HandKey[], home: THREE.Vector3): number => {
+      const [A, B, k] = between(keys, T0), at = ([, space, x = 0, y = 0, z = 0]: HandKey) => space === 'home' ? home.clone() : space === 'gun' ? V(x, y, z).applyMatrix4(g.matrix) : V(x, y, z).add(pos[space]);
+      const go = at(A).lerp(at(B), k), own = (A[1] === 'home' ? 1 - k : 0) + (B[1] === 'home' ? k : 0); home.lerp(go, much); return 1 - (1 - own) * much;
+    };
     for (const [A, F, H, hand, side] of [['armL', 'foreL', 'handL', left, 1], ['armR', 'foreR', 'handR', right, -1]] as const) {
-      const dir = hand.clone().sub(pos[A]).normalize(), wrist = hand.clone().addScaledVector(dir, -0.06);
-      this.limb(A, F, H, wrist, 0.29, 0.26, V(side * 0.75, -1, -0.35), -1);
-      // Turn the fist so its fingers close round the grip, barrel or blade.
-      const barrel = w.melee || (side > 0 && !w.bow), idle = side > 0 && w.melee && !leftOn;
-      if (idle) rot[H].copy(rot[F]);
-      else this.aim(H, t1.copy(pos[H]).sub(pos[F]), V(0, barrel ? 0 : 1, barrel ? -1 : 0).applyQuaternion(g.quaternion));
+      if (this.dead > 0.35) { // the grip is gone: the arms fall open
+        this.limb(A, F, H, hand.clone().lerp(V(side * 0.52, side * this.fall > 0 ? 1.7 : 1.02, 0.04), Math.min(1, (this.dead - 0.35) * 2.2)), ...arm, V(side, -0.4, 0), -1); rot[H].copy(rot[F]);
+        continue;
+      }
+      if (w.melee) { // the hand keeps in line with its forearm
+        const idle = side > 0 && !leftOn, dir = hand.clone().sub(pos[A]).normalize();
+        this.aim(H, dir, V(0, 0, -1).applyQuaternion(g.quaternion));
+        this.limb(A, F, H, idle ? hand : hold[H].clone().applyQuaternion(rot[H]).negate().add(hand), ...arm, V(side * 0.75, -1, -0.35), -1);
+        if (idle) rot[H].copy(rot[F]);
+        continue;
+      }
+      // Guns and bows: the right hand and the bow hand stand up behind the grip, the left lies under the barrel with its fingers across.
+      const under = side > 0 && !w.bow, at = hand.clone();
+      this.aim(H, (under ? V(0.8, 0.12, -0.6) : V(side * 0.12, -0.12, -1)).applyQuaternion(g.quaternion), (under ? V(0, 0, -1) : V(0, 1, 0)).applyQuaternion(g.quaternion));
+      if (under) { const wrist = hold[H].clone().applyQuaternion(rot[H]).negate(), reach = (arm[0] + arm[1]) * 0.97; for (let k = 1; k > 0.4 && t1.copy(at).add(wrist).distanceTo(pos[A]) > reach; k -= 0.04) at.lerpVectors(main, hand, k); } // no further out than the arm goes
+      if (drill) {
+        const own = busy(side > 0 ? drill.left : drill.right, at);
+        if (own < 0.999) { q3.copy(rot[H]); this.aim(H, at.clone().sub(pos[A]).normalize(), V(-side * 0.25, 1, 0.1)); rot[H].slerp(q3, own); }
+        if (side > 0 && w.magazine) this.carry(w.magazine, at, g);
+      }
+      this.limb(A, F, H, hold[H].clone().applyQuaternion(rot[H]).negate().add(at), ...arm, V(side * 0.75, -1, -0.35), -1);
     }
+    if (w.magazine && !drill) { w.magazine.position.set(0, 0, 0); w.magazine.visible = true; }
 
     // ---- write bones as parent-relative rotations
     for (const b of BONES) {

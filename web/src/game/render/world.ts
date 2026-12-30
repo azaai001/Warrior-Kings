@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FLAG, FLAG_SHAPE } from '@/lib/flag';
 import level from '../world/level.json';
 import type { Assets, ModelName } from './assets';
 import { FOG, TORCH, globals, worldMaterials } from './materials';
@@ -112,7 +113,8 @@ function flames() {
   return m;
 }
 
-function emblem(field: string, ink: string, draw: (c: CanvasRenderingContext2D) => void) {
+/** `picture` is laid across the middle of the cloth once it has loaded. */
+function emblem(field: string, ink: string, draw: (c: CanvasRenderingContext2D) => void, picture?: string) {
   const el = document.createElement('canvas'); el.width = 256; el.height = 768;
   const c = el.getContext('2d')!;
   c.fillStyle = field; c.fillRect(0, 0, 256, 768);
@@ -122,20 +124,19 @@ function emblem(field: string, ink: string, draw: (c: CanvasRenderingContext2D) 
   c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; // torn hem
   for (let x = 0; x < 256; x += 9) c.fillRect(x, 768 - 8 - Math.abs(Math.sin(x * 0.7) * 44) - Math.random() * 30, 9, 100);
   const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  if (picture) { const img = new Image(); img.onload = () => { c.globalCompositeOperation = 'source-atop'; c.save(); c.translate(128, 340); c.rotate(Math.PI / 2); const w = 610; c.globalAlpha = 0.94; c.drawImage(img, -w / 2, -w / FLAG_SHAPE / 2, w, w / FLAG_SHAPE); c.restore(); t.needsUpdate = true; }; img.src = picture; }
   return t;
 }
 
 function banners() {
-  // House Varrow: a crown above a tower. Ashmark: a burning blade.
-  const varrow = emblem('#182c49', '#a9adb2', (c) => {
-    c.beginPath(); c.moveTo(68, 290); c.lineTo(58, 200); c.lineTo(98, 245); c.lineTo(128, 180); c.lineTo(158, 245); c.lineTo(198, 200); c.lineTo(188, 290); c.closePath(); c.fill();
-    c.fillRect(92, 320, 72, 170); c.clearRect(0, 0, 0, 0); for (const x of [84, 118, 152]) c.fillRect(x, 302, 20, 24); c.fillStyle = '#182c49'; c.fillRect(118, 430, 20, 60); c.fillRect(122, 360, 12, 34);
+  // The garrison's Union Flag hangs from the keep. Benin's own flies over the gate its warriors took.
+  const union = emblem('#16264f', '#16264f', (c) => {
+    c.save(); c.beginPath(); c.rect(0, 0, 256, 768); c.clip(); const line = (colour: string, w: number, ...p: number[][]) => { c.strokeStyle = colour; c.lineWidth = w; for (const [a, b, d, e] of p) { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); } };
+    line('#d9d4c8', 62, [0, 0, 256, 768], [256, 0, 0, 768]); line('#98201c', 20, [0, 0, 256, 768], [256, 0, 0, 768]);
+    line('#d9d4c8', 92, [128, 0, 128, 768], [0, 384, 256, 384]); line('#98201c', 54, [128, 0, 128, 768], [0, 384, 256, 384]); c.restore();
   });
-  const ashmark = emblem('#561210', '#17100e', (c) => {
-    c.beginPath(); c.moveTo(128, 150); c.quadraticCurveTo(168, 330, 140, 470); c.lineTo(116, 470); c.quadraticCurveTo(92, 330, 128, 150); c.fill(); c.fillRect(70, 470, 116, 18); c.fillRect(119, 488, 18, 80);
-    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(128 + s * 30, 460); c.bezierCurveTo(128 + s * 100, 400, 128 + s * 25, 330, 128 + s * 84, 230); c.bezierCurveTo(128 + s * 60, 340, 128 + s * 124, 390, 128 + s * 62, 460); c.fill(); }
-  });
-  return ([[varrow, [[-7.4, 14.2, -15.95, 0], [7.4, 14.2, -15.95, 0], [-3.4, 14.8, -15.95, 0], [3.4, 14.8, -15.95, 0]]], [ashmark, [[-7.3, 11, 20.62, Math.PI], [7.3, 11, 20.62, Math.PI]]]] as const).map(([map, at]) => {
+  const benin = emblem('#a3161a', '#d8cfc0', () => {}, FLAG);
+  return ([[union, [[-7.4, 14.2, -15.95, 0], [7.4, 14.2, -15.95, 0], [-3.4, 14.8, -15.95, 0], [3.4, 14.8, -15.95, 0]]], [benin, [[-7.3, 11, 20.62, Math.PI], [7.3, 11, 20.62, Math.PI]]]] as const).map(([map, at]) => {
     const g = new THREE.PlaneGeometry(1.5, 4.5, 8, 20); g.translate(0, -2.25, 0.12);
     const mat = new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.95, alphaTest: 0.5 });
     mat.onBeforeCompile = (s) => {

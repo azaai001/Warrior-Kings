@@ -4,13 +4,15 @@ import { FULL_HP, MODES, PHASE, REGEN, type ModeId, type Phase, type Team } from
 import { botThink, newBrain, type Brain } from './bots';
 import { TICK, bodyHeight, direction, held, newBody, stepMove, stepWeapon, type Body, type Cmd, type Fire } from './player';
 import { XP } from './progression';
-import { BOW, CLEAVE, MELEE_ARC, WEAPONS, damageAt, defaultLoadout, stats, type Loadout, type WeaponId } from './weapons';
+import { BOW, CLEAVE, MELEE_ARC, WEAPONS, damageAt, defaultLoadout, gun, stats, type Loadout, type WeaponId } from './weapons';
 
 export interface Player {
   id: number;
   name: string;
   bot: boolean;
   team: Team;
+  /** Who they fight for: 0 Benin, 1 the British. The same as the team where there are teams. */
+  side: 0 | 1;
   body: Body;
   loadout: Loadout;
   /** Applied on the next spawn, so a class change mid-life is not a free refill. */
@@ -55,6 +57,10 @@ const HISTORY = 24;            // ticks kept for rewind
 const MAX_REWIND = 13;         // about 217 ms; beyond this the shooter leads their target
 const MAX_BUDGET = 12;         // ticks of input a client may bank after a lag spike
 export const EVERYONE = 8;
+/** People share one side, so a room with teams holds only half as many of them. */
+export const seats = (mode: ModeId) => (MODES[mode].teams ? EVERYONE / 2 : EVERYONE);
+/** Soldiers met by one warrior alone, and one more for each who joins. */
+const ALONE = 3;
 
 /** The whole match. The server runs one per room; offline play runs one in the browser. */
 export class Match {
@@ -88,17 +94,17 @@ export class Match {
   /** Team holding the powder keg this round; sides swap every round. */
   get attackers(): Team { return this.round % 2 === 1 ? 1 : 0; }
   byId(id: number) { return this.players.find((p) => p.id === id); }
-  hostile(a: Player, b: Player) { return a !== b && (!this.teams || a.team !== b.team); }
+  /** Soldiers never fire on each other. Without teams, warriors compete with one another as well. */
+  hostile(a: Player, b: Player) { return a !== b && (a.side !== b.side || (!this.teams && a.side === 0)); }
 
   // ---------------------------------------------------------------- roster
 
-  join(name: string, loadout: Loadout = defaultLoadout(), bot = false): Player {
+  /** People always fight for Benin. Bots are British unless told otherwise. */
+  join(name: string, loadout: Loadout = defaultLoadout(), bot = false, side: 0 | 1 = bot ? 1 : 0): Player {
     const id = this.nextId++;
-    const count = (t: Team) => this.players.filter((p) => p.team === t && p.bot === bot).length;
-    const total = (t: Team) => this.players.filter((p) => p.team === t).length;
-    const team: Team = !this.teams ? id : bot ? (total(0) <= total(1) ? 0 : 1) : count(0) <= count(1) ? 0 : 1;
+    const team: Team = this.teams ? side : id;
     const p: Player = {
-      id, name, bot, team, body: newBody(loadout), loadout, nextLoadout: loadout, hp: FULL_HP, alive: false, respawn: 0, shield: 0, regenWait: 0,
+      id, name, bot, team, side, body: newBody(loadout), loadout, nextLoadout: loadout, hp: FULL_HP, alive: false, respawn: 0, shield: 0, regenWait: 0,
       kills: 0, deaths: 0, assists: 0, headshots: 0, score: 0, xp: 0, hurtBy: new Map(), use: 0, queue: [], budget: 0, silent: 0, lastSeq: 0,
       history: new Float32Array(HISTORY * 5), brain: bot ? newBrain(this.random) : null,
     };
@@ -110,26 +116,20 @@ export class Match {
 
   leave(id: number) { this.players = this.players.filter((p) => p.id !== id); this.arrows = this.arrows.filter((a) => a.owner !== id); }
 
-  /** Keep the match full: bots make way for people and come back when they leave. */
-  fillBots(size = EVERYONE) {
-    const size2 = Math.max(size, 2);
-    while (this.players.length > size2 || (this.teams && this.lopsided() && this.players.length >= size2)) {
-      const big: Team = this.teams && this.count(1) > this.count(0) ? 1 : 0;
-      const b = this.players.find((p) => p.bot && (!this.teams || p.team === big)) ?? this.players.find((p) => p.bot);
-      if (!b) break;
-      this.leave(b.id);
-    }
-    const primaries: WeaponId[] = ['repeater', 'repeater', 'longrifle', 'repeater', 'musket', 'bow'];
-    while (this.players.length < size2) {
-      const used = new Set(this.players.map((p) => p.name));
-      const name = BOT_NAMES.find((n) => !used.has(n)) ?? 'Levy';
-      const l = defaultLoadout();
-      l.primary = { ...l.primary, id: primaries[Math.floor(this.random() * primaries.length)] };
-      this.join(name, l, true);
+  /** Keep the match full: comrades make way for people and come back when they leave, and as many soldiers stand against them. */
+  fillBots() {
+    const people = this.players.filter((p) => !p.bot).length, benin = this.teams ? Math.max(EVERYONE / 2, people) : people;
+    this.muster(0, benin); this.muster(1, this.teams ? benin : Math.min(EVERYONE - 1, ALONE - 1 + Math.max(1, people)));
+  }
+  private muster(side: 0 | 1, size: number) {
+    const force = () => this.players.filter((p) => p.side === side);
+    for (let bot; force().length > size && (bot = force().find((p) => p.bot)); ) this.leave(bot.id);
+    while (force().length < size) {
+      const used = new Set(this.players.map((p) => p.name)), guns = BOT_GUNS[side], l = defaultLoadout();
+      l.primary = gun(guns[Math.floor(this.random() * guns.length)]); if (side) l.secondary = gun(l.primary.id === 'longrifle' ? 'musket' : 'longrifle');
+      this.join(BOT_NAMES[side].find((n) => !used.has(n)) ?? (side ? 'Private Smith' : 'Osas'), l, true, side);
     }
   }
-  private count(t: Team) { return this.players.filter((p) => p.team === t).length; }
-  private lopsided() { return Math.abs(this.count(0) - this.count(1)) > 1 && this.players.some((p) => p.bot); }
 
   // ---------------------------------------------------------------- input
 
@@ -188,7 +188,7 @@ export class Match {
   }
 
   spawn(p: Player) {
-    const list = !this.teams ? level.spawns.any : this.sideOf(p.team) === 0 ? level.spawns.varrow : level.spawns.ashmark;
+    const list = !this.teams ? level.spawns.any : this.sideOf(p.team) === 0 ? level.spawns.keep : level.spawns.gate;
     // Farthest from living enemies, with a nudge so team-mates do not stack.
     let best = list[0], score = -Infinity;
     for (const s of list) {
@@ -210,8 +210,8 @@ export class Match {
     for (let i = 0; i < HISTORY; i++) this.record(p, i);
     this.events.push({ e: 'spawn', id: p.id });
   }
-  /** Which end of the castle a team starts from. Attackers always come through the gate. */
-  private sideOf(t: Team) { return MODES[this.mode].kind === 'search' ? (t === this.attackers ? 1 : 0) : t; }
+  /** Which end of the castle a team starts from: 0 the keep, 1 the gate. Benin comes in through the gate, except to defend. */
+  private sideOf(t: Team) { return MODES[this.mode].kind === 'search' ? (t === this.attackers ? 1 : 0) : 1 - t; }
 
   // ---------------------------------------------------------------- hits
 
@@ -417,4 +417,6 @@ export class Match {
   }
 }
 
-const BOT_NAMES = ['Aldric', 'Sigrun', 'Oswin', 'Maren', 'Torvald', 'Ysolde', 'Brannoc', 'Edda', 'Corwin', 'Runa', 'Halvard', 'Tamsin'];
+const BOT_NAMES = [['Osaro', 'Efosa', 'Osagie', 'Eghosa', 'Iyare', 'Nosa', 'Osaze', 'Uyi'], ['Private Hughes', 'Private Webb', 'Corporal Marsh', 'Private Doyle', 'Sergeant Pike', 'Private Lamb', 'Private Shaw', 'Corporal Finch', 'Private Reed', 'Private Cole', 'Private Hart', 'Private Moss']] as const;
+/** Guns each side's bots carry. Bows and the ada belong to Benin. */
+const BOT_GUNS: WeaponId[][] = [['repeater', 'repeater', 'longrifle', 'repeater', 'musket', 'bow'], ['repeater', 'repeater', 'longrifle', 'repeater', 'musket']];

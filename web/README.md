@@ -54,7 +54,7 @@ src/game/sim/      the rules. No rendering, no DOM; shared by browser and server
   modes.ts bots.ts nav.ts progression.ts snapshot.ts collision.ts
 src/game/client/   input, sound, settings, local and networked sessions
 src/game/render/   materials, castle, effects, weapon models, first-person view, post-processing
-src/game/character/ fighter geometry and procedural animation
+src/game/character/ the story's people on the arena's skeleton, and their procedural animation
 src/ui/            menus and HUD (Tailwind)
 server/            Colyseus room, matchmaking, profile writes
 supabase/          database schema and row security
@@ -92,6 +92,13 @@ do not allow it from a web page, only from the home screen. The title screen off
 ## How the arena works
 
 - **One simulation.** `Match` runs in the tab for bot games and on the server online. Bots and people use the same `Cmd`.
+- **Sides.** People are always Benin warriors, up to four together, against British soldiers played by bots; warrior bots make up the numbers in
+  team modes. In Free for All a lone warrior faces three soldiers, and each warrior who joins brings one more. Warriors fight each other there too.
+- **People.** The fighters are the story's own (`story/render/tailor.ts` sews their clothes). `character/models.ts` moves them onto the arena's
+  skeleton, and `rig.ts` poses them in code. `moves.ts` holds the stride and what the hands do in each reload; the story uses the same
+  reloads on top of its recorded clips (`story/render/cast.ts`).
+- **Lens.** `render/lens.ts` is shared by both games: depth of field in the story's conversations and opening shots, soft edges while aiming.
+  Nothing near the middle of the screen is blurred in a fight, and low quality leaves it out.
 - **Netcode.** 60 Hz simulation, 20 Hz snapshots. Clients predict themselves and replay unacknowledged input; others are
   drawn 100 ms in the past. The server rewinds targets by up to about 217 ms when judging a shot.
 - **Cheating.** Clients send only movement, view and buttons. Position, ammo, fire rate, damage and unlocks are decided by
@@ -111,7 +118,7 @@ The story and the arena share one purse. **Cowries** are the common currency, ea
 
 - Story: cowries for defeated invaders, finishing a chapter, and a few hidden cowrie caches in Benin City. Manillas for the first finish of a chapter and for optional challenges such as finishing without falling.
 - Arena: cowries for finishing a match, winning, and kills. The match server decides online rewards. Short matches and idle play pay almost nothing, and a day of arena play is capped.
-- The **Market**, from the title screen and the menus, sells cosmetics only: armour finishes, ada and eben designs, war paint, banners, and allied warrior looks. Masks, damage, health, ammo and weapon stats are never sold. Armour, the ada and the banner show in both games; the eben, war paint and allies show in the story only. The colour goes on the metal, never on skin (`src/economy/dress.ts`).
+- The **Market**, from the title screen and the menus, sells cosmetics only: armour finishes, ada and eben designs, war paint, banners, and allied warrior looks. Masks, damage, health, ammo and weapon stats are never sold. Armour, war paint, the ada, the banner and the allies' look show in both games; the eben shows in the story only. The colour goes on the metal, never on skin (`src/economy/dress.ts`).
 - Guests keep the purse in this browser, and it stays there: an account starts its own purse and never takes anything from a guest's. Signed-in players keep theirs in Supabase, where the browser can only buy and equip.
 - **Who pays an account.** Only the match server, and only for play it has seen. It referees online matches itself. For a story chapter, the browser sends a recording of the inputs (`story/sim/tape.ts`), and the server plays it again through the same `World` (`server/story.ts`) and pays for what happens in that replay. Chance comes from the player and the run, and the recording carries a running check of how it went, so a copied one fails. A run is paid once, and nobody can be paid for more play than there was time for. Chapters played again share the arena's daily limit. Matches against bots run in the browser unseen, so they pay guests only.
 - **Keep the replay exact.** `story/sim` may use only its inputs and its seed: no clock, no `Math.random`, and `sin`, `cos`, `atan2`, `exp` and `hypot` from `exact.ts`, because `Math` differs between browsers. The page may read the `World` but not change it. The site and the match server must run the same version of `story/sim`: after changing it, deploy both, or finished chapters are refused.
