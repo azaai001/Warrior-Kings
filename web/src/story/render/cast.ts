@@ -7,13 +7,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { COMBO, COUNTER, HEAVY, SWING, type Actor, type Weapon } from '../sim/world';
 import { barrel, gun, type Guns } from './arms';
-import { woundable, Wounds, type Strike } from './gore';
+import { sameSkin, woundable, Wounds, type Strike } from './gore';
 import { lighter, simplifierReady } from './lod';
-import { ENV, lit, litAll } from './bake';
+import { sameLight, ENV, lit, litAll } from './bake';
 import { at, drift, lathe, SCANS } from './paint';
 import { strawTexture } from './straw';
 import { face, idiaMask, warMask } from './sculpt';
-import { currentLook, dressRoot } from '@/economy/dress';
+import { bannerCloth, currentLook, dropBanner, finish, painted } from '@/economy/dress';
 import { cosmeticKey } from '@/economy/store';
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
@@ -189,8 +189,13 @@ function shouldered(clips: THREE.AnimationClip[]): Pose {
 
 const AX = new THREE.Vector3(), V = new THREE.Vector3(), Q0 = new THREE.Quaternion(), E0 = new THREE.Euler();
 /** One animated person: follows an Actor from the simulation. */
+/** Dress a material and keep what it already knows about light and wounds. */
+const redone = (src: THREE.Material, dress: (m: THREE.Material) => THREE.Material) => sameSkin(src, sameLight(src, dress(src)));
+
 export class Body {
-  readonly root = new THREE.Group(); readonly dress = cosmeticKey(); private mixer: THREE.AnimationMixer; private acts = new Map<string, THREE.AnimationAction>(); private now = ''; private gear: Partial<Record<Weapon | 'bow' | 'arrow', THREE.Object3D>> = {}; private tip = 0; private yaw: number; private mask?: THREE.Mesh; private kind = 'none'; private figure: THREE.Object3D; private ghost?: THREE.MeshStandardMaterial;
+  /** The cosmetics this body was made with; empty for everyone who wears none. */
+  readonly dress: string; private banner?: THREE.Mesh;
+  readonly root = new THREE.Group(); private mixer: THREE.AnimationMixer; private acts = new Map<string, THREE.AnimationAction>(); private now = ''; private gear: Partial<Record<Weapon | 'bow' | 'arrow', THREE.Object3D>> = {}; private tip = 0; private yaw: number; private mask?: THREE.Mesh; private kind = 'none'; private figure: THREE.Object3D; private ghost?: THREE.MeshStandardMaterial;
   constructor(readonly w: Wardrobe, readonly a: Actor) {
     const f = (this.figure = clone(w.a.warrior.scene)), main = w.find(f, 'Warrior'); this.root.add(f); this.yaw = a.yaw; 
     const o = w.outfit(a.look), bow = w.find(f, 'Bow'), arrow = w.find(f, 'Arrow');
@@ -204,7 +209,10 @@ export class Body {
       if (a.look === 'rival') main.material = w.tint(mat, '#c08a62'); else if (a.look === 'champion') { main.material = w.tint(mat, '#e0a070'); f.scale.setScalar(1.1); } else if (a.look === 'ologbosere') main.material = w.tint(mat, '#e6d6c4'); else if (a.look === 'warrior') { main.material = w.tint(mat, ['#d2cac4', '#b9b4b8', '#dcc4a8', '#c4b0a0', '#a8a4a0'][a.id % 5]); f.scale.set(0.96 + drift(a.id * 3.3) * 0.07, 0.95 + drift(a.id * 5.7) * 0.09, 0.96 + drift(a.id * 3.3) * 0.07); }
       if (['oba-war', 'ologbosere', 'asoro', 'champion'].includes(a.look)) { const t = w.trim(), m = new THREE.SkinnedMesh(t.geometry, t.materials); main.parent!.add(m); m.bind(main.skeleton, main.bindMatrix); }
     }
-    const e = new THREE.Group(), blade = w.a.eben.clone(); blade.traverse((q) => { q.userData.shared = true; }); blade.scale.setScalar(0.92); blade.position.set(-0.43, 0.84, 0.06); blade.rotation.set(Math.PI / 2 + 0.05, 0, 0); blade.position.z -= 0.24; e.add(blade); this.pin(e, B.hR, main.skeleton); this.gear.eben = e;
+    const hero = a.kind === 'hero', look = currentLook(); this.dress = hero || a.kind === 'ally' ? cosmeticKey() : '';
+    if (!o) { if (hero) main.material = redone(main.material as THREE.Material, (m) => painted(finish(m, look.armor, look.metal), look.paint, main.geometry.boundingBox ?? (main.geometry.computeBoundingBox(), main.geometry.boundingBox!))); else if (a.kind === 'ally') main.material = redone(main.material as THREE.Material, (m) => finish(m, look.allies, 0.7)); }
+    if (hero) { const ada = this.gear.ada as THREE.Mesh; ada.material = redone(ada.material as THREE.Material, (m) => finish(m, look.ada, 0.85)); if (look.banner && !o) this.pin((this.banner = bannerCloth(look.banner)), B.s3, main.skeleton); }
+    const e = new THREE.Group(), blade = w.a.eben.clone(); blade.traverse((q) => { q.userData.shared = true; const m = q as THREE.Mesh; if (hero && m.isMesh) m.material = redone(m.material as THREE.Material, (k) => finish(k, look.eben, 0.7, true)); }); blade.scale.setScalar(0.92); blade.position.set(-0.43, 0.84, 0.06); blade.rotation.set(Math.PI / 2 + 0.05, 0, 0); blade.position.z -= 0.24; e.add(blade); this.pin(e, B.hR, main.skeleton); this.gear.eben = e;
     for (const k of ['assault', 'rifle'] as const) this.pin(this.gear[k] = gun(w.a.guns, k), 'rifle.R', main.skeleton);
     if (a.look === 'porter') { const pot = new THREE.Mesh(lathe([[0.02, 0], [0.12, 0.02], [0.16, 0.12], [0.13, 0.22], [0.07, 0.28], [0.08, 0.32], [0.02, 0.32]], 12), new THREE.MeshStandardMaterial({ color: '#8a3c1c', roughness: 0.72 })); pot.castShadow = true; pot.position.set(0, 1.68, 0.01); this.pin(pot, B.head, main.skeleton); }
     if (a.look === 'drummer') { const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.28, 12), new THREE.MeshStandardMaterial({ color: '#6a3a1c', roughness: 0.7 })); drum.rotation.z = Math.PI / 2; drum.position.set(0.28, 0.95, 0.16); this.pin(drum, B.hips, main.skeleton); }
@@ -212,9 +220,6 @@ export class Body {
     if (['folk', 'buyer', 'porter', 'elderfolk', 'smithy', 'drummer', 'marketer'].includes(a.look)) { const k = 0.94 + (a.id % 5) * 0.018; f.scale.x *= k; f.scale.z *= k; f.scale.y *= 0.98 + (a.id % 3) * 0.015; }
     this.head = main.skeleton.bones[w.bones.indexOf(B.head)]; this.hurts = new Wounds(f, main.skeleton, w.bones);
     if (o) for (const [n, side] of [[B.uL, 1], [B.uR, -1]] as const) this.arms.push([main.skeleton.bones[w.bones.indexOf(n)], side]);
-    const look = currentLook();
-    if (a.kind === 'hero') dressRoot(this.root, look, true);
-    else if (a.kind === 'ally') this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material && (m as THREE.SkinnedMesh).isSkinnedMesh) { const src = m.material as THREE.MeshStandardMaterial; m.material = src.clone(); (m.material as THREE.MeshStandardMaterial).color.set(look.allies); } });
     this.mixer = new THREE.AnimationMixer(f); for (const c of w.a.warrior.animations) { const q = this.mixer.clipAction(c); this.acts.set(c.name, q); }
     f.traverse((q) => { q.castShadow = q.receiveShadow = true; q.frustumCulled = false; });
     for (const q of shouldered(w.a.warrior.animations)) { const b = f.getObjectByName(q.bone); if (b) this.stance.push([b, q.prop === 'position' ? new THREE.Vector3(...q.v) : new THREE.Quaternion(...q.v)]); }
@@ -298,5 +303,5 @@ export class Body {
   private shade(v: number) {
     if (v === this.veil) return; this.veil = v; this.figure.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (v > 0) { m.userData.solid ??= m.material; this.ghost ??= new THREE.MeshStandardMaterial({ color: '#c8783a', emissive: '#3a1c60', emissiveIntensity: 0.7, transparent: true, opacity: 0.24, roughness: 0.2, metalness: 0.4, depthWrite: false }); m.material = this.ghost; m.castShadow = false; } else if (m.userData.solid) { m.material = m.userData.solid; m.castShadow = true; } });
   }
-  dispose() { this.hurts.dispose(); this.mixer.stopAllAction(); this.root.removeFromParent(); this.figure.traverse((o) => { const s = (o as THREE.SkinnedMesh).skeleton; s?.dispose(); }); }
+  dispose() { this.hurts.dispose(); dropBanner(this.banner); this.mixer.stopAllAction(); this.root.removeFromParent(); this.figure.traverse((o) => { const s = (o as THREE.SkinnedMesh).skeleton; s?.dispose(); }); }
 }

@@ -90,11 +90,11 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   p public.profiles; chapter text; first boolean; kills int; kill_pay int; finish_pay int;
   cache_ids text[]; challenge_ids text[]; fresh_caches text[]; fresh_challenges text[];
-  cowries int := 0; manillas int := 0; lines jsonb := '[]'::jsonb;
+  earned_c int := 0; earned_m int := 0; lines jsonb := '[]'::jsonb;
 begin
   if auth.uid() is null then raise exception 'Sign in to claim.'; end if;
   chapter := payload->>'chapter';
-  if chapter not in ('return','conqueror','mother','conference','refusal','waterside','invasion','taken') then raise exception 'Unknown chapter.'; end if;
+  if chapter is null or chapter not in ('return','conqueror','mother','conference','refusal','waterside','invasion','taken') then raise exception 'Unknown chapter.'; end if;
   if coalesce((payload->>'finished')::boolean, false) is not true then raise exception 'The chapter is not finished.'; end if;
   select * into p from public.profiles where id = auth.uid() for update;
   first := chapter <> all(p.chapters);
@@ -116,19 +116,19 @@ begin
       and (x like chapter || '-%' or (chapter = 'conference' and x = 'conference-walk'));
   select coalesce(array_agg(x), '{}') into fresh_caches from unnest(cache_ids) as x where x <> all(p.caches);
   select coalesce(array_agg(x), '{}') into fresh_challenges from unnest(challenge_ids) as x where x <> all(p.challenges);
-  if kill_pay > 0 then cowries := cowries + kill_pay; lines := lines || jsonb_build_array(jsonb_build_object('cowries', kill_pay, 'manillas', 0, 'why', 'Invaders defeated')); end if;
-  cowries := cowries + finish_pay; lines := lines || jsonb_build_array(jsonb_build_object('cowries', finish_pay, 'manillas', 0, 'why', case when first then 'Chapter finished' else 'Chapter played again' end));
+  if kill_pay > 0 then earned_c := earned_c + kill_pay; lines := lines || jsonb_build_array(jsonb_build_object('cowries', kill_pay, 'manillas', 0, 'why', 'Invaders defeated')); end if;
+  earned_c := earned_c + finish_pay; lines := lines || jsonb_build_array(jsonb_build_object('cowries', finish_pay, 'manillas', 0, 'why', case when first then 'Chapter finished' else 'Chapter played again' end));
   if coalesce(array_length(fresh_caches, 1), 0) > 0 then
-    cowries := cowries + array_length(fresh_caches, 1) * 15;
+    earned_c := earned_c + array_length(fresh_caches, 1) * 15;
     lines := lines || jsonb_build_array(jsonb_build_object('cowries', array_length(fresh_caches, 1) * 15, 'manillas', 0, 'why', 'Cowrie cache'));
   end if;
-  if first then manillas := manillas + 2; lines := lines || jsonb_build_array(jsonb_build_object('cowries', 0, 'manillas', 2, 'why', 'First time finishing this chapter')); end if;
+  if first then earned_m := earned_m + 2; lines := lines || jsonb_build_array(jsonb_build_object('cowries', 0, 'manillas', 2, 'why', 'First time finishing this chapter')); end if;
   if coalesce(array_length(fresh_challenges, 1), 0) > 0 then
-    manillas := manillas + array_length(fresh_challenges, 1);
+    earned_m := earned_m + array_length(fresh_challenges, 1);
     lines := lines || jsonb_build_array(jsonb_build_object('cowries', 0, 'manillas', array_length(fresh_challenges, 1), 'why', 'Chapter challenge'));
   end if;
   update public.profiles set
-    cowries = p.cowries + cowries, manillas = p.manillas + manillas,
+    cowries = p.cowries + earned_c, manillas = p.manillas + earned_m,
     chapters = case when first then array_append(p.chapters, chapter) else p.chapters end,
     caches = (select array(select distinct unnest(p.caches || fresh_caches))),
     challenges = (select array(select distinct unnest(p.challenges || fresh_challenges)))
@@ -141,7 +141,7 @@ create or replace function public.claim_arena_offline(payload jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   p public.profiles; kills int; won boolean; score int; seconds int; silent int;
-  today int; cowries int := 0; lines jsonb := '[]'::jsonb; day date := (now() at time zone 'utc')::date;
+  today int; earned_c int := 0; lines jsonb := '[]'::jsonb; day date := (now() at time zone 'utc')::date;
 begin
   if auth.uid() is null then raise exception 'Sign in to claim.'; end if;
   select * into p from public.profiles where id = auth.uid() for update;
@@ -154,61 +154,61 @@ begin
   if seconds < 40 then
     lines := jsonb_build_array(jsonb_build_object('cowries', 0, 'manillas', 0, 'why', 'Match too short'));
   elsif kills <= 0 and (score < 80 or silent > 2700) then
-    cowries := least(3, greatest(0, 360 - today));
-    lines := jsonb_build_array(jsonb_build_object('cowries', cowries, 'manillas', 0, 'why', 'Match finished, little fighting'));
+    earned_c := least(3, greatest(0, 360 - today));
+    lines := jsonb_build_array(jsonb_build_object('cowries', earned_c, 'manillas', 0, 'why', 'Match finished, little fighting'));
   else
-    cowries := 12 + case when won then 18 else 0 end + least(16, kills) * 2;
-    cowries := least(60, cowries, greatest(0, 360 - today));
-    lines := jsonb_build_array(jsonb_build_object('cowries', cowries, 'manillas', 0, 'why', 'Match rewards'));
+    earned_c := 12 + case when won then 18 else 0 end + least(16, kills) * 2;
+    earned_c := least(60, earned_c, greatest(0, 360 - today));
+    lines := jsonb_build_array(jsonb_build_object('cowries', earned_c, 'manillas', 0, 'why', 'Match rewards'));
   end if;
-  update public.profiles set cowries = p.cowries + cowries, arena_day = day, arena_today = today + cowries where id = auth.uid() returning * into p;
+  update public.profiles set cowries = p.cowries + earned_c, arena_day = day, arena_today = today + earned_c where id = auth.uid() returning * into p;
   return jsonb_build_object('wallet', public.wallet_row(p), 'lines', lines);
 end $$;
 grant execute on function public.claim_arena_offline(jsonb) to authenticated;
 
 create or replace function public.merge_guest(payload jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare p public.profiles; guest_c int; guest_m int; item text;
+declare p public.profiles; guest_c int; guest_m int;
 begin
   if auth.uid() is null then raise exception 'Sign in to merge.'; end if;
   select * into p from public.profiles where id = auth.uid() for update;
   if p.guest_merged then return public.wallet_row(p); end if;
   guest_c := least(800, greatest(0, coalesce((payload->>'cowries')::int, 0)));
   guest_m := least(12, greatest(0, coalesce((payload->>'manillas')::int, 0)));
+  -- The payload comes from the player's browser: money is capped, and only ids the game knows are kept.
   update public.profiles set
     cowries = p.cowries + guest_c, manillas = p.manillas + guest_m, guest_merged = true,
-    owned = (select array(select distinct unnest(p.owned || coalesce(array(select jsonb_array_elements_text(coalesce(payload->'owned', '[]'::jsonb))), '{}')))),
-    chapters = (select array(select distinct unnest(p.chapters || coalesce(array(select jsonb_array_elements_text(coalesce(payload->'chapters', '[]'::jsonb))), '{}')))),
-    challenges = (select array(select distinct unnest(p.challenges || coalesce(array(select jsonb_array_elements_text(coalesce(payload->'challenges', '[]'::jsonb))), '{}')))),
-    caches = (select array(select distinct unnest(p.caches || coalesce(array(select jsonb_array_elements_text(coalesce(payload->'caches', '[]'::jsonb))), '{}'))))
+    owned = array(select unnest(p.owned) union select c.id from public.cosmetics c where coalesce(payload->'owned', '[]'::jsonb) ? c.id),
+    chapters = array(select unnest(p.chapters) union select x from unnest(array['return','conqueror','mother','conference','refusal','waterside','invasion','taken']) x where coalesce(payload->'chapters', '[]'::jsonb) ? x),
+    challenges = array(select unnest(p.challenges) union select x from unnest(array['return-unfallen','return-caches','conqueror-unfallen','mother-unfallen','conference-walk','refusal-unfallen','waterside-unfallen','invasion-unfallen','taken-unfallen','taken-caches']) x where coalesce(payload->'challenges', '[]'::jsonb) ? x),
+    caches = array(select unnest(p.caches) union select x from unnest(array['cache-return-market','cache-return-palace','cache-conqueror-gate','cache-mother-court','cache-refusal-market','cache-invasion-gate','cache-taken-yard']) x where coalesce(payload->'caches', '[]'::jsonb) ? x)
   where id = auth.uid() returning * into p;
-  -- Drop unknown item ids that a edited local save might have added.
-  update public.profiles set owned = (select array(select o from unnest(owned) o where o in (select id from public.cosmetics))) where id = auth.uid() returning * into p;
-  if payload ? 'equipped' then
-    update public.profiles set equipped = (
-      select coalesce(jsonb_object_agg(c.slot, to_jsonb(c.id)), p.equipped)
-      from public.cosmetics c
-      where c.id = payload->'equipped'->>c.slot and c.id = any(p.owned)
-    ) where id = auth.uid() returning * into p;
-  end if;
+  -- Wear what the guest wore, slot by slot, and keep the account's own piece in any other slot.
+  update public.profiles set equipped = p.equipped || (
+    select coalesce(jsonb_object_agg(c.slot, c.id), '{}'::jsonb) from public.cosmetics c
+    where c.id = payload->'equipped'->>c.slot and c.id = any(p.owned)
+  ) where id = auth.uid() returning * into p;
   return public.wallet_row(p);
 end $$;
 grant execute on function public.merge_guest(jsonb) to authenticated;
 
 -- Arena rewards for signed-in online matches. Called by the match server with the service role.
+-- Returns what was really paid, after the daily cap, so the server can tell each player.
 create or replace function public.record_arena_rewards(results jsonb)
-returns void language plpgsql security definer set search_path = '' as $$
-declare r record; p public.profiles; day date := (now() at time zone 'utc')::date; today int; cowries int; mans int;
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r record; p public.profiles; day date := (now() at time zone 'utc')::date; today int; pay_c int; pay_m int; paid jsonb := '[]'::jsonb;
 begin
-  for r in select * from jsonb_to_recordset(results) as x(user_id uuid, cowries int, manillas int)
+  for r in select x.user_id, x.cowries as c, x.manillas as m from jsonb_to_recordset(results) as x(user_id uuid, cowries int, manillas int) order by x.user_id
   loop
     select * into p from public.profiles where id = r.user_id for update;
     if not found then continue; end if;
     today := case when p.arena_day = day then p.arena_today else 0 end;
-    cowries := least(60, greatest(0, coalesce(r.cowries, 0)), greatest(0, 360 - today));
-    mans := least(5, greatest(0, coalesce(r.manillas, 0)));
-    update public.profiles set cowries = p.cowries + cowries, manillas = p.manillas + mans, arena_day = day, arena_today = today + cowries where id = r.user_id;
+    pay_c := least(60, greatest(0, coalesce(r.c, 0)), greatest(0, 360 - today));
+    pay_m := least(5, greatest(0, coalesce(r.m, 0)));
+    update public.profiles set cowries = p.cowries + pay_c, manillas = p.manillas + pay_m, arena_day = day, arena_today = today + pay_c where id = r.user_id;
+    paid := paid || jsonb_build_object('user_id', r.user_id, 'cowries', pay_c, 'manillas', pay_m);
   end loop;
+  return paid;
 end $$;
 revoke execute on function public.record_arena_rewards(jsonb) from public, anon, authenticated;
 grant execute on function public.record_arena_rewards(jsonb) to service_role;
@@ -228,3 +228,7 @@ grant execute on function public.credit_manillas_from_payment(text, uuid, intege
 -- Clients still cannot write purse columns.
 revoke insert, update, delete on public.profiles from anon, authenticated;
 grant update (name, loadout) on public.profiles to authenticated;
+
+-- Postgres lets everyone run a new function. These are for signed-in players only.
+revoke execute on function public.wallet_row(public.profiles) from public, anon, authenticated;
+revoke execute on function public.buy_cosmetic(text), public.equip_cosmetic(text, text), public.claim_story(jsonb), public.claim_arena_offline(jsonb), public.merge_guest(jsonb) from public, anon;

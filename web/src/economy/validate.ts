@@ -1,10 +1,9 @@
-import { CHAPTER_IDS, CACHES, CHALLENGES, STORY_KILL_CAP, arenaPayout, cacheById, capKillCowries, storyPayout, type ArenaRun, type StoryRun } from './earn';
+import { CHAPTER_IDS, CHALLENGES, arenaPayout, cacheById, capKillCowries, storyPayout, type ArenaRun, type StoryRun } from './earn';
 import { ITEM, isSlot } from './catalog';
-import { buy, emptyWallet, equip, mergeGuest, sanitizeWallet, type Wallet } from './wallet';
+import { buy, equip, type Wallet } from './wallet';
 
 export function validateBuy(wallet: Wallet, id: unknown) {
   if (typeof id !== 'string' || !ITEM[id]) return { ok: false as const, error: 'Unknown item.' };
-  if (ITEM[id].slot && ['mask', 'damage', 'health', 'ammo'].some((k) => id.includes(k))) return { ok: false as const, error: 'Power is not sold.' };
   return buy(wallet, id);
 }
 
@@ -28,7 +27,6 @@ export function validateStoryClaim(wallet: Wallet, raw: unknown) {
     killCowries: capKillCowries(Number(r.killCowries) || 0), caches: freshCaches, challenges: freshChallenges,
     falls: Math.max(0, Math.floor(Number(r.falls) || 0)), finished: true, firstTime,
   };
-  if (run.killCowries > STORY_KILL_CAP) run.killCowries = STORY_KILL_CAP;
   const lines = storyPayout(run);
   return { ok: true as const, run, lines, caches: freshCaches, challenges: freshChallenges, firstTime };
 }
@@ -45,12 +43,6 @@ export function validateArenaClaim(wallet: Wallet, raw: unknown, day: string) {
   return { ok: true as const, run, lines: arenaPayout(run) };
 }
 
-export function validateMerge(server: unknown, guest: unknown) {
-  return mergeGuest(sanitizeWallet(server), sanitizeWallet(guest ?? emptyWallet()));
-}
-
 export function catalogSafe() {
   return Object.values(ITEM).every((i) => i.price >= 0 && !/mask|damage|health|ammo|idia/i.test(`${i.id} ${i.name} ${i.blurb}`));
 }
-
-export { CACHES };

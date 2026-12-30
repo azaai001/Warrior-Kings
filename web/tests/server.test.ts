@@ -1,11 +1,13 @@
-import { FULL_HP } from '../src/game/sim/modes';
-import { Server } from '@colyseus/core';
+import { FULL_HP, PHASE } from '../src/game/sim/modes';
+import { Server, matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ArenaRoom } from '../server/ArenaRoom';
 import type { Input } from '../src/game/client/input';
 import { NetSession } from '../src/game/client/session';
+import type { OnlineReward } from '../src/economy/earn';
+import type { Match } from '../src/game/sim/match';
 import { Btn } from '../src/game/sim/player';
 import type { Snapshot } from '../src/game/sim/snapshot';
 import { defaultLoadout, gun } from '../src/game/sim/weapons';
@@ -44,6 +46,14 @@ describe('match server', () => {
     expect(s.others).toHaveLength(7);
     s.leave();
   }, 15_000);
+
+  it('tells a guest what a finished match earned, without saying it was saved', async () => {
+    const r = await new Client(URL).joinOrCreate('arena', { mode: 'tdm', code: 'pay', name: 'Guest', loadout: defaultLoadout() }), got = new Promise<OnlineReward>((ok) => r.onMessage('reward', ok)); r.onMessage('*', () => {});
+    const m = (matchMaker.getLocalRoomById(r.roomId) as unknown as { match: Match }).match, p = m.players.find((q) => !q.bot)!;
+    Object.assign(p, { kills: 4, score: 400 }); m.tickNo = 60 * 90; m.winner = p.team; m.phase = PHASE.over;
+    const { run, paid } = await got; expect(paid).toBeNull(); expect(run).toMatchObject({ kills: 4, won: true, score: 400 }); expect(Math.round(run.seconds)).toBe(90);
+    await r.leave();
+  });
 
   it('ignores forged state, refuses locked kit, and does not leak private data', async () => {
     const r = await new Client(URL).joinOrCreate('arena', { mode: 'snd', name: '<b>Cheat</b>', loadout: { primary: gun('musket'), secondary: gun('bow') } });

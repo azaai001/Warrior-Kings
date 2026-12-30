@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import type { Choice, Line, Weapon } from './sim/world';
 import { settleStory } from '@/economy/actions';
-import { useEconomy } from '@/economy/store';
 import type { World } from './sim/world';
 
 export interface Hud {
@@ -12,7 +11,7 @@ export interface Hud {
 interface Story {
   screen: 'title' | 'playing' | 'end'; chapter: number; ready: boolean; loaded: number; error: string | null; paused: boolean; locked: boolean;
   hud: Hud | null; toast: { text: string; key: number } | null; card: boolean; done: string[]; run: number;
-  set: (p: Partial<Story>) => void; start: (chapter: number) => void; finish: (id: string, world?: World) => void;
+  set: (p: Partial<Story>) => void; start: (chapter: number) => void; finish: (id: string, world: World) => void;
 }
 const KEY = 'warrior-kings:story:v1';
 const saved = (): string[] => { try { const d = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(d) ? d.filter((x) => typeof x === 'string') : []; } catch { return []; } };
@@ -24,7 +23,6 @@ export const useStory = create<Story>((set, get) => ({
   finish: (id, world) => {
     const done = [...new Set([...get().done, id])]; set({ done, screen: 'end', hud: null });
     try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* storage blocked: progress lasts for this visit */ }
-    if (world) void settleStory({ chapter: id, kills: world.kills, killCowries: world.killCowries, caches: world.found, challenges: [], falls: world.falls, finished: true, lastFind: world.lastFind });
-    else useEconomy.getState().set({ summary: null });
+    void settleStory({ chapter: id, kills: world.kills, killCowries: world.killCowries, caches: world.found, falls: world.falls, lastFind: world.lastFind });
   },
 }));

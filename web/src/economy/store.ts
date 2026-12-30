@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { lookOf, type Slot } from './catalog';
 import { emptyWallet, sanitizeWallet, type Wallet } from './wallet';
 import type { Line } from './earn';
 
@@ -12,7 +11,8 @@ interface EconomyState {
   signedIn: boolean;
   flash: RewardFlash | null;
   summary: Line[] | null;
-  marketOpen: boolean;
+  /** The last rewards could not be saved to the account. */
+  unsaved: boolean;
   set: (p: Partial<EconomyState>) => void;
 }
 
@@ -22,7 +22,7 @@ function readLocal(): Wallet {
 
 export const useEconomy = create<EconomyState>((set) => ({
   wallet: typeof window === 'undefined' ? emptyWallet() : readLocal(),
-  signedIn: false, flash: null, summary: null, marketOpen: false,
+  signedIn: false, flash: null, summary: null, unsaved: false,
   set: (p) => set(p),
 }));
 
@@ -32,8 +32,9 @@ export function persistWallet(wallet = useEconomy.getState().wallet) {
 }
 
 export function guestWallet() { return readLocal(); }
+/** After the guest purse has joined an account, so that a second account in this browser cannot take it too. */
+export function clearGuest() { try { localStorage.removeItem(ECONOMY_KEY); } catch { /* storage blocked */ } }
 
-export function equippedLook() { return lookOf(useEconomy.getState().wallet.equipped); }
 export function cosmeticKey() { const e = useEconomy.getState().wallet.equipped; return `${e.armor}|${e.ada}|${e.eben}|${e.paint}|${e.banner}|${e.allies}`; }
 
 let flashKey = 0;
@@ -46,5 +47,3 @@ export function applyLocal(wallet: Wallet) {
   useEconomy.getState().set({ wallet });
   persistWallet(wallet);
 }
-
-export type { Slot };

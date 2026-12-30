@@ -5,6 +5,7 @@ import { TICK, copyBody, newBody, stepMove, stepWeapon, type Body, type Cmd, typ
 import { personal, roster, shared, type PublicPlayer, type RosterRow, type Snapshot } from '../sim/snapshot';
 import type { Loadout } from '../sim/weapons';
 import type { Input } from './input';
+import type { OnlineReward } from '../../economy/earn';
 
 /** What the renderer needs, whether the match runs in this tab or on a server. */
 export interface Session {
@@ -21,6 +22,8 @@ export interface Session {
   onFire: (f: Fire) => void;
   onEvent: (e: MatchEvent) => void;
   onClose: (reason: string) => void;
+  /** The match server settled the last match. Never called offline. */
+  onReward: (r: OnlineReward) => void;
   frame(dt: number, input: Input): void;
   setLoadout(l: Loadout): void;
   leave(): void;
@@ -43,7 +46,7 @@ function smoothBody(out: Body, a: Body, b: Body, k: number) {
 export class LocalSession implements Session {
   readonly online = false;
   me: number; snap: Snapshot | null = null; view: Body = newBody(); others: PublicPlayer[] = []; roster: RosterRow[] = []; ping = 0;
-  onFire: Session['onFire'] = () => {}; onEvent: Session['onEvent'] = () => {}; onClose: Session['onClose'] = () => {};
+  onFire: Session['onFire'] = () => {}; onEvent: Session['onEvent'] = () => {}; onClose: Session['onClose'] = () => {}; onReward: Session['onReward'] = () => {};
   readonly match: Match;
   private debt = 0;
   private prev = new Map<number, PublicPlayer>();
@@ -90,7 +93,7 @@ const SEND_EVERY = 2;
 export class NetSession implements Session {
   readonly online = true;
   me = 0; snap: Snapshot | null = null; view: Body = newBody(); others: PublicPlayer[] = []; roster: RosterRow[] = []; ping = 0;
-  onFire: Session['onFire'] = () => {}; onEvent: Session['onEvent'] = () => {}; onClose: Session['onClose'] = () => {};
+  onFire: Session['onFire'] = () => {}; onEvent: Session['onEvent'] = () => {}; onClose: Session['onClose'] = () => {}; onReward: Session['onReward'] = () => {};
   /** Kept for tests and the debug overlay: size of the last correction in metres. */
   correction = 0;
   private body: Body = newBody(); private last: Body = newBody();
@@ -104,6 +107,7 @@ export class NetSession implements Session {
   private constructor(readonly mode: ModeId, private room: Room) {
     room.onMessage('welcome', (w: { id: number }) => { this.me = w.id; this.buffer = []; this.clock = 0; this.snap = null; });
     room.onMessage('s', (s: Snapshot) => this.receive(s));
+    room.onMessage('reward', (r: OnlineReward) => this.onReward(r));
     room.onLeave(() => { if (!this.left) this.onClose('Connection to the match server was lost.'); });
     this.pinger = setInterval(() => room.ping((ms) => { this.ping = Math.round(ms); }), 2000);
   }

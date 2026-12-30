@@ -38,6 +38,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",

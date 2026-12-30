@@ -1,14 +1,16 @@
 import { cloud } from '@/lib/cloud';
-import { challengesMet, killCowries, levelManillas, storyPayout, sumLines, arenaPayout, type Line, type StoryRun } from './earn';
-import { applyLocal, guestWallet, showFlash, useEconomy } from './store';
+import { challengesMet, levelManillas, sumLines, type ArenaRun, type Line, type OnlineReward, type StoryRun } from './earn';
+import { applyLocal, useEconomy } from './store';
 import { credit, noteArena, todayKey, type Wallet } from './wallet';
 import { validateArenaClaim, validateBuy, validateEquip, validateStoryClaim } from './validate';
 import type { Slot } from './catalog';
 
-function local(): Wallet { return useEconomy.getState().wallet; }
+const local = (): Wallet => useEconomy.getState().wallet;
+const online = () => useEconomy.getState().signedIn && cloud.enabled;
+const show = (summary: Line[] | null, unsaved = false) => useEconomy.getState().set({ summary, unsaved });
 
 export async function buyItem(id: string) {
-  if (useEconomy.getState().signedIn && cloud.enabled) {
+  if (online()) {
     const r = await cloud.buy(id); if (!r.ok) return r;
     useEconomy.getState().set({ wallet: r.wallet }); return r;
   }
@@ -17,7 +19,7 @@ export async function buyItem(id: string) {
 }
 
 export async function equipItem(slot: Slot, id: string) {
-  if (useEconomy.getState().signedIn && cloud.enabled) {
+  if (online()) {
     const r = await cloud.equip(slot, id); if (!r.ok) return r;
     useEconomy.getState().set({ wallet: r.wallet }); return r;
   }
@@ -25,64 +27,43 @@ export async function equipItem(slot: Slot, id: string) {
   applyLocal(r.wallet); return r;
 }
 
-export function previewKill(kind: string, replay: boolean) {
-  const n = killCowries(kind, replay);
-  if (n) showFlash(n, 0, 'Invader defeated');
-  return n;
-}
-
-export async function settleStory(run: Omit<StoryRun, 'firstTime'> & { lastFind?: string }) {
-  const wallet = local();
-  const challenges = [...new Set([...run.challenges, ...challengesMet({ chapter: run.chapter, falls: run.falls, caches: run.caches, lastFind: run.lastFind })])];
-  const payload = { ...run, challenges, finished: true };
-  if (useEconomy.getState().signedIn && cloud.enabled) {
+/** Pays for a finished chapter. A signed-in player is paid by the database or not at all, never by this page. */
+export async function settleStory(run: Pick<StoryRun, 'chapter' | 'kills' | 'killCowries' | 'caches' | 'falls'> & { lastFind?: string }) {
+  show(null);
+  const wallet = local(), caches = [...new Set(run.caches)];
+  // Caches found on an earlier visit still count towards the challenge of finding them all.
+  const payload = { ...run, caches, challenges: challengesMet({ ...run, caches: [...wallet.caches, ...caches] }), finished: true };
+  if (online()) {
     const r = await cloud.claimStory(payload);
-    if (r.ok) { useEconomy.getState().set({ wallet: r.wallet, summary: r.lines }); return r.lines; }
+    if (r.ok) { useEconomy.getState().set({ wallet: r.wallet }); show(r.lines); } else show(null, true);
+    return;
   }
-  const checked = validateStoryClaim(wallet, payload);
-  if (!checked.ok) return [];
-  const add = sumLines(checked.lines);
-  let next = credit(wallet, add.cowries, add.manillas);
-  next = { ...next, chapters: checked.firstTime ? [...next.chapters, run.chapter] : next.chapters, caches: [...new Set([...next.caches, ...checked.caches])], challenges: [...new Set([...next.challenges, ...checked.challenges])] };
-  applyLocal(next);
-  useEconomy.getState().set({ summary: checked.lines });
-  return checked.lines;
+  const checked = validateStoryClaim(wallet, payload); if (!checked.ok) return;
+  const add = sumLines(checked.lines), next = credit(wallet, add.cowries, add.manillas);
+  applyLocal({ ...next, chapters: checked.firstTime ? [...next.chapters, run.chapter] : next.chapters, caches: [...next.caches, ...checked.caches], challenges: [...next.challenges, ...checked.challenges] });
+  show(checked.lines);
 }
 
-export async function settleArena(stats: { kills: number; won: boolean; score: number; seconds: number; silent: number; online: boolean; xpBefore: number; xpAfter: number }) {
-  const wallet = local();
-  const day = todayKey();
-  const manillas = levelManillas(stats.xpBefore, stats.xpAfter);
-  if (stats.online && useEconomy.getState().signedIn && cloud.enabled) {
-    await cloud.refreshWallet();
-    const lines: Line[] = [];
-    const gained = useEconomy.getState().wallet;
-    const cowries = Math.max(0, gained.cowries - wallet.cowries), mans = Math.max(0, gained.manillas - wallet.manillas);
-    if (cowries) lines.push({ cowries, manillas: 0, why: 'Match rewards' });
-    if (mans) lines.push({ cowries: 0, manillas: mans, why: 'Level or match honours' });
-    useEconomy.getState().set({ summary: lines });
-    return lines;
-  }
-  if (useEconomy.getState().signedIn && cloud.enabled) {
-    const r = await cloud.claimArena(stats);
-    if (r.ok) {
-      const lines = [...r.lines];
-      if (manillas) lines.push({ cowries: 0, manillas, why: 'Level up' });
-      useEconomy.getState().set({ wallet: r.wallet, summary: lines });
-      return lines;
-    }
-  }
-  const checked = validateArenaClaim(wallet, stats, day);
-  const add = sumLines(checked.lines);
-  let next = credit(wallet, add.cowries, manillas);
-  next = noteArena(next, add.cowries, day);
-  applyLocal(next);
-  const lines = [...checked.lines];
-  if (manillas) lines.push({ cowries: 0, manillas, why: 'Level up' });
-  useEconomy.getState().set({ summary: lines });
-  return lines;
+function payGuest(run: ArenaRun, manillas: number) {
+  const wallet = local(), day = todayKey(), { lines } = validateArenaClaim(wallet, run, day), { cowries } = sumLines(lines);
+  applyLocal(noteArena(credit(wallet, cowries, manillas), cowries, day));
+  show(manillas ? [...lines, { cowries: 0, manillas, why: 'Level up' }] : lines);
 }
 
-export function guestSnapshot() { return guestWallet(); }
+/** Pays for a match against bots in this browser. Only a guest's career grows from these, so only a guest can level up. */
+export async function settleArena(run: ArenaRun, xpBefore: number, xpAfter: number) {
+  show(null);
+  if (!online()) { payGuest(run, levelManillas(xpBefore, xpAfter)); return; }
+  const r = await cloud.claimArena(run);
+  if (r.ok) { useEconomy.getState().set({ wallet: r.wallet }); show(r.lines); } else show(null, true);
+}
 
-export { arenaPayout, storyPayout };
+/** Shows what the match server paid for an online match, and pays a guest here by the same rules. */
+export async function settleOnline({ run, paid }: OnlineReward) {
+  if (!online()) { payGuest(run, 0); return; }
+  if (!paid) { show(null, true); return; }
+  const lines: Line[] = [{ cowries: paid.cowries, manillas: 0, why: paid.cowries ? 'Match rewards' : 'No cowries this match' }];
+  if (paid.manillas) lines.push({ cowries: 0, manillas: paid.manillas, why: 'Level up' });
+  show(lines);
+  await cloud.refreshWallet();
+}

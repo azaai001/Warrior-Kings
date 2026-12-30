@@ -7,7 +7,7 @@ import { cloud } from '@/lib/cloud';
 import { enterFullscreen } from '@/lib/mobile';
 
 /** Objects that change every frame live here, outside React. */
-export const rt = { session: null as Session | null, input: null as Input | null, markers: null as HTMLDivElement | null, started: 0 };
+export const rt = { session: null as Session | null, input: null as Input | null, markers: null as HTMLDivElement | null };
 const address = process.env.NEXT_PUBLIC_MATCH_SERVER ?? '';
 /** Browsers refuse ws:// from an https page, so there a development address counts as no server: bots only. */
 export const MATCH_SERVER = typeof location !== 'undefined' && location.protocol === 'https:' && !/^(wss|https):/.test(address) ? '' : address;
@@ -23,7 +23,7 @@ export async function play(mode: ModeId, online: boolean) {
       ? await NetSession.connect(MATCH_SERVER, mode, { name: g.settings.name, loadout: g.loadout, token: await cloud.token() })
       : new LocalSession(mode, g.settings.name, g.loadout);
     s.onClose = (error) => { quit(); useGame.getState().set({ error }); };
-    rt.session = s; rt.started = performance.now();
+    rt.session = s;
     useGame.getState().set({ screen: 'playing' });
     rt.input?.clear();
     void full.then(relock);

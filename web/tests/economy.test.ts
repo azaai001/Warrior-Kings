@@ -6,6 +6,7 @@ import { catalogSafe, validateArenaClaim, validateBuy, validateEquip, validateSt
 import { MANILLA_PAYMENTS, creditManillasFromPayment } from '../src/economy/payments';
 import { World } from '../src/story/sim/world';
 import { CHAPTERS } from '../src/story/sim/chapters';
+import { slide } from '../src/story/sim/place';
 import { Match } from '../src/game/sim/match';
 import { PHASE } from '../src/game/sim/modes';
 import { defaultLoadout } from '../src/game/sim/weapons';
@@ -39,7 +40,7 @@ describe('the purse', () => {
     const bought = buy(w, 'armor-bronze'); if (bought.ok) w = bought.wallet;
     const worn = equip(w, 'armor', 'armor-bronze'); expect(worn.ok).toBe(true); if (worn.ok) w = worn.wallet;
     expect(w.equipped.armor).toBe('armor-bronze');
-    expect(lookOf(w.equipped).armor).toBe('#b87333');
+    expect(lookOf(w.equipped).armor).toBe('#b87333'); expect(lookOf(emptyWallet().equipped).armor, 'the first kit is left as drawn').toBeNull();
     expect(equip(w, 'ada', 'armor-bronze').ok).toBe(false);
   });
 
@@ -56,6 +57,7 @@ describe('earning', () => {
     expect(killCowries('rival', false)).toBe(4);
     expect(killCowries('champion', false)).toBe(18);
     expect(killCowries('rival', true)).toBe(2);
+    expect(killCowries('champion', false, STORY_KILL_CAP - 5)).toBe(5); expect(killCowries('champion', false, STORY_KILL_CAP)).toBe(0);
     const lines = storyPayout({ chapter: 'return', kills: 40, killCowries: 200, caches: [], challenges: [], falls: 1, finished: true, firstTime: true });
     expect(sumLines(lines).cowries).toBe(STORY_KILL_CAP + 50);
     expect(sumLines(lines).manillas).toBe(2);
@@ -132,6 +134,14 @@ describe('payments stay off', () => {
 });
 
 describe('caches sit in the city', () => {
+  it('can be walked to from the start of its chapter, clear of every wall', () => {
+    for (const c of CACHES) {
+      const ch = CHAPTERS.find((q) => q.id === c.chapter)!, w = new World(ch), way = w.paths.route(ch.start[0], ch.start[1], ...c.at, 400), end = way.at(-1)!;
+      expect(Math.hypot(end[0] - c.at[0], end[1] - c.at[1]), c.id).toBeLessThan(1.6);
+      const p = { x: c.at[0], z: c.at[1] }; slide(w.map, p, 0.4); expect(Math.hypot(p.x - c.at[0], p.z - c.at[1]), `${c.id} is inside something`).toBeLessThan(0.1);
+    }
+  });
+
   it('places a cache the hero can reach in the first chapter', () => {
     const w = new World(CHAPTERS[0]);
     expect(w.caches.length).toBeGreaterThan(0);

@@ -18,7 +18,7 @@ export interface Cache { id: string; chapter: ChapterId; at: [number, number] }
 /** Hidden cowrie caches in Benin City. Optional; they are not story goals. */
 export const CACHES: Cache[] = [
   { id: 'cache-return-market', chapter: 'return', at: [6.4, 11.2] },
-  { id: 'cache-return-palace', chapter: 'return', at: [-12.5, -22] },
+  { id: 'cache-return-palace', chapter: 'return', at: [-12.5, -23.5] },
   { id: 'cache-conqueror-gate', chapter: 'conqueror', at: [8.2, 34.5] },
   { id: 'cache-mother-court', chapter: 'mother', at: [11.4, -38.5] },
   { id: 'cache-refusal-market', chapter: 'refusal', at: [-16.2, 9.4] },
@@ -44,9 +44,10 @@ export const challengeById = (id: string) => CHALLENGES.find((c) => c.id === id)
 
 export interface Line { cowries: number; manillas: number; why: string }
 
-export function killCowries(kind: string, replay: boolean) {
+/** `earned` is what this run's kills have paid so far: a chapter stops paying at the cap. */
+export function killCowries(kind: string, replay: boolean, earned = 0) {
   const n = STORY_KILL[kind] ?? 0;
-  return replay ? Math.ceil(n / 2) : n;
+  return Math.min(replay ? Math.ceil(n / 2) : n, Math.max(0, STORY_KILL_CAP - earned));
 }
 
 export function capKillCowries(raw: number) { return Math.max(0, Math.min(STORY_KILL_CAP, Math.floor(raw))); }
@@ -91,6 +92,9 @@ export function arenaPayout(run: ArenaRun): Line[] {
   const scale = sumLines(lines).cowries ? cowries / sumLines(lines).cowries : 1;
   return scale === 1 ? lines : lines.map((l) => ({ ...l, cowries: Math.round(l.cowries * scale) }));
 }
+
+/** Sent by the match server when a match ends. `paid` is what reached the account; null for a guest, or if saving failed. */
+export interface OnlineReward { run: ArenaRun; paid: { cowries: number; manillas: number } | null }
 
 export function levelManillas(beforeXp: number, afterXp: number) {
   return Math.max(0, levelFor(afterXp) - levelFor(beforeXp)) * LEVEL_MANILLAS;

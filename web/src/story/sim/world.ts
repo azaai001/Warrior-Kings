@@ -3,7 +3,7 @@ import { BUFFER, CHAIN, COMBO, COUNTER, COUNTER_WINDOW, DODGE_IFRAME, DODGE_RECO
 import { accelRate, approach, moveSpeed, turnRate, turnToward } from './move';
 import { CITY, Paths, RIVER, ROOM, clear, slide, type Map2D, type Vec } from './place';
 import { Town, isFolk } from './town';
-import { CACHES, killCowries, type Cache } from '../../economy/earn';
+import { CACHES, CACHE_COWRIES, killCowries, type Cache } from '../../economy/earn';
 
 export type Weapon = 'ada' | 'rifle' | 'assault' | 'eben' | 'none';
 export type Kind = 'hero' | 'rival' | 'champion' | 'redcoat' | 'officer' | 'cannon' | 'ally' | 'npc';
@@ -54,7 +54,7 @@ export const still = (yaw = 0): Input => ({ strafe: 0, forward: 0, yaw, pitch: 0
 export type Into = 'flesh' | 'metal' | 'wall' | 'air';
 /** A blow that landed on a person: where, which way it was going, and how hard. */
 export interface Wound { id: number; dir: [number, number, number]; blade: boolean; head: boolean; power: number; killed: boolean }
-export type Sfx = { type: 'swing' | 'hit' | 'wound' | 'shot' | 'hurt' | 'fall' | 'boom' | 'cannon' | 'horn' | 'vanish' | 'pause' | 'pickup' | 'clang' | 'done' | 'dodge' | 'reload' | 'slash' | 'cleave' | 'spark' | 'dust' | 'windup'; at?: [number, number, number]; to?: [number, number, number]; big?: boolean; auto?: boolean; into?: Into; left?: number; near?: boolean; wound?: Wound; kind?: StrikeKind };
+export type Sfx = { /** Cowries this earned. */ pay?: number;  type: 'swing' | 'hit' | 'wound' | 'shot' | 'hurt' | 'fall' | 'boom' | 'cannon' | 'horn' | 'vanish' | 'pause' | 'pickup' | 'clang' | 'done' | 'dodge' | 'reload' | 'slash' | 'cleave' | 'spark' | 'dust' | 'windup'; at?: [number, number, number]; to?: [number, number, number]; big?: boolean; auto?: boolean; into?: Into; left?: number; near?: boolean; wound?: Wound; kind?: StrikeKind };
 
 const HP: Record<Kind, number> = { hero: 100, rival: 62, champion: 340, redcoat: 55, officer: 120, cannon: 170, ally: 130, npc: 1 };
 export const VANISH = 3, PAUSE = 5;
@@ -353,9 +353,9 @@ export class World {
     }
     if (a.hp > 0) return;
     a.hp = 0; a.act = 'dead'; a.t = 0; a.vx = a.vz = 0; if (this.boss === a) this.boss = null;
-    this.sfx.push({ type: a.kind === 'cannon' ? 'boom' : 'fall', at: [a.x, 0.8, a.z] });
-    if (a === this.hero) { this.fallen = true; this.falls++; }
-    else if (this.hostile(a)) { const n = killCowries(a.kind, this.replay); this.kills++; this.killCowries += n; if (n) this.toast = `+${n} cowries`; }
+    const pay = this.hostile(a) ? killCowries(a.kind, this.replay, this.killCowries) : 0;
+    this.sfx.push({ type: a.kind === 'cannon' ? 'boom' : 'fall', at: [a.x, 0.8, a.z], pay });
+    if (a === this.hero) { this.fallen = true; this.falls++; } else if (this.hostile(a)) { this.kills++; this.killCowries += pay; }
   }
 
   private target(a: Actor): Actor | null {
@@ -465,7 +465,7 @@ export class World {
       const it = this.items.filter((q) => Math.hypot(q.at[0] - h.x, q.at[1] - h.z) < 2.4).sort((p, q) => Math.hypot(p.at[0] - h.x, p.at[1] - h.z) - Math.hypot(q.at[0] - h.x, q.at[1] - h.z))[0];
       if (it) { this.prompt = { id: it.id, label: it.label }; if (use) { this.items = this.items.filter((q) => q !== it); this.lastFind = it.id; it.done?.(this); this.sfx.push({ type: 'pickup' }); const end = () => { if (!this.items.length) this.next(); }; if (it.say) this.speak(it.say, end); else end(); } }
     }
-    if (!this.prompt && cache) { this.prompt = { id: cache.id, label: 'Take the cowrie cache' }; if (use) { this.caches = this.caches.filter((c) => c !== cache); this.found.push(cache.id); this.sfx.push({ type: 'pickup' }); this.toast = '+15 cowries'; } }
+    if (!this.prompt && cache) { this.prompt = { id: cache.id, label: 'Take the cowrie cache' }; if (use) { this.caches = this.caches.filter((c) => c !== cache); this.found.push(cache.id); this.sfx.push({ type: 'pickup', pay: CACHE_COWRIES }); } }
     if (b.type === 'fight') {
       const left = this.foes().length;
       if (this.wave < b.waves.length - 1 && left <= 1) { this.wave++; this.spawn(b.waves[this.wave]); } else if (left === 0 && this.wave >= b.waves.length - 1) { this.shells = []; this.sfx.push({ type: 'done' }); this.next(); }

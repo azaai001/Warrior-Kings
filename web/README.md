@@ -111,9 +111,10 @@ The story and the arena share one purse. **Cowries** are the common currency, ea
 
 - Story: cowries for defeated invaders, finishing a chapter, and a few hidden cowrie caches in Benin City. Manillas for the first finish of a chapter and for optional challenges such as finishing without falling.
 - Arena: cowries for finishing a match, winning, and kills. The match server decides online rewards. Short matches and idle play pay almost nothing, and a day of arena play is capped.
-- The **Market**, from the title screen and the menus, sells cosmetics only: armour finishes, ada and eben designs, war paint, banners, and allied warrior looks. Masks, damage, health, ammo and weapon stats are never sold. Equipped pieces show on the warrior in both games.
-- Guests keep the purse in this browser. Signed-in players keep it in Supabase. The browser cannot write its own balance: buys, equips and story claims go through database functions, and online arena pay is written by the match server. A guest purse merges into the account once, with caps.
+- The **Market**, from the title screen and the menus, sells cosmetics only: armour finishes, ada and eben designs, war paint, banners, and allied warrior looks. Masks, damage, health, ammo and weapon stats are never sold. Armour, the ada and the banner show in both games; the eben, war paint and allies show in the story only. The colour goes on the metal, never on skin (`src/economy/dress.ts`).
+- Guests keep the purse in this browser. Signed-in players keep it in Supabase. The browser cannot write its own balance: buys, equips and claims go through database functions, and online arena pay is written by the match server, which then tells the player what was paid. Story chapters and matches against bots run in the browser, so the database caps those claims but cannot prove them: keep to selling looks. A guest purse merges into the account once, with caps.
 - There is no real money, crypto, trading or cash-out. `src/economy/payments.ts` and `credit_manillas_from_payment` are the later Stripe credit path. They stay disabled and would credit on the server, once per payment id.
+- `tests/purse.test.ts` runs every migration on a real Postgres in memory and checks that prices, pay and caps match the game's own. Run `0003_economy.sql` before deploying the match server; until then signed-in players keep the guest purse.
 
 ## Roadmap
 

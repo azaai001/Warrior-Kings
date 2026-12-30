@@ -48,7 +48,8 @@ export function RewardFlash() {
 }
 
 export function RewardSummary() {
-  const lines = useEconomy((s) => s.summary);
+  const lines = useEconomy((s) => s.summary), unsaved = useEconomy((s) => s.unsaved);
+  if (unsaved) return <p role="status" className="mb-8 max-w-xl border-2 border-[#8e5628] bg-[#3a2418]/80 px-5 py-4 text-lg">These rewards could not be saved to your account. Check your connection before you play on.</p>;
   if (!lines?.length) return null;
   const cowries = lines.reduce((n, l) => n + l.cowries, 0), manillas = lines.reduce((n, l) => n + l.manillas, 0);
   return (
