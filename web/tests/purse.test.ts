@@ -1,10 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ITEMS, SLOTS, starterEquipped, starterOwned } from '../src/economy/catalog';
-import { ARENA, CACHES, CHALLENGES, CHAPTER_IDS, arenaPayout, sumLines } from '../src/economy/earn';
+import { ITEMS, starterEquipped, starterOwned } from '../src/economy/catalog';
+import { ARENA, CACHES, CHALLENGES, CHAPTER_IDS, sumLines } from '../src/economy/earn';
 import { validateStoryClaim } from '../src/economy/validate';
-import { credit, emptyWallet, mergeGuest, sanitizeWallet, type Wallet } from '../src/economy/wallet';
+import { credit, emptyWallet, type Wallet } from '../src/economy/wallet';
 
 /** The migrations on a real Postgres, with the few things Supabase adds that they rely on. */
 const db = new PGlite(), ME = '00000000-0000-0000-0000-000000000001', OTHER = '00000000-0000-0000-0000-000000000002';
@@ -20,6 +20,9 @@ beforeEach(async () => { await db.exec(`reset role; delete from auth.users; inse
 const as = (role: string, uid = '') => db.exec(`reset role; select set_config('request.uid', '${uid}', false); set role ${role}`);
 const call = async <T = Wallet>(fn: string, ...args: unknown[]) => (await db.query<{ r: T }>(`select public.${fn}(${args.map((_, i) => `$${i + 1}`).join(', ')}) as r`, args)).rows[0].r;
 type Claim = { wallet: Wallet; lines: { cowries: number; manillas: number; why: string }[] };
+/** What the match server sends once it has replayed a run. The account is made old enough to have played it. */
+const row = (n: number, chapter: string, more = {}) => ({ player: ME, run: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, chapter, seconds: 200, arrived: new Date(Date.now() - 86_400_000 + n * 600_000).toISOString(), kill_cowries: 500, caches: CACHES.map((c) => c.id), challenges: CHALLENGES.map((c) => c.id), ...more });
+const old = () => db.exec(`reset role; update public.profiles set created_at = now() - interval '2 days'`);
 const give = async (cowries: number, manillas = 0) => { await db.exec(`reset role; update public.profiles set cowries = ${cowries}, manillas = ${manillas} where id = '${ME}'`); await as('authenticated', ME); };
 
 describe('the purse in the database', () => {
@@ -31,24 +34,37 @@ describe('the purse in the database', () => {
   });
 
   it('pays every chapter what the game shows a guest, first time and again', async () => {
-    await as('authenticated', ME); let guest = emptyWallet();
+    await old(); await as('service_role'); let guest = emptyWallet(), n = 0;
     for (const chapter of CHAPTER_IDS) for (let k = 0; k < 2; k++) {
-      const claim = { chapter, finished: true, kills: 12, killCowries: 500, caches: CACHES.map((c) => c.id), challenges: CHALLENGES.map((c) => c.id) };
-      const { wallet, lines } = await call<Claim>('claim_story', claim), mine = validateStoryClaim(guest, claim); if (!mine.ok) throw new Error(mine.error);
-      expect(sumLines(lines), `${chapter} ${k}`).toEqual(sumLines(mine.lines));
-      const add = sumLines(mine.lines); guest = { ...credit(guest, add.cowries, add.manillas), chapters: [...new Set([...guest.chapters, chapter])], caches: [...guest.caches, ...mine.caches], challenges: [...guest.challenges, ...mine.challenges] };
+      const r = row(++n, chapter), { wallet, lines } = await call<Claim>('record_story', r), mine = validateStoryClaim(guest, { chapter, finished: true, killCowries: 500, caches: r.caches, challenges: r.challenges }); if (!mine.ok) throw new Error(mine.error);
+      const add = sumLines(mine.lines), capped = k ? Math.min(add.cowries, Math.max(0, ARENA.dailyCap - (n / 2 - 1) * 100)) : add.cowries;
+      expect(sumLines(lines), `${chapter} ${k}`).toEqual({ ...add, cowries: capped });
+      guest = { ...credit(guest, capped, add.manillas), chapters: [...new Set([...guest.chapters, chapter])], caches: [...guest.caches, ...mine.caches], challenges: [...guest.challenges, ...mine.challenges] };
       expect([wallet.cowries, wallet.manillas]).toEqual([guest.cowries, guest.manillas]);
     }
-    await expect(call('claim_story', { finished: true })).rejects.toThrow('Unknown chapter'); await expect(call('claim_story', { chapter: 'return' })).rejects.toThrow('not finished');
+    await expect(call('record_story', row(99, 'atlantis'))).rejects.toThrow('Unknown chapter'); await expect(call('record_story', { ...row(99, 'return'), player: '00000000-0000-0000-0000-000000000009' })).rejects.toThrow('No such player');
   });
 
-  it('pays the arena by the same rules, and stops at the daily cap', async () => {
-    await as('authenticated', ME);
-    for (const run of [{ kills: 5, won: true, score: 300, seconds: 100, silent: 0 }, { kills: 40, won: true, score: 900, seconds: 300, silent: 0 }, { kills: 0, won: false, score: 0, seconds: 300, silent: 0 }, { kills: 9, won: true, score: 300, seconds: 10, silent: 0 }]) expect(sumLines((await call<Claim>('claim_arena_offline', run)).lines)).toEqual(sumLines(arenaPayout(run)));
-    let w = emptyWallet(); for (let i = 0; i < 8; i++) w = (await call<Claim>('claim_arena_offline', { kills: 40, won: true, score: 900, seconds: 300, silent: 0 })).wallet;
-    expect(w.cowries).toBe(ARENA.dailyCap);
-    await as('service_role');
-    expect(await call('record_arena_rewards', JSON.stringify([{ user_id: ME, cowries: 50, manillas: 1 }, { user_id: OTHER, cowries: 50, manillas: 0 }]))).toEqual([{ user_id: ME, cowries: 0, manillas: 1 }, { user_id: OTHER, cowries: 50, manillas: 0 }]);
+  it('pays a run once, however often it is sent', async () => {
+    await old(); await as('service_role'); const first = await call<Claim>('record_story', row(1, 'return')), again = await call<Claim>('record_story', row(1, 'return'));
+    expect(again).toEqual(first); expect(sumLines(first.lines).cowries).toBeGreaterThan(50);
+  });
+
+  it('refuses more play than there was time for', async () => {
+    await as('service_role'); const now = () => new Date().toISOString();
+    await expect(call('record_story', row(1, 'return', { arrived: now(), seconds: 300 }))).rejects.toThrow('longer than the time');
+    await call('record_story', row(1, 'return', { arrived: now(), seconds: 100 })); await expect(call('record_story', row(2, 'mother', { arrived: now(), seconds: 130 }))).rejects.toThrow('longer than the time');
+    await expect(call('record_story', row(3, 'mother', { arrived: new Date(Date.now() + 9e6).toISOString() }))).rejects.toThrow('no time'); await expect(call('record_story', row(4, 'mother', { seconds: null }))).rejects.toThrow('no time');
+  });
+
+  it('shares one daily limit between the arena and chapters played again', async () => {
+    await old(); await as('service_role');
+    const match = (cowries: number) => call<{ cowries: number }[]>('record_arena_rewards', JSON.stringify([{ user_id: ME, cowries, manillas: 0 }, { user_id: OTHER, cowries: 5, manillas: 1 }]));
+    for (const n of [60, 60, 60, 60, 60, 50]) expect((await match(n))[0].cowries).toBe(n);
+    expect(sumLines((await call<Claim>('record_story', row(1, 'mother', { caches: [], challenges: [] }))).lines).cowries).toBe(130);
+    expect(sumLines((await call<Claim>('record_story', row(2, 'mother', { caches: [], challenges: [] }))).lines).cowries).toBe(10);
+    expect((await call<Claim>('record_story', row(3, 'mother', { caches: [], challenges: [] }))).lines).toEqual([{ cowries: 0, manillas: 0, why: 'Daily limit reached' }]);
+    expect(await match(50)).toEqual([{ user_id: ME, cowries: 0, manillas: 0 }, { user_id: OTHER, cowries: 5, manillas: 1 }]);
   });
 
   it('sells once, for enough money, and dresses only in what is owned', async () => {
@@ -58,19 +74,15 @@ describe('the purse in the database', () => {
     await expect(call('equip_cosmetic', 'ada', 'armor-bronze')).rejects.toThrow('does not fit'); await expect(call('equip_cosmetic', 'ada', 'ada-brass')).rejects.toThrow('Buy it first');
   });
 
-  it('joins a guest purse once, as the game does, and drops what it does not know', async () => {
-    await give(10, 1);
-    const guest = sanitizeWallet({ cowries: 5000, manillas: 40, owned: ['armor-bronze'], equipped: { armor: 'armor-bronze' }, chapters: ['return'], challenges: ['return-unfallen'], caches: ['cache-return-market'] }), mine = mergeGuest({ ...emptyWallet(), cowries: 10, manillas: 1 }, guest);
-    const got = await call('merge_guest', { ...guest, owned: [...guest.owned, 'mask-idia'], chapters: ['return', 'atlantis'], caches: ['cache-return-market', 'x'.repeat(5000)] });
-    for (const w of [got, mine]) for (const k of ['owned', 'chapters', 'challenges', 'caches'] as const) w[k].sort();
-    expect(got).toEqual(mine); expect(Object.keys(got.equipped).sort()).toEqual([...SLOTS].sort());
-    expect((await call('merge_guest', guest)).cowries).toBe(got.cowries);
+  it('keeps nothing a browser could use to claim rewards', async () => {
+    const { rows } = await db.query<{ f: string }>(`select p.proname as f from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute') and p.prorettype <> 'trigger'::regtype order by 1`);
+    expect(rows.map((r) => r.f)).toEqual(['buy_cosmetic', 'equip_cosmetic', 'leaderboard']);
   });
 
   it('lets nobody write a purse, pay themselves, or act without an account', async () => {
     await as('authenticated', ME);
-    for (const q of ['update public.profiles set cowries = 9', 'update public.profiles set owned = owned', `insert into public.cosmetics values ('x', 'ada', 'cowries', 1)`, 'select * from public.manilla_payments', `select public.record_arena_rewards('[]')`, `select public.credit_manillas_from_payment('a', '${ME}', 5)`]) await expect(db.query(q), q).rejects.toThrow('permission denied');
+    for (const q of ['update public.profiles set cowries = 9', 'update public.profiles set owned = owned', `insert into public.cosmetics values ('x', 'ada', 'cowries', 1)`, 'select * from public.manilla_payments', `select public.record_arena_rewards('[]')`, `select public.record_story('{}')`, 'select * from public.story_runs', `insert into public.story_runs values ('${ME}', '${ME}', 'return', 1, now())`, `select public.credit_manillas_from_payment('a', '${ME}', 5)`]) await expect(db.query(q), q).rejects.toThrow('permission denied');
     await db.query(`update public.profiles set name = 'Asoro' where id = '${ME}'`);
-    await as('anon'); for (const q of [`select public.buy_cosmetic('ada-brass')`, `select public.claim_story('{}')`, `select public.merge_guest('{}')`]) await expect(db.query(q), q).rejects.toThrow('permission denied');
+    await as('anon'); for (const q of [`select public.buy_cosmetic('ada-brass')`, `select public.record_story('{}')`, 'select * from public.story_runs']) await expect(db.query(q), q).rejects.toThrow('permission denied');
   });
 });

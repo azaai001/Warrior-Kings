@@ -1,9 +1,10 @@
+import { atan2, cos, hypot, sin } from './exact';
 export type Mask = 'none' | 'warrior' | 'idia';
 export type Blade = 'ada' | 'rifle' | 'assault' | 'eben' | 'none';
 export interface Body { x: number; z: number; yaw?: number; hp?: number }
 
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const facing = (dx: number, dz: number) => Math.atan2(-dx, -dz);
+const wrap = (a: number) => atan2(sin(a), cos(a));
+const facing = (dx: number, dz: number) => atan2(-dx, -dz);
 
 export type StrikeKind = 'slash' | 'cross' | 'cleave' | 'heavy' | 'counter';
 
@@ -57,7 +58,7 @@ export function nextCombo(combo: number) {
 export function magnet<T extends Body>(hero: { x: number; z: number }, foes: T[], yaw: number, max = 4.4) {
   let best: T | null = null, score = 1.35;
   for (const a of foes) {
-    const d = Math.hypot(a.x - hero.x, a.z - hero.z);
+    const d = hypot(a.x - hero.x, a.z - hero.z);
     if (d > max || d < 0.05) continue;
     const y = facing(a.x - hero.x, a.z - hero.z), q = Math.abs(wrap(y - yaw)) + d * 0.09;
     if (q < score) { score = q; best = a; }

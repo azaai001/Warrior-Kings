@@ -8,14 +8,13 @@ export interface Wallet {
   chapters: string[];
   challenges: string[];
   caches: string[];
-  merged: boolean;
   arenaDay: string;
   arenaToday: number;
 }
 
 export const emptyWallet = (): Wallet => ({
   cowries: 0, manillas: 0, owned: starterOwned(), equipped: starterEquipped(),
-  chapters: [], challenges: [], caches: [], merged: false, arenaDay: '', arenaToday: 0,
+  chapters: [], challenges: [], caches: [], arenaDay: '', arenaToday: 0,
 });
 
 const clamp = (n: unknown, max: number) => Math.max(0, Math.min(max, Math.floor(Number(n) || 0)));
@@ -31,7 +30,7 @@ export function sanitizeWallet(raw: unknown): Wallet {
     w.equipped[slot] = w.owned.includes(id) && ITEM[id]?.slot === slot ? id : DEFAULTS[slot];
   }
   w.chapters = ids(r.chapters); w.challenges = ids(r.challenges); w.caches = ids(r.caches);
-  w.merged = r.merged === true; w.arenaDay = typeof r.arenaDay === 'string' ? r.arenaDay : '';
+  w.arenaDay = typeof r.arenaDay === 'string' ? r.arenaDay : '';
   w.arenaToday = clamp(r.arenaToday, 10_000);
   return w;
 }
@@ -57,22 +56,6 @@ export function equip(w: Wallet, slot: unknown, id: unknown): BuyResult {
   const item = itemOf(id); if (!item || item.slot !== slot) return { ok: false, error: 'That does not fit there.' };
   if (!w.owned.includes(id)) return { ok: false, error: 'Buy it first.' };
   return { ok: true, wallet: { ...w, equipped: { ...w.equipped, [slot]: id } } };
-}
-
-/** Guest progress joins a signed-in purse once. Caps keep a edited local save from flooding the account. */
-export function mergeGuest(server: Wallet, guest: Wallet): Wallet {
-  if (server.merged) return server;
-  const owned = [...new Set([...server.owned, ...guest.owned.filter((id) => ITEM[id])])];
-  const equipped = { ...server.equipped };
-  for (const slot of SLOTS) if (owned.includes(guest.equipped[slot])) equipped[slot] = guest.equipped[slot];
-  return sanitizeWallet({
-    ...server, merged: true, owned, equipped,
-    cowries: server.cowries + Math.min(guest.cowries, 800),
-    manillas: server.manillas + Math.min(guest.manillas, 12),
-    chapters: [...server.chapters, ...guest.chapters],
-    challenges: [...server.challenges, ...guest.challenges],
-    caches: [...server.caches, ...guest.caches],
-  });
 }
 
 export function todayKey(d = new Date()) { return d.toISOString().slice(0, 10); }

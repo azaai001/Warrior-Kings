@@ -8,32 +8,30 @@ export interface RewardFlash { key: number; cowries: number; manillas: number; w
 
 interface EconomyState {
   wallet: Wallet;
-  signedIn: boolean;
+  /** The signed-in player's id, once their purse has loaded. A guest has none. */
+  player: string | null;
   flash: RewardFlash | null;
   summary: Line[] | null;
-  /** The last rewards could not be saved to the account. */
-  unsaved: boolean;
+  /** Said in place of rewards: still being checked, or why there are none. */
+  note: string | null;
   set: (p: Partial<EconomyState>) => void;
 }
 
-function readLocal(): Wallet {
+/** A guest's purse. It stays in this browser, and an account never takes anything from it. */
+export function readLocal(): Wallet {
   try { return sanitizeWallet(JSON.parse(localStorage.getItem(ECONOMY_KEY) ?? 'null')); } catch { return emptyWallet(); }
 }
 
 export const useEconomy = create<EconomyState>((set) => ({
   wallet: typeof window === 'undefined' ? emptyWallet() : readLocal(),
-  signedIn: false, flash: null, summary: null, unsaved: false,
+  player: null, flash: null, summary: null, note: null,
   set: (p) => set(p),
 }));
 
 export function persistWallet(wallet = useEconomy.getState().wallet) {
-  if (useEconomy.getState().signedIn) return;
+  if (useEconomy.getState().player) return;
   try { localStorage.setItem(ECONOMY_KEY, JSON.stringify(wallet)); } catch { /* storage blocked */ }
 }
-
-export function guestWallet() { return readLocal(); }
-/** After the guest purse has joined an account, so that a second account in this browser cannot take it too. */
-export function clearGuest() { try { localStorage.removeItem(ECONOMY_KEY); } catch { /* storage blocked */ } }
 
 export function cosmeticKey() { const e = useEconomy.getState().wallet.equipped; return `${e.armor}|${e.ada}|${e.eben}|${e.paint}|${e.banner}|${e.allies}`; }
 

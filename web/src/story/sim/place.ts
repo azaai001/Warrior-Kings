@@ -1,4 +1,5 @@
 /** Benin City as numbers: shared by the simulation (collision, paths) and the renderer. Metres; +Z is south, towards the gate. */
+import { hypot } from './exact';
 export type Vec = [number, number];
 /** x0, z0, x1, z1, height. Anything taller than a man stops shots as well as feet. */
 export type Box = [number, number, number, number, number];
@@ -24,7 +25,7 @@ export const BOUNDS = { x0: -44, z0: -53.2, x1: 44, z1: 126 };
 export const TREES: [number, number, number, number][] = [];
 for (let tries = 0; TREES.length < 74 && tries < 900; tries++) {
   const x = -44 + rnd() * 88, z = 64 + rnd() * 64;
-  if (Math.abs(x) < 6.5 || CAMPS.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 11) || TREES.some((t) => Math.hypot(t[0] - x, t[1] - z) < 4.2) || (z < 70 && Math.abs(x) < 16)) continue;
+  if (Math.abs(x) < 6.5 || CAMPS.some(([cx, cz]) => hypot(x - cx, z - cz) < 11) || TREES.some((t) => hypot(t[0] - x, t[1] - z) < 4.2) || (z < 70 && Math.abs(x) < 16)) continue;
   TREES.push([x, z, 9 + rnd() * 9, rnd()]);
 }
 
@@ -58,7 +59,7 @@ export const GATES: Vec[] = [[0, 42.5], ...[1, 3, 4, 6, 8, 9, 11, 12].map((i): V
 export function beyond(x: number, z: number) {
   let d = Infinity, inside = false;
   WALL.forEach(([ax, az], i) => {
-    const [bx, bz] = WALL[(i + 1) % WALL.length], ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t));
+    const [bx, bz] = WALL[(i + 1) % WALL.length], ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); d = Math.min(d, hypot(x - ax - ex * t, z - az - ez * t));
     if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
   });
   return inside ? -d : d;
@@ -79,7 +80,7 @@ export const RIVER_PALMS: [number, number, number][] = ([[-20, 8], [28, 8], [7, 
 export const RIVER_TREES: [number, number, number, number][] = [];
 for (let tries = 0; RIVER_TREES.length < 60 && tries < 900; tries++) {
   const x = -42 + rnd() * 84, z = -66 + rnd() * 66;
-  if (Math.abs(x) < 5 || (z > -40 && Math.abs(x) < 35) || RIVER_TREES.some((t) => Math.hypot(t[0] - x, t[1] - z) < 4)) continue;
+  if (Math.abs(x) < 5 || (z > -40 && Math.abs(x) < 35) || RIVER_TREES.some((t) => hypot(t[0] - x, t[1] - z) < 4)) continue;
   RIVER_TREES.push([x, z, 9 + rnd() * 8, rnd()]);
 }
 export const RIVER: Map2D = {
@@ -100,7 +101,7 @@ export function slide(m: Map2D, p: { x: number; z: number }, r: number) {
         if (k === 0) p.x = x0 - r; else if (k === 1) p.x = x1 + r; else if (k === 2) p.z = z0 - r; else p.z = z1 + r;
       }
     }
-    for (const c of m.circles) { const x = c[0], z = c[1], min = r + c[2], dx = p.x - x, dz = p.z - z; if (Math.abs(dx) >= min || Math.abs(dz) >= min) continue; const d = Math.hypot(dx, dz); if (d < min && d > 1e-6) { moved = true; p.x = x + (dx / d) * min; p.z = z + (dz / d) * min; } }
+    for (const c of m.circles) { const x = c[0], z = c[1], min = r + c[2], dx = p.x - x, dz = p.z - z; if (Math.abs(dx) >= min || Math.abs(dz) >= min) continue; const d = hypot(dx, dz); if (d < min && d > 1e-6) { moved = true; p.x = x + (dx / d) * min; p.z = z + (dz / d) * min; } }
     if (!moved) break;
   }
   p.x = Math.max(m.bounds.x0, Math.min(m.bounds.x1, p.x)); p.z = Math.max(m.bounds.z0, Math.min(m.bounds.z1, p.z));
@@ -115,7 +116,7 @@ export function clear(m: Map2D, ax: number, az: number, bx: number, bz: number, 
     if (t0 <= t1 && t1 > 0 && t0 < best) best = Math.max(0, t0);
   }
   const l2 = dx * dx + dz * dz;
-  for (const [x, z, r] of m.circles) { const t = ((x - ax) * dx + (z - az) * dz) / l2; if (t > 0 && t < best && Math.hypot(ax + dx * t - x, az + dz * t - z) < r) best = t; }
+  for (const [x, z, r] of m.circles) { const t = ((x - ax) * dx + (z - az) * dz) / l2; if (t > 0 && t < best && hypot(ax + dx * t - x, az + dz * t - z) < r) best = t; }
   return best;
 }
 
@@ -127,7 +128,7 @@ export class Paths {
     const b = m.bounds; this.w = Math.ceil((b.x1 - b.x0) / CELL) + 1; this.h = Math.ceil((b.z1 - b.z0) / CELL) + 1; this.solid = new Uint8Array(this.w * this.h);
     for (let j = 0; j < this.h; j++) for (let i = 0; i < this.w; i++) {
       const x = b.x0 + i * CELL, z = b.z0 + j * CELL, R = 0.55;
-      if (m.boxes.some(([x0, z0, x1, z1]) => x > x0 - R && x < x1 + R && z > z0 - R && z < z1 + R) || m.circles.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 0.4)) this.solid[j * this.w + i] = 1;
+      if (m.boxes.some(([x0, z0, x1, z1]) => x > x0 - R && x < x1 + R && z > z0 - R && z < z1 + R) || m.circles.some(([cx, cz, r]) => hypot(x - cx, z - cz) < r + 0.4)) this.solid[j * this.w + i] = 1;
     }
   }
   private cell(x: number, z: number) {
@@ -161,13 +162,13 @@ export class Paths {
       for (let k = 0; k < 3 && f[c] >= 0; k++) c = f[c];
       if (f[c] >= 0) { tx = b.x0 + (c % this.w) * CELL; tz = b.z0 + Math.floor(c / this.w) * CELL; }
     }
-    const d = Math.hypot(tx - ax, tz - az) || 1;
+    const d = hypot(tx - ax, tz - az) || 1;
     return [(tx - ax) / d, (tz - az) / d];
   }
   /** Points along the walk from a towards b, one every `step` metres, kept off the walls. Ends at b or after `reach` metres. */
   route(ax: number, az: number, bx: number, bz: number, reach = 24, step = 0.6): Vec[] {
     const p = { x: ax, z: az }, out: Vec[] = [];
-    for (let k = 0; k < reach / step && Math.hypot(bx - p.x, bz - p.z) > step; k++) { const [x, z] = this.steer(p.x, p.z, bx, bz); p.x += x * step; p.z += z * step; slide(this.m, p, 0.45); out.push([p.x, p.z]); }
+    for (let k = 0; k < reach / step && hypot(bx - p.x, bz - p.z) > step; k++) { const [x, z] = this.steer(p.x, p.z, bx, bz); p.x += x * step; p.z += z * step; slide(this.m, p, 0.45); out.push([p.x, p.z]); }
     return out;
   }
 }

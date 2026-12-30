@@ -1,3 +1,4 @@
+import { atan2, cos, hypot, sin } from './exact';
 import { HOUSES, slide, type Vec } from './place';
 import { facing, type Actor, type Line, type World } from './world';
 
@@ -15,8 +16,8 @@ export interface Folk {
 const FOLK = (tag?: string) => !!tag?.startsWith('folk-');
 export const isFolk = (a: Actor) => FOLK(a.tag);
 
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const dist = (ax: number, az: number, bx: number, bz: number) => Math.hypot(ax - bx, az - bz);
+const wrap = (a: number) => atan2(sin(a), cos(a));
+const dist = (ax: number, az: number, bx: number, bz: number) => hypot(ax - bx, az - bz);
 
 /** Doorways face the street, so a citizen can stand just outside without entering the house. */
 const DOORS: Vec[] = HOUSES.map((h) => {
@@ -159,7 +160,7 @@ export class Town {
       }
       const n = used.get(key) ?? 0; used.set(key, n + 1);
       const ang = n * 2.2 + f.id;
-      f.shelter = [best[0] + Math.cos(ang) * (0.55 + n * 0.45), best[1] + Math.sin(ang) * (0.4 + n * 0.35)];
+      f.shelter = [best[0] + cos(ang) * (0.55 + n * 0.45), best[1] + sin(ang) * (0.4 + n * 0.35)];
     }
   }
 
@@ -169,9 +170,9 @@ export class Town {
     if (this.w.chapter.room || this.w.chapter.ghost) return;
     if (!this.folk.length || this.folk.some((f) => !this.actor(f))) { this.w.actors = this.w.actors.filter((a) => !isFolk(a)); this.spawn(); }
     this.mood = moodOf(this.w);
-    if (this.w.sfx.some((s) => s.type === 'horn')) this.hornSeen = this.w.time;
+    this.hornSeen = Math.max(this.hornSeen, this.w.blown);
     if (this.w.hero.act === 'swing') this.swingSeen = this.w.time;
-    const h = this.w.hero, speed = Math.hypot(h.vx, h.vz);
+    const h = this.w.hero, speed = hypot(h.vx, h.vz);
     for (const f of this.folk) {
       const a = this.actor(f); if (!a) continue;
       a.t += dt; f.phaseT += dt; f.quiet = Math.max(0, f.quiet - dt); f.gesture = Math.max(0, f.gesture - dt * 0.7);
@@ -191,7 +192,7 @@ export class Town {
   /** Daily work: varied pace, pauses, and short turns between tasks. */
   private live(f: Folk, a: Actor, dt: number) {
     const tense = this.mood === 'tense', home = this.mood === 'home';
-    const rushing = Math.hypot(this.w.hero.vx, this.w.hero.vz) > 5.2 && dist(a.x, a.z, this.w.hero.x, this.w.hero.z) < 3.8;
+    const rushing = hypot(this.w.hero.vx, this.w.hero.vz) > 5.2 && dist(a.x, a.z, this.w.hero.x, this.w.hero.z) < 3.8;
     if (!rushing && (f.phase === 'yield' || f.phase === 'greet' || f.phase === 'respect')) {
       if (f.phaseT > (f.phase === 'yield' ? 0.85 : 1.6 + (f.id % 5) * 0.18)) this.resume(f);
       else { this.brake(a, dt); if (f.phase !== 'yield') this.look(a, this.w.hero.x, this.w.hero.z, dt, 5); return; }
@@ -201,14 +202,14 @@ export class Town {
       const mate = f.partner >= 0 ? this.actor(this.folk[f.partner]) : null;
       if (mate && (f.phase === 'talk' || f.role === 'elder' || f.role === 'caster' || f.route.length < 2 || tense)) this.look(a, mate.x, mate.z, dt, 2.4);
       else if (f.role === 'trader') this.look(a, f.home[0], f.home[1] - 1.4, dt, 1.6);
-      else if (f.role === 'drummer') { a.yaw += Math.sin(this.w.time * (0.7 + (f.id % 3) * 0.15) + f.id) * dt * 0.35; f.gesture = 0.55 + 0.35 * Math.sin(this.w.time * 3.1 + f.id); }
-      else if (f.role === 'caster') f.gesture = 0.4 + 0.3 * Math.sin(this.w.time * 2.2 + f.id * 0.7);
+      else if (f.role === 'drummer') { a.yaw += sin(this.w.time * (0.7 + (f.id % 3) * 0.15) + f.id) * dt * 0.35; f.gesture = 0.55 + 0.35 * sin(this.w.time * 3.1 + f.id); }
+      else if (f.role === 'caster') f.gesture = 0.4 + 0.3 * sin(this.w.time * 2.2 + f.id * 0.7);
       if (f.phaseT > f.dwell) this.nextTask(f, tense || home);
       return;
     }
     const [tx, tz] = f.dest, d = dist(a.x, a.z, tx, tz);
     if (d < 0.45) { a.vx = a.vz = 0; f.phase = f.role === 'shopper' || f.role === 'carrier' || f.role === 'guard' ? 'pause' : 'work'; f.phaseT = 0; f.dwell = (tense ? 3.4 : 1.1) + this.rnd() * (tense ? 3.2 : 2.6); return; }
-    const pace = (f.role === 'carrier' ? 1.15 : f.role === 'guard' ? 1.35 : 1.45) * f.pace * (tense ? 0.72 : 1) * (0.88 + 0.12 * Math.sin(this.w.time * 0.63 + f.id));
+    const pace = (f.role === 'carrier' ? 1.15 : f.role === 'guard' ? 1.35 : 1.45) * f.pace * (tense ? 0.72 : 1) * (0.88 + 0.12 * sin(this.w.time * 0.63 + f.id));
     this.walk(a, tx, tz, pace, dt);
   }
 
@@ -281,7 +282,7 @@ export class Town {
   private offer(press: string[]) {
     const w = this.w, h = w.hero;
     if (w.prompt || w.talking || w.fallen || w.foes().some((e) => dist(e.x, e.z, h.x, h.z) < 14)) return;
-    if (Math.hypot(h.vx, h.vz) > 5.4) return;
+    if (hypot(h.vx, h.vz) > 5.4) return;
     let best: Folk | null = null, near = 2.35;
     for (const f of this.folk) {
       const a = this.actor(f); if (!a || f.quiet > 0 || f.phase === 'flee') continue;
@@ -320,9 +321,9 @@ export class Town {
     }
   }
   private apart(a: Actor, b: Actor, min: number, moveA: number, moveB: number) {
-    let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+    let dx = b.x - a.x, dz = b.z - a.z, d = hypot(dx, dz);
     if (d >= min) return;
-    if (d < 0.04) { dx = Math.cos(a.id * 1.7); dz = Math.sin(a.id * 1.7); d = 1; }
+    if (d < 0.04) { dx = cos(a.id * 1.7); dz = sin(a.id * 1.7); d = 1; }
     const k = (min - Math.min(d, min - 0.01)) / d; a.x -= dx * k * moveA; a.z -= dz * k * moveA; b.x += dx * k * moveB; b.z += dz * k * moveB;
   }
   private clearMarks() {

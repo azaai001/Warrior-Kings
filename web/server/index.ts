@@ -4,9 +4,12 @@ import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { ArenaRoom } from './ArenaRoom';
 import { guard } from './honeypot';
+import { books } from './profiles';
+import { storyDesk } from './story';
 
 const port = Number(process.env.PORT ?? 2567);
 const http = createServer();
+storyDesk(http, books); // before the guard, which must stay in front
 guard(http, { report: reportIntruder, proxies: Number(process.env.TRUSTED_PROXIES) || 0 });
 const server = new Server({ transport: new WebSocketTransport({ server: http, maxPayload: 8 * 1024 }) });
 

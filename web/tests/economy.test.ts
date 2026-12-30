@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ITEMS, lookOf, starterOwned } from '../src/economy/catalog';
 import { ARENA, CACHE_COWRIES, CACHES, STORY_KILL_CAP, arenaPayout, challengesMet, killCowries, levelManillas, storyPayout, sumLines } from '../src/economy/earn';
-import { buy, credit, emptyWallet, equip, mergeGuest, sanitizeWallet } from '../src/economy/wallet';
+import { buy, credit, emptyWallet, equip, sanitizeWallet } from '../src/economy/wallet';
 import { catalogSafe, validateArenaClaim, validateBuy, validateEquip, validateStoryClaim } from '../src/economy/validate';
 import { MANILLA_PAYMENTS, creditManillasFromPayment } from '../src/economy/payments';
 import { World } from '../src/story/sim/world';
@@ -116,13 +116,6 @@ describe('server-side validation', () => {
   it('caps an arena claim the same way the match server does', () => {
     const r = validateArenaClaim(emptyWallet(), { kills: 99, won: true, score: 9999, seconds: 200, silent: 0 }, '2026-12-30');
     expect(sumLines(r.lines).cowries).toBeLessThanOrEqual(ARENA.matchCap);
-  });
-
-  it('merges a guest purse once, with caps', () => {
-    const guest = credit(emptyWallet(), 5000, 40);
-    const merged = mergeGuest(emptyWallet(), guest);
-    expect(merged.cowries).toBe(800); expect(merged.manillas).toBe(12); expect(merged.merged).toBe(true);
-    expect(mergeGuest(merged, guest).cowries).toBe(800);
   });
 });
 

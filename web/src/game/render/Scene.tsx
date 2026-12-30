@@ -189,7 +189,7 @@ export function Scene({ assets }: { assets: Assets }) {
     s.onFire = (f) => fired(s, f);
     s.onEvent = (e) => event(s, e);
     s.onReward = (r) => { void settleOnline(r); };
-    useEconomy.getState().set({ summary: null, unsaved: false });
+    useEconomy.getState().set({ summary: null, note: null });
   }
 
   /** The way to the next goal: arrows on the ground, a line under the score, and an arrow at the edge for gunfire out of view. */
@@ -288,7 +288,7 @@ export function Scene({ assets }: { assets: Assets }) {
     const g = useGame.getState(), r = s.roster.find((q) => q.id === s.me), me = 'match' in s ? (s as { match: import('../sim/match').Match }).match.byId(s.me) : undefined;
     if (!r || !me) return;
     const c = g.career;
-    void settleArena({ kills: me.kills, won: winner === me.team, score: me.score, seconds: (s.snap?.t ?? 0) * TICK, silent: me.silent }, c.xp, c.xp + me.xp);
+    settleArena({ kills: me.kills, won: winner === me.team, score: me.score, seconds: (s.snap?.t ?? 0) * TICK, silent: me.silent }, c.xp, c.xp + me.xp);
     if (g.account) return;
     g.set({ career: { xp: c.xp + me.xp, kills: c.kills + me.kills, deaths: c.deaths + me.deaths, headshots: c.headshots + me.headshots, matches: c.matches + 1, wins: c.wins + (winner === me.team ? 1 : 0) } });
     persist();

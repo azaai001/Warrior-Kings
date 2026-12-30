@@ -86,7 +86,7 @@ function Record() {
       {cloud.enabled && (account
         ? <p className="flex flex-wrap items-center gap-4 text-ash">Signed in as {account}<button className="border-b border-ash text-frost" onClick={() => void cloud.signOut()}>Sign out</button></p>
         : <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); cloud.signIn(email).then(() => setNote('Check your inbox for a sign-in link.')).catch((x: Error) => setNote(x.message)); }}>
-            <label className="flex flex-col gap-1">Sign in to keep online progress<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="w-72 border border-frost/30 bg-night/60 px-3 py-2" /></label>
+            <label className="flex flex-col gap-1">Sign in to keep online progress. An account starts its own purse: what you earned as a guest stays in this browser.<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="w-72 border border-frost/30 bg-night/60 px-3 py-2" /></label>
             <button className="border-2 border-frost/40 px-5 py-2 font-bold hover:border-frost">Email me a link</button>{note && <p role="status" className="w-full text-ash">{note}</p>}
           </form>)}
       {cloud.enabled && (failed ? <p className="text-ash">The leaderboard could not be loaded.</p> : rows && (rows.length ? (

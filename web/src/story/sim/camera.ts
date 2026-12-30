@@ -1,3 +1,4 @@
+import { atan2, cos, exp, hypot, sin } from './exact';
 import { CITY, clear, type Map2D } from './place';
 
 export interface RigOpts {
@@ -14,7 +15,7 @@ export interface Rig {
   lookX: number; lookY: number; lookZ: number;
 }
 
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const wrap = (a: number) => atan2(sin(a), cos(a));
 
 /** How far a camera ray stays clear of walls, lamps and trees. Samples lens height, not stall tops. */
 export function cameraClear(map: Map2D, ax: number, az: number, bx: number, bz: number) {
@@ -27,29 +28,29 @@ const PAD = 0.34;
 /** True when a camera-sized probe sits inside a wall, house, lamp or tree. */
 export function cameraInside(map: Map2D, x: number, z: number, y: number, pad = PAD) {
   for (const [x0, z0, x1, z1, h] of map.boxes) if (h >= y && x > x0 - pad && x < x1 + pad && z > z0 - pad && z < z1 + pad) return true;
-  for (const [cx, cz, r, h] of map.circles) if (h >= y && Math.hypot(x - cx, z - cz) < r + pad) return true;
+  for (const [cx, cz, r, h] of map.circles) if (h >= y && hypot(x - cx, z - cz) < r + pad) return true;
   return false;
 }
 
 function place(x: number, z: number, yaw: number, pitch: number, aim: number, map: Map2D, side: number, dist: number) {
-  const s = Math.sin(yaw), c = Math.cos(yaw), back = dist * Math.cos(pitch);
-  const up = 1.78 - 0.08 * aim - Math.sin(pitch) * dist;
+  const s = sin(yaw), c = cos(yaw), back = dist * cos(pitch);
+  const up = 1.78 - 0.08 * aim - sin(pitch) * dist;
   const px = x + c * side, pz = z - s * side;
   const raw = cameraClear(map, px, pz, px + s * back, pz + c * back);
   let k = raw < 1 ? Math.max(0.08, raw * 0.88) : 1;
   let cx = px + s * back * k, cz = pz + c * back * k, cy = Math.max(0.55, 1.78 + (up - 1.78) * k);
   for (let i = 0; i < 10 && cameraInside(map, cx, cz, cy); i++) { k *= 0.82; cx = px + s * back * k; cz = pz + c * back * k; cy = Math.max(0.55, 1.78 + (up - 1.78) * k); }
-  return { x: cx, y: cy, z: cz, back: Math.hypot(cx - x, cz - z), k, raw: cameraInside(map, cx, cz, cy) ? 0 : raw };
+  return { x: cx, y: cy, z: cz, back: hypot(cx - x, cz - z), k, raw: cameraInside(map, cx, cz, cy) ? 0 : raw };
 }
 
 /** When the wall is behind the hero, park the camera on a free spot around them instead of inside the body. */
 function orbit(x: number, z: number, yaw: number, map: Map2D, preferX: number, preferZ: number) {
   let best: { x: number; z: number; y: number; back: number } | null = null, score = Infinity;
   for (const r of [1.7, 2.3, 2.9, 3.5]) for (let i = 0; i < 18; i++) {
-    const a = yaw + (i - 9) * 0.32, cx = x + Math.sin(a) * r, cz = z + Math.cos(a) * r, y = 1.85;
+    const a = yaw + (i - 9) * 0.32, cx = x + sin(a) * r, cz = z + cos(a) * r, y = 1.85;
     if (cameraInside(map, cx, cz, y)) continue;
-    const behind = (cx - x) * Math.sin(yaw) + (cz - z) * Math.cos(yaw);
-    const d = Math.hypot(cx - preferX, cz - preferZ) + Math.abs(i - 9) * 0.04 - behind * 1.4;
+    const behind = (cx - x) * sin(yaw) + (cz - z) * cos(yaw);
+    const d = hypot(cx - preferX, cz - preferZ) + Math.abs(i - 9) * 0.04 - behind * 1.4;
     if (d < score) { score = d; best = { x: cx, z: cz, y, back: r }; }
   }
   return best;
@@ -75,12 +76,12 @@ export function rig(x: number, z: number, yaw: number, pitch: number, aim: numbe
     if (spun) best = { ...best, ...spun, raw: 1 };
     else {
       for (let i = 0; i < 12; i++) {
-        const a = yaw + i * Math.PI / 6, cx = x + Math.sin(a) * 1.6, cz = z + Math.cos(a) * 1.6;
+        const a = yaw + i * Math.PI / 6, cx = x + sin(a) * 1.6, cz = z + cos(a) * 1.6;
         if (!cameraInside(map, cx, cz, 2.2)) { best = { ...best, x: cx, y: 2.35, z: cz, back: 1.6, raw: 1 }; break; }
       }
     }
   }
-  let lookX = x - Math.sin(yaw) * 4, lookY = 1.52 + Math.sin(pitch) * 2.2, lookZ = z - Math.cos(yaw) * 4;
+  let lookX = x - sin(yaw) * 4, lookY = 1.52 + sin(pitch) * 2.2, lookZ = z - cos(yaw) * 4;
   if (opts.lockX !== undefined && opts.lockZ !== undefined) {
     lookX += (opts.lockX - lookX) * 0.42;
     lookZ += (opts.lockZ - lookZ) * 0.42;
@@ -90,7 +91,7 @@ export function rig(x: number, z: number, yaw: number, pitch: number, aim: numbe
 }
 
 export function spring(cur: number, target: number, dt: number, rate: number) {
-  return cur + (target - cur) * (1 - Math.exp(-rate * dt));
+  return cur + (target - cur) * (1 - exp(-rate * dt));
 }
 
 export function followRate(cut: boolean, combat: number) {
@@ -112,13 +113,13 @@ export function lockTarget(hero: { x: number; z: number }, foes: { id: number; x
   const live = foes.filter((a) => a.hp > 0);
   if (locked) {
     const keep = live.find((a) => a.id === locked);
-    if (keep && Math.hypot(keep.x - hero.x, keep.z - hero.z) < 16) return keep;
+    if (keep && hypot(keep.x - hero.x, keep.z - hero.z) < 16) return keep;
   }
   let best: (typeof live)[0] | null = null, score = Infinity;
   for (const a of live) {
-    const d = Math.hypot(a.x - hero.x, a.z - hero.z);
+    const d = hypot(a.x - hero.x, a.z - hero.z);
     if (d > 14) continue;
-    const y = Math.atan2(-(a.x - hero.x), -(a.z - hero.z));
+    const y = atan2(-(a.x - hero.x), -(a.z - hero.z));
     const q = d + Math.abs(wrap(y - yaw)) * 4.2;
     if (q < score) { score = q; best = a; }
   }

@@ -279,7 +279,7 @@ export class Body {
   }
   update(dt: number, vanish = 0) {
     for (const [b, p, q] of this.moved) { b.position.copy(p); b.quaternion.copy(q); } this.moved.length = 0;
-    const a = this.a, v = Math.hypot(a.vx, a.vz), turn = Math.atan2(Math.sin(a.yaw - this.yaw), Math.cos(a.yaw - this.yaw)); this.yaw += turn * Math.min(1, dt * 14);
+    const a = this.a, v = Math.hypot(a.vx, a.vz), to = a.face ?? a.yaw, turn = Math.atan2(Math.sin(to - this.yaw), Math.cos(to - this.yaw)); this.yaw += turn * Math.min(1, dt * 14);
     const along = (-Math.sin(a.yaw) * a.vx - Math.cos(a.yaw) * a.vz) < -0.3 ? -1 : 1;
     if (a.act === 'swing' || a.act === 'wind') { const total = a.kind === 'hero' ? (a.strike === 'heavy' ? HEAVY.dur : a.strike === 'counter' ? COUNTER.dur : COMBO[Math.max(0, a.combo)]?.dur ?? SWING) : a.act === 'wind' ? (a.kind === 'ally' ? 0.22 : a.kind === 'champion' ? 0.72 : 0.46) : a.kind === 'ally' ? 0.68 : 0.74; if (this.now !== 'Sword_Attack' || a.t < dt * 1.5) { this.now = this.now === 'Sword_Attack' ? '' : this.now; this.play('Sword_Attack', (a.act === 'wind' ? 0.55 : 1.5) / total, 0.08, true); } }
     else if (a.act === 'dodge') this.play('Run', 1.45, 0.08);

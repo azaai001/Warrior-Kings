@@ -1,3 +1,4 @@
+import { atan2, cos, hypot, sin } from './exact';
 import { rig as cameraRig, combatBlend, lockTarget, type RigOpts } from './camera';
 import { BUFFER, CHAIN, COMBO, COUNTER, COUNTER_WINDOW, DODGE_IFRAME, DODGE_RECOVER, DODGE_TIME, HEAVY, HOLD_HEAVY, magnet, nextCombo, strikeDamage, type Strike, type StrikeKind } from './combat';
 import { accelRate, approach, moveSpeed, turnRate, turnToward } from './move';
@@ -13,6 +14,8 @@ export type SkyName = 'dusk' | 'day' | 'gold' | 'storm' | 'fire' | 'dawn' | 'lam
 export interface Actor {
   id: number; kind: Kind; look: string; tag?: string; name?: string;
   x: number; z: number; yaw: number; vx: number; vz: number;
+  /** Where the camera's director turns this person during a scene. Drawing only: the simulation never reads it. */
+  face?: number;
   hp: number; max: number; weapon: Weapon;
   /** What the body is doing, and for how long. */
   act: 'idle' | 'swing' | 'aim' | 'fire' | 'hit' | 'dead' | 'wind' | 'dodge'; t: number;
@@ -63,9 +66,9 @@ export { cameraClear, combatBlend, fieldOfView, followRate, lockTarget, spring }
 /** Old assault rifle: faster and lighter than the single-shot rifle, with a box magazine. 0.08 s is 5 ticks, 720 rounds a minute. */
 export const ASSAULT = { mag: 30, reserve: 120, interval: 0.08, reload: 1.85, damage: 18, head: 36, range: 78 };
 const REST = { vanish: 10, pause: 20, horn: 12 };
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const wrap = (a: number) => atan2(sin(a), cos(a));
 /** Yaw 0 looks along -Z (north), like the camera. */
-export const facing = (dx: number, dz: number) => Math.atan2(-dx, -dz);
+export const facing = (dx: number, dz: number) => atan2(-dx, -dz);
 
 /** Third-person camera: over the right shoulder, closer when aiming. Shared so shots land where the crosshair points. */
 export function rig(x: number, z: number, yaw: number, pitch: number, aim: number, map: Map2D = CITY, opts?: RigOpts) {
@@ -84,16 +87,20 @@ export class World {
   combo = 0; chain = 0; buffer = 0; heavyBuf = 0; atkHold = 0; heldAttack = false; hitstop = 0; lock = 0; combat = 0; sprinting = 0; tactical = 0; counter = 0;
   strike: Strike = COMBO[0];
   wave = 0; hold = 0; private spawnT = 0; finished = false; fallen = false; prompt: { label: string; id: string } | null = null; boss: Actor | null = null;
-  sfx: Sfx[] = []; toast = '';
+  /** Sounds and marks for the page, which empties the list whenever it draws. The simulation must not read it. */
+  sfx: Sfx[] = []; toast = ''; /** When the horn last sounded. */ blown = -99;
   town: Town | null = null;
   /** Hidden cowrie caches still in this chapter, and the ones already taken this run. */
   caches: Cache[] = []; found: string[] = []; kills = 0; killCowries = 0; falls = 0; lastFind = ''; replay = false;
   /** The citizen in the current street exchange, for the camera. */
   speaker: Actor | null = null;
-  private ids = 1; private seed = 7; private back: { x: number; z: number; yaw: number } = { x: 0, z: 0, yaw: 0 }; private yaw = 0; private pitch = 0;
+  private ids = 1; private back: { x: number; z: number; yaw: number } = { x: 0, z: 0, yaw: 0 }; private yaw = 0; private pitch = 0;
   private rnd = () => ((this.seed = (this.seed * 16807) % 2147483647) / 2147483647);
 
-  constructor(readonly chapter: Chapter) {
+  /** Where the run of chance has got to. */
+  get chance() { return this.seed; }
+  /** `seed` settles every chance in the chapter: the same seed and the same inputs always give the same run. */
+  constructor(readonly chapter: Chapter, private seed = 7) {
     this.map = chapter.room ? ROOM : chapter.river ? RIVER : CITY; this.paths = new Paths(this.map);
     this.gear = { horn: false, mask: 'none', ...chapter.gear }; this.flags = { ...chapter.flags }; this.sky = chapter.sky; this.arms = [...chapter.arms];
     this.hero = this.add('hero', chapter.hero.look, chapter.start[0], chapter.start[1], this.arms[0]); this.hero.yaw = this.yaw = chapter.start[2]; this.hero.name = chapter.hero.name;
@@ -132,7 +139,7 @@ export class World {
 
   /** Where to send the player now: the nearest goal, or in a fight the nearest enemy. */
   get guide(): { at: Vec; foe: boolean } | null {
-    const h = this.hero, near = (l: Vec[]) => l.reduce<Vec | null>((a, b) => (a && Math.hypot(a[0] - h.x, a[1] - h.z) <= Math.hypot(b[0] - h.x, b[1] - h.z) ? a : b), null);
+    const h = this.hero, near = (l: Vec[]) => l.reduce<Vec | null>((a, b) => (a && hypot(a[0] - h.x, a[1] - h.z) <= hypot(b[0] - h.x, b[1] - h.z) ? a : b), null);
     if (this.talking || this.fallen || this.finished) return null;
     const goal = near(this.marks.map((m) => m.at)); if (goal) return { at: goal, foe: false };
     const foe = near(this.foes().map((a): Vec => [a.x, a.z])); return foe && { at: foe, foe: true };
@@ -192,7 +199,7 @@ export class World {
     const freeze = this.hitstop > 0 ? 0.12 : 1;
     this.hitstop = Math.max(0, this.hitstop - dt);
     this.timers(dt); this.player(dt * freeze, i);
-    for (const a of this.actors) if (a !== this.hero && a.kind !== 'npc') this.think(a, dt * freeze); else if (a.kind === 'npc' && !isFolk(a)) { a.t += dt; const d = Math.hypot(this.hero.x - a.x, this.hero.z - a.z); if (d < 5 && !this.chapter.ghost && a.look !== 'delegate') a.yaw += wrap(facing(this.hero.x - a.x, this.hero.z - a.z) - a.yaw) * Math.min(1, dt * 4); }
+    for (const a of this.actors) if (a !== this.hero && a.kind !== 'npc') this.think(a, dt * freeze); else if (a.kind === 'npc' && !isFolk(a)) { a.t += dt; const d = hypot(this.hero.x - a.x, this.hero.z - a.z); if (d < 5 && !this.chapter.ghost && a.look !== 'delegate') a.yaw += wrap(facing(this.hero.x - a.x, this.hero.z - a.z) - a.yaw) * Math.min(1, dt * 4); }
     this.crowd(); this.missiles(dt); this.progress(dt, i); this.town?.update(dt, i.press);
     this.actors = this.actors.filter((a) => a.act !== 'dead' || a === this.hero || a.t < 9);
     const foes = this.foes(); this.combat += (combatBlend(foes.length, this.hero.act === 'swing') - this.combat) * Math.min(1, dt * 4);
@@ -212,12 +219,12 @@ export class World {
   }
 
   private player(dt: number, i: Input) {
-    const h = this.hero, s = Math.sin(i.yaw), c = Math.cos(i.yaw);
-    let mx = c * i.strafe - s * i.forward, mz = -s * i.strafe - c * i.forward; const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
+    const h = this.hero, s = sin(i.yaw), c = cos(i.yaw);
+    let mx = c * i.strafe - s * i.forward, mz = -s * i.strafe - c * i.forward; const l = hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
     const pressed = i.attack && !this.heldAttack; this.heldAttack = i.attack;
     if (i.attack) this.atkHold += dt; else this.atkHold = 0;
     for (const p of i.press) {
-      if (p === 'dodge' && !this.dodgeRest && !this.chapter.ghost) { this.dodge = DODGE_TIME; this.recover = 0; this.dodgeRest = 0.72; const d = Math.hypot(mx, mz); this.dx = d > 0.1 ? mx / d : s; this.dz = d > 0.1 ? mz / d : c; h.act = 'dodge'; h.t = 0; this.sfx.push({ type: 'dodge' }); this.sfx.push({ type: 'dust', at: [h.x, 0.15, h.z] }); }
+      if (p === 'dodge' && !this.dodgeRest && !this.chapter.ghost) { this.dodge = DODGE_TIME; this.recover = 0; this.dodgeRest = 0.72; const d = hypot(mx, mz); this.dx = d > 0.1 ? mx / d : s; this.dz = d > 0.1 ? mz / d : c; h.act = 'dodge'; h.t = 0; this.sfx.push({ type: 'dodge' }); this.sfx.push({ type: 'dust', at: [h.x, 0.15, h.z] }); }
       if (p === 'heavy') this.heavyBuf = BUFFER;
       if (p === 'lock') { const t = lockTarget(h, this.foes(), i.yaw, this.lock); this.lock = t && this.lock !== t.id ? t.id : 0; }
       if (p.startsWith('slot')) this.equip(this.arms[+p.slice(4) - 1]);
@@ -230,14 +237,14 @@ export class World {
     if (pressed && armed) this.buffer = BUFFER;
     this.aim += ((ranged && i.aim ? 1 : 0) - this.aim) * Math.min(1, dt * 10);
     this.sprinting += ((i.sprint ? 1 : 0) - this.sprinting) * Math.min(1, dt * 8);
-    this.tactical += ((i.sprint && this.sprinting > 0.7 && Math.hypot(h.vx, h.vz) > 6.2 ? 1 : 0) - this.tactical) * Math.min(1, dt * 5);
+    this.tactical += ((i.sprint && this.sprinting > 0.7 && hypot(h.vx, h.vz) > 6.2 ? 1 : 0) - this.tactical) * Math.min(1, dt * 5);
     const speed = moveSpeed({ ghost: !!this.chapter.ghost, dodge: this.dodge > 0, swing: busy, aim: this.aim, sprint: i.sprint, tactical: this.tactical > 0.55 });
     if (this.dodge) { mx = this.dx; mz = this.dz; }
-    const moving = Math.hypot(mx, mz) > 0.08, rate = accelRate({ dodge: this.dodge > 0, sprint: i.sprint, moving, aim: this.aim > 0.5 });
+    const moving = hypot(mx, mz) > 0.08, rate = accelRate({ dodge: this.dodge > 0, sprint: i.sprint, moving, aim: this.aim > 0.5 });
     h.vx = approach(h.vx, mx * speed, dt, rate); h.vz = approach(h.vz, mz * speed, dt, rate);
     h.x += h.vx * dt; h.z += h.vz * dt; slide(this.map, h, 0.38);
     h.t += dt;
-    const pace = Math.hypot(h.vx, h.vz), locked = this.lock ? this.foes().find((a) => a.id === this.lock) : null;
+    const pace = hypot(h.vx, h.vz), locked = this.lock ? this.foes().find((a) => a.id === this.lock) : null;
     if (ranged && (this.aim > 0.3 || h.act === 'fire')) h.yaw = turnToward(h.yaw, i.yaw, dt, turnRate({ combat: false, sprint: i.sprint, aiming: true, speed: pace }));
     else if (locked && this.combat > 0.2) h.yaw = turnToward(h.yaw, facing(locked.x - h.x, locked.z - h.z), dt, 10);
     else if (!busy && pace > 0.4) h.yaw = turnToward(h.yaw, facing(h.vx, h.vz), dt, turnRate({ combat: this.combat > 0.25, sprint: i.sprint, aiming: false, speed: pace }));
@@ -272,8 +279,8 @@ export class World {
     h.yaw = yaw; h.act = 'swing'; h.t = 0; h.struck = false; h.strike = strike.kind; h.combo = Math.max(0, strike.combo);
     this.strike = strike; this.combo = h.combo; this.buffer = 0; this.heavyBuf = 0; this.chain = 0; this.counter = 0; this.recover = 0;
     const step = strike.step * (mark ? 1 : 0.55);
-    h.vx -= Math.sin(yaw) * step; h.vz -= Math.cos(yaw) * step;
-    if (mark) { const d = Math.hypot(mark.x - h.x, mark.z - h.z); if (d > 1.15 && d < strike.reach + 1.1) { h.x += ((mark.x - h.x) / d) * 0.18; h.z += ((mark.z - h.z) / d) * 0.18; } }
+    h.vx -= sin(yaw) * step; h.vz -= cos(yaw) * step;
+    if (mark) { const d = hypot(mark.x - h.x, mark.z - h.z); if (d > 1.15 && d < strike.reach + 1.1) { h.x += ((mark.x - h.x) / d) * 0.18; h.z += ((mark.z - h.z) / d) * 0.18; } }
     this.sfx.push({ type: strike.kind === 'cleave' || strike.kind === 'heavy' ? 'cleave' : 'slash', at: [h.x, 1.2, h.z], kind: strike.kind, big: strike.kind === 'heavy' || strike.kind === 'cleave' });
   }
   private tickStrike(h: Actor) {
@@ -293,9 +300,9 @@ export class World {
 
   /** Where the crosshair points: ray from the camera, starting level with the player. */
   private ray(spread = 0) {
-    const h = this.hero, pitch = this.pitch + this.kick, locked = this.lock ? this.foes().find((a) => a.id === this.lock) : null, c = rig(h.x, h.z, this.yaw, pitch, this.aim, this.map, { combat: this.combat, sprint: this.sprinting, lockX: locked?.x, lockZ: locked?.z }), cp = Math.cos(pitch);
-    let dx = -Math.sin(this.yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(this.yaw) * cp;
-    if (spread) { dx += (this.rnd() - 0.5) * spread; dy += (this.rnd() - 0.5) * spread * 0.6; dz += (this.rnd() - 0.5) * spread; const n = Math.hypot(dx, dy, dz) || 1; dx /= n; dy /= n; dz /= n; }
+    const h = this.hero, pitch = this.pitch + this.kick, locked = this.lock ? this.foes().find((a) => a.id === this.lock) : null, c = rig(h.x, h.z, this.yaw, pitch, this.aim, this.map, { combat: this.combat, sprint: this.sprinting, lockX: locked?.x, lockZ: locked?.z }), cp = cos(pitch);
+    let dx = -sin(this.yaw) * cp, dy = sin(pitch), dz = -cos(this.yaw) * cp;
+    if (spread) { dx += (this.rnd() - 0.5) * spread; dy += (this.rnd() - 0.5) * spread * 0.6; dz += (this.rnd() - 0.5) * spread; const n = hypot(dx, dy, dz) || 1; dx /= n; dy /= n; dz /= n; }
     return { x: c.x + dx * c.back, y: c.y + dy * c.back, z: c.z + dz * c.back, dx, dy, dz };
   }
   private cast(r: { x: number; y: number; z: number; dx: number; dy: number; dz: number }, max: number): { t: number; a: Actor | null; head: boolean; into: Into } {
@@ -304,7 +311,7 @@ export class World {
     if (r.dy < 0) t = Math.min(t, -r.y / r.dy);
     for (const a of this.foes()) {
       const R = a.kind === 'cannon' ? 0.95 : 0.42, H = a.kind === 'cannon' ? 1.2 : 1.86, along = (a.x - r.x) * r.dx + (a.z - r.z) * r.dz, flat = r.dx * r.dx + r.dz * r.dz, q = along / flat; if (q < 0 || q > t) continue;
-      const off = Math.hypot(r.x + r.dx * q - a.x, r.z + r.dz * q - a.z), y = r.y + r.dy * q; if (off < R && y > 0 && y < H) { t = q; hit = a; head = a.kind !== 'cannon' && y > 1.55; }
+      const off = hypot(r.x + r.dx * q - a.x, r.z + r.dz * q - a.z), y = r.y + r.dy * q; if (off < R && y > 0 && y < H) { t = q; hit = a; head = a.kind !== 'cannon' && y > 1.55; }
     }
     return { t, a: hit, head, into: hit ? (hit.kind === 'cannon' ? 'metal' : 'flesh') : t < max ? 'wall' : 'air' };
   }
@@ -317,10 +324,10 @@ export class World {
   }
 
   private blow() {
-    this.hornRest = REST.horn; this.sfx.push({ type: 'horn' });
+    this.hornRest = REST.horn; this.blown = this.time; this.sfx.push({ type: 'horn' });
     const live = this.actors.filter((a) => a.kind === 'ally' && a.hp > 0), h = this.hero;
     for (const a of live) a.hp = a.max;
-    const s = Math.sin(h.yaw), c = Math.cos(h.yaw);
+    const s = sin(h.yaw), c = cos(h.yaw);
     for (let i = live.length; i < 4; i++) { const a = this.add('ally', 'warrior', h.x + s * 5 + c * (i - 1.5) * 1.7, h.z + c * 5 - s * (i - 1.5) * 1.7, i === 3 ? 'assault' : 'ada'); a.yaw = h.yaw; }
     this.toast = live.length ? 'Your warriors rally' : 'Benin warriors answer the horn';
     if (this.current?.type === 'horn') this.next();
@@ -330,11 +337,11 @@ export class World {
     let hits = 0; const mine = hero || from.kind === 'ally';
     for (const a of this.actors) {
       if (a === from || a.hp <= 0 || a.kind === 'npc' || mine !== this.hostile(a)) continue;
-      const d = Math.hypot(a.x - from.x, a.z - from.z), R = a.kind === 'cannon' ? 1 : 0;
+      const d = hypot(a.x - from.x, a.z - from.z), R = a.kind === 'cannon' ? 1 : 0;
       if (d > reach + R || (d > 0.7 && Math.abs(wrap(facing(a.x - from.x, a.z - from.z) - from.yaw)) > arc)) continue;
       this.damage(a, dmg, from, false, undefined, strike); if (++hits >= (hero ? 4 : 1)) break;
     }
-    if (hits) { this.sfx.push({ type: 'hit', at: [from.x, 1.2, from.z], big: !!strike && (strike.kind === 'cleave' || strike.kind === 'heavy'), kind: strike?.kind }); this.sfx.push({ type: 'spark', at: [from.x - Math.sin(from.yaw) * 1.1, 1.15, from.z - Math.cos(from.yaw) * 1.1], big: !!strike && strike.kind !== 'slash' }); }
+    if (hits) { this.sfx.push({ type: 'hit', at: [from.x, 1.2, from.z], big: !!strike && (strike.kind === 'cleave' || strike.kind === 'heavy'), kind: strike?.kind }); this.sfx.push({ type: 'spark', at: [from.x - sin(from.yaw) * 1.1, 1.15, from.z - cos(from.yaw) * 1.1], big: !!strike && strike.kind !== 'slash' }); }
     return hits;
   }
 
@@ -343,12 +350,12 @@ export class World {
     if (a === this.hero) { if (this.dodge > DODGE_TIME - DODGE_IFRAME || this.chapter.ghost || (ball && this.vanish)) return; this.safe = 0; this.sfx.push({ type: 'hurt' }); if (a.act !== 'swing') { a.act = 'hit'; a.t = 0; } }
     else if (a.kind !== 'cannon') {
       const knock = strike ? strike.knock : 0.4, stagger = strike ? strike.stagger : a.kind === 'champion' ? 0.3 : 0.45;
-      if (from) { const d = Math.hypot(a.x - from.x, a.z - from.z) || 1; const k = (a.kind === 'champion' ? 0.35 : 1) * knock; a.x += ((a.x - from.x) / d) * k; a.z += ((a.z - from.z) / d) * k; a.vx += ((a.x - from.x) / d) * knock * 2.2; a.vz += ((a.z - from.z) / d) * knock * 2.2; }
+      if (from) { const d = hypot(a.x - from.x, a.z - from.z) || 1; const k = (a.kind === 'champion' ? 0.35 : 1) * knock; a.x += ((a.x - from.x) / d) * k; a.z += ((a.z - from.z) / d) * k; a.vx += ((a.x - from.x) / d) * knock * 2.2; a.vz += ((a.z - from.z) / d) * knock * 2.2; }
       if (a.kind !== 'champion' || n > 40 || (strike && (strike.kind === 'cleave' || strike.kind === 'heavy'))) { a.act = 'hit'; a.t = 0; a.cool = Math.max(a.cool, stagger); }
     } else this.sfx.push({ type: 'clang', at: [a.x, 0.8, a.z] });
     a.hp -= n;
     if (from && a.kind !== 'cannon') {
-      const dx = a.x - from.x, dz = a.z - from.z, l = Math.hypot(dx, dz) || 1;
+      const dx = a.x - from.x, dz = a.z - from.z, l = hypot(dx, dz) || 1;
       this.sfx.push({ type: 'wound', at: shot?.at ?? [a.x, 1.28, a.z], wound: { id: a.id, dir: shot?.dir ?? [dx / l, 0, dz / l], blade: !ball && !shot, head: !!shot?.head, power: n, killed: a.hp <= 0 } });
     }
     if (a.hp > 0) return;
@@ -363,7 +370,7 @@ export class World {
     for (const b of this.actors) {
       if (b.hp <= 0 || b.kind === 'npc' || b === a) continue;
       if (a.kind === 'ally' ? !this.hostile(b) : this.hostile(b)) continue;
-      const d = Math.hypot(b.x - a.x, b.z - a.z); if (b === this.hero && this.vanish && d > 2) continue;
+      const d = hypot(b.x - a.x, b.z - a.z); if (b === this.hero && this.vanish && d > 2) continue;
       const s = d * (b === this.hero ? 0.8 : 1) * (b.kind === 'cannon' ? 1.6 : 1) + (b.id % 3) * 0.6; if (s < score) { score = s; best = b; }
     }
     return best;
@@ -378,7 +385,7 @@ export class World {
     const look = (x: number, z: number, k = 9) => { a.yaw += wrap(facing(x - a.x, z - a.z) - a.yaw) * Math.min(1, dt * k); };
     if (a.kind === 'cannon') {
       if (!foe) return; look(foe.x, foe.z, 0.8);
-      if (a.cool === 0 && !this.pause) { a.cool = 6 + this.rnd() * 2; const e = this.rnd() * 1.6, q = this.rnd() * 6.3, T = 1.9; this.shells.push({ x: foe.x + foe.vx * 0.7 + Math.cos(q) * e, z: foe.z + foe.vz * 0.7 + Math.sin(q) * e, t: T, total: T, from: [a.x, a.z] }); a.act = 'fire'; a.t = 0; this.sfx.push({ type: 'cannon', at: [a.x, 1, a.z] }); }
+      if (a.cool === 0 && !this.pause) { a.cool = 6 + this.rnd() * 2; const e = this.rnd() * 1.6, q = this.rnd() * 6.3, T = 1.9; this.shells.push({ x: foe.x + foe.vx * 0.7 + cos(q) * e, z: foe.z + foe.vz * 0.7 + sin(q) * e, t: T, total: T, from: [a.x, a.z] }); a.act = 'fire'; a.t = 0; this.sfx.push({ type: 'cannon', at: [a.x, 1, a.z] }); }
       return;
     }
     if (a.act === 'hit') { stop(); if (a.t > (a.kind === 'champion' ? 0.34 : 0.48)) a.act = 'idle'; return; }
@@ -400,8 +407,8 @@ export class World {
       if (a.t > (a.weapon === 'assault' ? 0.12 : 0.55) && a.burst <= 0) a.act = 'idle';
       return;
     }
-    if (!foe) { if (a.kind === 'ally') { const h = this.hero, d = Math.hypot(h.x - a.x, h.z - a.z); if (d > 3.5 + (a.id % 4)) walk(h.x, h.z, d > 8 ? 5.4 : 3.2); else stop(); } else stop(); return; }
-    const d = Math.hypot(foe.x - a.x, foe.z - a.z);
+    if (!foe) { if (a.kind === 'ally') { const h = this.hero, d = hypot(h.x - a.x, h.z - a.z); if (d > 3.5 + (a.id % 4)) walk(h.x, h.z, d > 8 ? 5.4 : 3.2); else stop(); } else stop(); return; }
+    const d = hypot(foe.x - a.x, foe.z - a.z);
     if (a.act === 'aim') {
       stop(); look(foe.x, foe.z, 12);
       if (this.pause && this.hostile(a)) { a.act = 'idle'; return; }
@@ -422,7 +429,7 @@ export class World {
     const reach = a.kind === 'champion' ? 2.1 : 1.65;
     if (d > reach) {
       // Only two press the player at once; the rest circle.
-      const press = foe !== this.hero || this.actors.filter((b) => b !== a && this.hostile(b) && b.hp > 0 && b.weapon === 'ada' && Math.hypot(b.x - foe.x, b.z - foe.z) < d).length < 2;
+      const press = foe !== this.hero || this.actors.filter((b) => b !== a && this.hostile(b) && b.hp > 0 && b.weapon === 'ada' && hypot(b.x - foe.x, b.z - foe.z) < d).length < 2;
       if (press || d > 5) walk(foe.x, foe.z, a.kind === 'ally' ? 5.1 : d > 9 ? 4.6 : a.kind === 'champion' ? 2.8 : 3.2); else { const q = a.id % 2 ? 1 : -1, ux = (foe.x - a.x) / d, uz = (foe.z - a.z) / d; a.vx += (-uz * q * 1.35 - a.vx) * Math.min(1, dt * 6); a.vz += (ux * q * 1.35 - a.vz) * Math.min(1, dt * 6); a.x += a.vx * dt; a.z += a.vz * dt; slide(this.map, a, 0.38); }
       look(foe.x, foe.z); return;
     }
@@ -431,9 +438,9 @@ export class World {
   }
 
   private allyShot(a: Actor, foe: Actor) {
-    const d = Math.hypot(foe.x - a.x, foe.z - a.z), open = clear(this.map, a.x, a.z, foe.x, foe.z) >= 1, run = Math.hypot(foe.vx, foe.vz);
+    const d = hypot(foe.x - a.x, foe.z - a.z), open = clear(this.map, a.x, a.z, foe.x, foe.z) >= 1, run = hypot(foe.vx, foe.vz);
     const p = open ? Math.max(0.12, (a.weapon === 'assault' ? 0.7 : 0.78) - run * 0.1 - d * 0.012) : 0, hit = this.rnd() < p, miss = hit ? 0 : 0.7 + this.rnd();
-    this.sfx.push({ type: 'shot', at: [a.x - Math.sin(a.yaw) * 0.9, 1.42, a.z - Math.cos(a.yaw) * 0.9], to: [foe.x + Math.cos(a.yaw) * miss, 1.25, foe.z - Math.sin(a.yaw) * miss], auto: a.weapon === 'assault', into: hit ? 'flesh' : 'air', near: !hit && foe === this.hero });
+    this.sfx.push({ type: 'shot', at: [a.x - sin(a.yaw) * 0.9, 1.42, a.z - cos(a.yaw) * 0.9], to: [foe.x + cos(a.yaw) * miss, 1.25, foe.z - sin(a.yaw) * miss], auto: a.weapon === 'assault', into: hit ? 'flesh' : 'air', near: !hit && foe === this.hero });
     if (hit) this.damage(foe, a.kind === 'ally' ? (a.weapon === 'assault' ? 11 : 26) : 13, a, true);
   }
 
@@ -441,7 +448,7 @@ export class World {
   private crowd() {
     const l = this.actors.filter((a) => a.hp > 0 && a.kind !== 'npc');
     for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
-      const a = l[i], b = l[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.01, min = a.kind === 'cannon' || b.kind === 'cannon' ? 1.4 : 0.85; if (d >= min || (this.dodge && (a === this.hero || b === this.hero))) continue;
+      const a = l[i], b = l[j], dx = b.x - a.x, dz = b.z - a.z, d = hypot(dx, dz) || 0.01, min = a.kind === 'cannon' || b.kind === 'cannon' ? 1.4 : 0.85; if (d >= min || (this.dodge && (a === this.hero || b === this.hero))) continue;
       const k = (min - d) / d / 2, A = a.kind === 'cannon' ? 0 : a === this.hero ? 0.3 : 1, B = b.kind === 'cannon' ? 0 : b === this.hero ? 0.3 : 1; a.x -= dx * k * A; a.z -= dz * k * A; b.x += dx * k * B; b.z += dz * k * B;
     }
   }
@@ -449,7 +456,7 @@ export class World {
   private missiles(dt: number) {
     for (const s of this.shells) if ((s.t -= dt) <= 0) {
       this.sfx.push({ type: 'boom', at: [s.x, 0.4, s.z], big: true });
-      for (const a of [...this.actors]) { if (a.hp <= 0 || this.hostile(a) || a.kind === 'npc') continue; const d = Math.hypot(a.x - s.x, a.z - s.z); if (d < 3.1) this.damage(a, 38 * (1 - d / 4.5), undefined, true); }
+      for (const a of [...this.actors]) { if (a.hp <= 0 || this.hostile(a) || a.kind === 'npc') continue; const d = hypot(a.x - s.x, a.z - s.z); if (d < 3.1) this.damage(a, 38 * (1 - d / 4.5), undefined, true); }
     }
     this.shells = this.shells.filter((s) => s.t > 0);
   }
@@ -458,11 +465,11 @@ export class World {
     const b = this.current, h = this.hero; this.prompt = null;
     if (!b || this.fallen) return;
     const use = i.press.includes('use');
-    const cache = this.caches.filter((c) => Math.hypot(c.at[0] - h.x, c.at[1] - h.z) < 2.2).sort((p, q) => Math.hypot(p.at[0] - h.x, p.at[1] - h.z) - Math.hypot(q.at[0] - h.x, q.at[1] - h.z))[0];
-    if (b.type === 'go' && Math.hypot(h.x - b.to[0], h.z - b.to[1]) < (b.r ?? 3)) { this.sfx.push({ type: 'pickup' }); this.next(); }
-    else if (b.type === 'talk') { const n = this.npc(b.who); if (n && Math.hypot(n.x - h.x, n.z - h.z) < 2.6) { this.prompt = { id: n.tag!, label: `Speak with ${n.name}` }; if (use) { n.yaw = facing(h.x - n.x, h.z - n.z); this.speak(b.lines, () => this.next()); } } }
+    const cache = this.caches.filter((c) => hypot(c.at[0] - h.x, c.at[1] - h.z) < 2.2).sort((p, q) => hypot(p.at[0] - h.x, p.at[1] - h.z) - hypot(q.at[0] - h.x, q.at[1] - h.z))[0];
+    if (b.type === 'go' && hypot(h.x - b.to[0], h.z - b.to[1]) < (b.r ?? 3)) { this.sfx.push({ type: 'pickup' }); this.next(); }
+    else if (b.type === 'talk') { const n = this.npc(b.who); if (n && hypot(n.x - h.x, n.z - h.z) < 2.6) { this.prompt = { id: n.tag!, label: `Speak with ${n.name}` }; if (use) { n.yaw = facing(h.x - n.x, h.z - n.z); this.speak(b.lines, () => this.next()); } } }
     else if (b.type === 'find') {
-      const it = this.items.filter((q) => Math.hypot(q.at[0] - h.x, q.at[1] - h.z) < 2.4).sort((p, q) => Math.hypot(p.at[0] - h.x, p.at[1] - h.z) - Math.hypot(q.at[0] - h.x, q.at[1] - h.z))[0];
+      const it = this.items.filter((q) => hypot(q.at[0] - h.x, q.at[1] - h.z) < 2.4).sort((p, q) => hypot(p.at[0] - h.x, p.at[1] - h.z) - hypot(q.at[0] - h.x, q.at[1] - h.z))[0];
       if (it) { this.prompt = { id: it.id, label: it.label }; if (use) { this.items = this.items.filter((q) => q !== it); this.lastFind = it.id; it.done?.(this); this.sfx.push({ type: 'pickup' }); const end = () => { if (!this.items.length) this.next(); }; if (it.say) this.speak(it.say, end); else end(); } }
     }
     if (!this.prompt && cache) { this.prompt = { id: cache.id, label: 'Take the cowrie cache' }; if (use) { this.caches = this.caches.filter((c) => c !== cache); this.found.push(cache.id); this.sfx.push({ type: 'pickup', pay: CACHE_COWRIES }); } }

@@ -1,4 +1,5 @@
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+import { atan2, cos, exp, sin } from './exact';
+const wrap = (a: number) => atan2(sin(a), cos(a));
 
 export const WALK = 4.2;
 export const SPRINT = 8.15;
@@ -9,10 +10,10 @@ export const DODGE_SPEED = 11.4;
 export const SWING_SPEED = 1.55;
 
 /** Frame-rate independent approach. Higher rate is snappier. */
-export const approach = (cur: number, target: number, dt: number, rate: number) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
+export const approach = (cur: number, target: number, dt: number, rate: number) => cur + (target - cur) * (1 - exp(-rate * dt));
 
 export function turnToward(yaw: number, want: number, dt: number, rate: number) {
-  return yaw + wrap(want - yaw) * (1 - Math.exp(-rate * dt));
+  return yaw + wrap(want - yaw) * (1 - exp(-rate * dt));
 }
 
 export function accelRate(opts: { dodge: boolean; sprint: boolean; moving: boolean; aim: boolean }) {
