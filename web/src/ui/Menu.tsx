@@ -8,10 +8,12 @@ import { WEAPONS } from '@/game/sim/weapons';
 import { cloud, type LeaderRow } from '@/lib/cloud';
 import { Armoury } from './Armoury';
 import { SettingsPanel } from './Settings';
+import { Market } from './Market';
+import { Purse } from './Purse';
 
 /** The same picture as the app icon. */
 const LOGO = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/icon-192.png`;
-const TABS = ['Play', 'Armoury', 'Record', 'Settings'] as const;
+const TABS = ['Play', 'Armoury', 'Market', 'Record', 'Settings'] as const;
 
 const EDGE = 'pl-[max(1.5rem,var(--safe-left))] pr-[max(1.5rem,var(--safe-right))] sm:pl-[max(2.75rem,var(--safe-left))] sm:pr-[max(2.75rem,var(--safe-right))]';
 
@@ -29,7 +31,8 @@ export function Menu() {
         <nav className="flex gap-x-3 md:gap-x-6" aria-label="Main">
           {TABS.map((t) => <button key={t} onClick={() => setTab(t)} aria-current={t === tab ? 'page' : undefined} className={`min-h-11 border-b-3 px-1 text-lg transition-colors md:text-xl short:text-lg ${t === tab ? 'border-ember font-bold text-frost' : 'border-transparent text-ash hover:text-frost'}`}>{t}</button>)}
         </nav>
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="flex items-center gap-3">
+          <Purse compact />
           <span className="font-bold">Level {p.level}</span>
           <div className="hidden h-2 w-28 bg-frost/25 lg:block short:hidden"><div className="h-full bg-ember" style={{ width: `${p.fraction * 100}%` }} /></div>
           <span className="hidden text-ash tabular-nums lg:inline short:hidden">{p.fraction < 1 ? `${p.into} / ${p.need}` : 'Max'}</span>
@@ -37,7 +40,7 @@ export function Menu() {
       </header>
       {error && <p role="alert" className="mx-[max(1.5rem,var(--safe-left))] flex items-center justify-between gap-4 bg-theirs px-4 py-2 font-bold text-night">{error}<button onClick={() => set({ error: null })} className="min-h-11 shrink-0 underline underline-offset-4">Dismiss</button></p>}
       {playing ? <Play armoury={() => setTab('Armoury')} loading={ready ? null : <div className="mt-3 max-w-sm" role="status"><div className="mb-1">{loaded < 1 ? `Loading the castle, ${Math.round(loaded * 100)}%` : 'Lighting the torches'}</div><div className="h-1.5 bg-frost/25"><div className="h-full bg-ember transition-[width]" style={{ width: `${loaded * 100}%` }} /></div></div>} />
-        : <section className={`${EDGE} min-h-0 flex-1 overflow-y-auto pt-5 pb-10`}><div className="max-w-2xl">{tab === 'Armoury' ? <Armoury /> : tab === 'Record' ? <Record /> : <SettingsPanel />}</div></section>}
+        : tab === 'Market' ? <div className="relative min-h-0 flex-1"><Market onBack={() => setTab('Play')} /></div> : <section className={`${EDGE} min-h-0 flex-1 overflow-y-auto pt-5 pb-10`}><div className="max-w-2xl">{tab === 'Armoury' ? <Armoury /> : tab === 'Record' ? <Record /> : <SettingsPanel />}</div></section>}
     </main>
   );
 }

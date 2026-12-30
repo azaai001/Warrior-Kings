@@ -22,7 +22,7 @@ Online play needs the match server and an `.env.local` (copy `.env.example`):
 npm run server              # ws://localhost:2567
 ```
 
-Accounts, server-side progress and the leaderboard need a Supabase project: run
+Accounts, server-side progress, the purse and the leaderboard need a Supabase project: run
 every file in `supabase/migrations/` in order, then fill in the Supabase values. The service-role key belongs to the match
 server only.
 
@@ -104,6 +104,16 @@ do not allow it from a web page, only from the home screen. The title screen off
   silent enemy. `render/trail.ts` draws the arrows for both games.
 - **Sound.** The herald's calls and comrades' shouts are listed in `sim/herald.ts` and recorded with the story's voices; the theme is the story's, played low.
 - **Frame rate.** Resolution adapts to hold 60 FPS. Quality presets are in `GameCanvas.tsx` and `Scene.tsx`.
+
+## Cowries, manillas and the market
+
+The story and the arena share one purse. **Cowries** are the common currency, earned by playing. **Brass manillas** are rarer: first-time chapter finishes, optional chapter challenges, and arena level-ups. Queen Idia’s name is not used on either currency.
+
+- Story: cowries for defeated invaders, finishing a chapter, and a few hidden cowrie caches in Benin City. Manillas for the first finish of a chapter and for optional challenges such as finishing without falling.
+- Arena: cowries for finishing a match, winning, and kills. The match server decides online rewards. Short matches and idle play pay almost nothing, and a day of arena play is capped.
+- The **Market**, from the title screen and the menus, sells cosmetics only: armour finishes, ada and eben designs, war paint, banners, and allied warrior looks. Masks, damage, health, ammo and weapon stats are never sold. Equipped pieces show on the warrior in both games.
+- Guests keep the purse in this browser. Signed-in players keep it in Supabase. The browser cannot write its own balance: buys, equips and story claims go through database functions, and online arena pay is written by the match server. A guest purse merges into the account once, with caps.
+- There is no real money, crypto, trading or cash-out. `src/economy/payments.ts` and `credit_manillas_from_payment` are the later Stripe credit path. They stay disabled and would credit on the server, once per payment id.
 
 ## Roadmap
 

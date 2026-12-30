@@ -25,6 +25,10 @@ import { Trail, onEdge, showWay } from './trail';
 import { weaponParts } from './weaponModels';
 import { TorchLights, aimSun, buildWorld, skyLight, snowfall } from './world';
 import type { Session } from '../client/session';
+import { settleArena } from '@/economy/actions';
+import { cosmeticKey } from '@/economy/store';
+import { currentLook, dressRoot } from '@/economy/dress';
+import { showFlash } from '@/economy/store';
 import level from '../world/level.json';
 
 /** Overcast daylight, before the player's brightness setting. */
@@ -122,9 +126,9 @@ export function Scene({ assets }: { assets: Assets }) {
     b.yaw = input.yaw; b.pitch = input.pitch;
     const reloading = b.reloadT > 0, own = snap.players.find((p) => p.id === s.me);
     if (own) {
-      const house = teams ? (own.team === 0 ? 'varrow' : 'ashmark') : own.id % 2 ? 'ashmark' : 'varrow'; let r = l.self;
-      if (r && r.look !== house) { r.rig.dispose(); r = null; }
-      if (!r) { r = l.self = { rig: new Rig(kit.models.fighter(house, OWN, 'self'), kit.parts), look: house }; l.group.add(r.rig.root); l.faceYaw = input.aimYaw; }
+      const house = teams ? (own.team === 0 ? 'varrow' : 'ashmark') : own.id % 2 ? 'ashmark' : 'varrow', dressed = `${house}|${cosmeticKey()}`; let r = l.self;
+      if (r && r.look !== dressed) { r.rig.dispose(); r = null; }
+      if (!r) { r = l.self = { rig: new Rig(kit.models.fighter(house, OWN, 'self'), kit.parts), look: dressed }; dressRoot(r.rig.root, currentLook(), true); r.rig.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material && currentLook().ada) { /* ada tint applied when the weapon is drawn */ } }); l.group.add(r.rig.root); l.faceYaw = input.aimYaw; }
       l.faceYaw += Math.atan2(Math.sin(input.aimYaw - l.faceYaw), Math.cos(input.aimYaw - l.faceYaw)) * (1 - Math.exp(-22 * dt)); l.facePitch = spring(l.facePitch, input.aimPitch, dt, 22);
       r.rig.update({ ...own, alive, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, eye: b.eye, stance: b.stance, grounded: b.grounded, yaw: l.faceYaw, pitch: l.facePitch, weapon: load.id, ads: b.ads, charge: b.charge, swing: b.swing, cleave: b.cleave, reloading }, dt);
       // Pressed against a wall the camera comes right up to the head; never look at it from the inside.
@@ -251,7 +255,7 @@ export function Scene({ assets }: { assets: Assets }) {
         const row = (id: number) => s.roster.find((r) => r.id === id), by = row(e.by), to = row(e.to), entry: FeedRow = { key: ++key, by: by?.name ?? '', to: to?.name ?? '?', weapon: e.by ? WEAPONS[e.w].name : 'Powder keg', head: e.head, byTeam: by?.team ?? -1, toTeam: to?.team ?? -1, mine: e.by === s.me || e.to === s.me };
         g.set({ feed: [...g.feed.slice(-4), entry], ...(e.by === s.me ? { banner: { key: ++key, title: e.head ? 'Headshot' : 'Slain', sub: to?.name } } : {}) });
         if (e.to === s.me) l.killer = !e.by || e.by === s.me ? null : `${by?.name ?? 'An enemy'}, ${WEAPONS[e.w].name}${e.head ? ', headshot' : ''}`;
-        if (e.by === s.me) { sound.killed(); hitmark(true, true); } else if (e.by) shout(s, e.by, 'kill'); break;
+        if (e.by === s.me) { sound.killed(); hitmark(true, true); showFlash(2, 0, 'Kill'); } else if (e.by) shout(s, e.by, 'kill'); break;
       }
       case 'spawn': if (e.id === s.me) { rt.input?.steady(); l.shoulder.cut(); l.hits.clear(); l.killer = null; if (rt.input) rt.input.duck = false; } break;
       case 'capture': g.set({ banner: { key: ++key, title: `${TEAM_NAMES[e.team]} holds ${POINT_NAMES[e.p]}` } }); herald(say.capture(e.team, e.p)); sound.horn(); break;
@@ -274,12 +278,16 @@ export function Scene({ assets }: { assets: Assets }) {
   /** Offline results count towards the guest career; online ones are recorded by the server. */
   function finish(s: Session, winner: number | null) {
     sound.horn();
-    if (s.online) return;
     const g = useGame.getState(), r = s.roster.find((q) => q.id === s.me), me = 'match' in s ? (s as { match: import('../sim/match').Match }).match.byId(s.me) : undefined;
-    if (!r || !me || g.account) return;
-    const c = g.career;
-    g.set({ career: { xp: c.xp + me.xp, kills: c.kills + me.kills, deaths: c.deaths + me.deaths, headshots: c.headshots + me.headshots, matches: c.matches + 1, wins: c.wins + (winner === me.team ? 1 : 0) } });
-    persist();
+    if (me) {
+      const xpBefore = g.career.xp, won = winner === me.team, seconds = Math.max(0, (performance.now() - rt.started) / 1000);
+      if (!s.online && !g.account && r) {
+        g.set({ career: { xp: g.career.xp + me.xp, kills: g.career.kills + me.kills, deaths: g.career.deaths + me.deaths, headshots: g.career.headshots + me.headshots, matches: g.career.matches + 1, wins: g.career.wins + (won ? 1 : 0) } });
+        persist();
+      }
+      const pay = () => settleArena({ kills: me.kills, won, score: me.score, seconds, silent: me.silent, online: s.online, xpBefore, xpAfter: xpBefore + (s.online && g.account ? 0 : me.xp) });
+      if (s.online && g.account) setTimeout(() => { void pay(); }, 800); else void pay();
+    }
   }
 
   return (

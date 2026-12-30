@@ -25,3 +25,9 @@ export async function saveResults(rows: MatchRow[]) {
   const { error } = await db.rpc('record_match', { results: rows });
   if (error) throw error;
 }
+
+export async function saveArenaRewards(rows: { user_id: string; cowries: number; manillas: number }[]) {
+  if (!db || !rows.length) return;
+  const { error } = await db.rpc('record_arena_rewards', { results: rows });
+  if (error) throw error;
+}

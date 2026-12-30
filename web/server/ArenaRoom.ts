@@ -5,7 +5,8 @@ import { levelFor } from '../src/game/sim/progression';
 import { TICK } from '../src/game/sim/player';
 import { personal, roster, shared } from '../src/game/sim/snapshot';
 import { sanitizeLoadout } from '../src/game/sim/weapons';
-import { identify, saveResults, type Identity } from './profiles';
+import { identify, saveArenaRewards, saveResults, type Identity } from './profiles';
+import { arenaPayout, levelManillas, sumLines } from '../src/economy/earn';
 
 const SNAPSHOT_EVERY = 3; // 60 Hz simulation, 20 Hz snapshots
 const MAX_STRIKES = 200;
@@ -92,11 +93,17 @@ export class ArenaRoom extends Room {
 
   private async save() {
     const { winner } = this.match;
-    const rows = [...this.seats.values()].filter((s) => s.who.userId).map(({ who, player: p }) => ({
+    const seated = [...this.seats.values()].filter((s) => s.who.userId);
+    const rows = seated.map(({ who, player: p }) => ({
       user_id: who.userId!, mode: this.mode, won: p.team === winner, kills: p.kills, deaths: p.deaths, assists: p.assists, headshots: p.headshots, score: p.score, xp: p.xp,
     }));
+    const seconds = this.match.tickNo / 60;
+    const rewards = seated.map(({ who, player: p }) => {
+      const lines = arenaPayout({ kills: p.kills, won: p.team === winner, score: p.score, seconds, silent: p.silent });
+      return { user_id: who.userId!, cowries: sumLines(lines).cowries, manillas: levelManillas(who.xp, who.xp + p.xp) };
+    });
     for (const s of this.seats.values()) s.who.xp += s.player.xp;
-    try { await saveResults(rows); } catch (e) { console.error('Could not save match results:', e); }
+    try { await saveResults(rows); await saveArenaRewards(rewards); } catch (e) { console.error('Could not save match results:', e); }
   }
 
   private newMatch() {

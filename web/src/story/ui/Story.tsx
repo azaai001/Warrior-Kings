@@ -10,6 +10,9 @@ import { CHAPTERS } from '../sim/chapters';
 import { PEOPLE, TIMELINE, VOICES } from '../sim/people';
 import { useStory, type Hud } from '../store';
 import { Install } from './Install';
+import { Market } from '@/ui/Market';
+import { Purse, RewardFlash, RewardSummary } from '@/ui/Purse';
+import { cloud } from '@/lib/cloud';
 import { MapPage } from './Map';
 import { FLAG } from '@/lib/flag';
 import { Icon, type IconName } from '@/ui/Keys';
@@ -54,7 +57,7 @@ const Codex = () => <div className="grid gap-10 pb-10 text-lg">
 </div>;
 
 function Title() {
-  const { ready, loaded, done, error } = useStory(), [page, setPage] = useState<'chapters' | 'map' | 'codex' | 'settings' | 'controls' | null>(null);
+  const { ready, loaded, done, error } = useStory(), [page, setPage] = useState<'chapters' | 'map' | 'codex' | 'settings' | 'controls' | 'market' | null>(null);
   const next = CHAPTERS.findIndex((c) => !done.includes(c.id)), at = next < 0 ? 0 : next, back = () => setPage(null);
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.code === 'Escape') setPage(null); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   return <>
@@ -64,10 +67,11 @@ function Title() {
       <h1 className="font-display text-6xl leading-none sm:text-8xl short:text-5xl">Warrior Kings</h1>
       <p className="mt-4 mb-8 max-w-md text-xl text-frost/90 short:max-w-[20rem] short:mt-2 short:mb-4 short:text-lg">The Benin Kingdom, from the return of a prince to the fire of 1897.</p>
       {error ? <p role="alert" className="mb-4 max-w-md text-lg font-bold">{error}</p> : <div className="mb-3"><Primary disabled={!ready} onClick={() => begin(at)}>{!ready ? `Loading ${Math.round(loaded * 100)}%` : done.length === 0 ? 'Begin the story' : next < 0 ? 'Play again from the start' : `Continue: ${CHAPTERS[at].title}`}</Primary></div>}
-      <nav className="flex flex-wrap gap-x-7"><Plain onClick={() => setPage('chapters')}>Chapters</Plain><Plain onClick={() => setPage('map')}>Map</Plain><Plain onClick={() => setPage('codex')}>People and dates</Plain><Plain onClick={() => setPage('controls')}>Controls</Plain><Plain onClick={() => setPage('settings')}>Settings</Plain><Link href="/arena/" className="inline-flex min-h-11 items-center text-lg underline-offset-4 hover:text-ember hover:underline">Castle arena</Link></nav>
+      <div className="mb-4"><Purse /></div>
+      <nav className="flex flex-wrap gap-x-7"><Plain onClick={() => setPage('chapters')}>Chapters</Plain><Plain onClick={() => setPage('market')}>Market</Plain><Plain onClick={() => setPage('map')}>Map</Plain><Plain onClick={() => setPage('codex')}>People and dates</Plain><Plain onClick={() => setPage('controls')}>Controls</Plain><Plain onClick={() => setPage('settings')}>Settings</Plain><Link href="/arena/" className="inline-flex min-h-11 items-center text-lg underline-offset-4 hover:text-ember hover:underline">Castle arena</Link></nav>
     </div>
     {!page && <Install />}
-    {page === 'chapters' && <Sheet title="Chapters" back={back}><ChapterList /></Sheet>}{page === 'map' && <Sheet title="Benin City and the river" back={back}><MapPage open={(i) => ready && open(i, done)} begin={begin} /></Sheet>}{page === 'codex' && <Sheet title="People and dates" back={back}><Codex /></Sheet>}{page === 'controls' && <Sheet title="Controls" back={back}><Controls /></Sheet>}{page === 'settings' && <Sheet title="Settings" back={back}><Settings /></Sheet>}
+    {page === 'chapters' && <Sheet title="Chapters" back={back}><ChapterList /></Sheet>}{page === 'market' && <Market onBack={back} />}{page === 'map' && <Sheet title="Benin City and the river" back={back}><MapPage open={(i) => ready && open(i, done)} begin={begin} /></Sheet>}{page === 'codex' && <Sheet title="People and dates" back={back}><Codex /></Sheet>}{page === 'controls' && <Sheet title="Controls" back={back}><Controls /></Sheet>}{page === 'settings' && <Sheet title="Settings" back={back}><Settings /></Sheet>}
   </>;
 }
 
@@ -92,7 +96,7 @@ function Play() {
   return <>
     <div id="story-marks" className={`pointer-events-none absolute inset-0 overflow-hidden ${talk || paused ? 'hidden' : ''}`} />
     {h && !talk && !paused && <div className="hud pointer-events-none absolute inset-0 p-5 sm:p-7 pointer-coarse:pl-[max(1.25rem,var(--safe-left))]">
-      {h.task && <div className="max-w-sm pointer-coarse:max-w-[55cqw]"><p className="font-display text-2xl leading-tight">{h.task}</p>{guide && <p id="story-way" className="invisible mt-1.5 flex items-center gap-2 text-lg font-bold text-ember"><svg viewBox="0 0 24 24" className="size-7 shrink-0" fill="currentColor" stroke="#1c0f0c" strokeWidth="1.5" strokeLinejoin="round" aria-hidden><path d="M12 2 21 20 12 15.500 3 20z" /></svg><span /></p>}{h.hold > 0 ? <p className="mt-1 text-xl font-bold text-ember">{Math.floor(h.hold / 60)}:{String(h.hold % 60).padStart(2, '0')}</p> : h.left > 1 ? <p className="mt-1 text-lg">{h.left} left</p> : null}</div>}
+      {h.task && <div className="max-w-sm pointer-coarse:max-w-[55cqw]"><p className="font-display text-2xl leading-tight">{h.task}</p><div className="mt-1"><Purse compact /></div>{guide && <p id="story-way" className="invisible mt-1.5 flex items-center gap-2 text-lg font-bold text-ember"><svg viewBox="0 0 24 24" className="size-7 shrink-0" fill="currentColor" stroke="#1c0f0c" strokeWidth="1.5" strokeLinejoin="round" aria-hidden><path d="M12 2 21 20 12 15.500 3 20z" /></svg><span /></p>}{h.hold > 0 ? <p className="mt-1 text-xl font-bold text-ember">{Math.floor(h.hold / 60)}:{String(h.hold % 60).padStart(2, '0')}</p> : h.left > 1 ? <p className="mt-1 text-lg">{h.left} left</p> : null}</div>}
       {h.boss && <div className="absolute inset-x-0 top-6 mx-auto w-[min(26rem,60cqw)] text-center short:top-3 pointer-coarse:top-auto! pointer-coarse:bottom-[calc(1rem+var(--safe-bottom))] pointer-coarse:w-[min(26rem,38cqw)]"><p className="mb-1 font-display text-xl">{h.boss.name}</p><Bar value={h.boss.hp} color="#d23a22" label={h.boss.name} /></div>}
       {!h.ghost && <div className="absolute bottom-5 left-5 w-60 bg-night/75 px-4 py-3 pointer-coarse:top-[calc(1rem+var(--safe-top))] pointer-coarse:right-[calc(4.5rem+var(--safe-right))] pointer-coarse:bottom-auto pointer-coarse:left-auto pointer-coarse:w-32 pointer-coarse:py-2"><Bar value={h.hp / 100} color={h.hp > 35 ? '#e5a23c' : '#d23a22'} label="Health" /><p className="mt-1 text-lg font-bold">{h.hp}</p></div>}
       {!h.ghost && <div className="absolute right-5 bottom-5 bg-night/75 px-4 py-3 text-right text-lg pointer-coarse:hidden">
@@ -103,6 +107,7 @@ function Play() {
         <svg id="story-hit" viewBox="0 0 28 28" stroke="currentColor" strokeWidth="2.4" className="absolute -top-3.5 -left-3.5 size-7 opacity-0"><path d="M3 3l7 7M25 3l-7 7M3 25l7-7M25 25l-7-7" /></svg></div>}
       {h.prompt && !touch && <p className="absolute inset-x-0 bottom-32 text-center text-xl"><b className="mr-3 inline-block bg-frost px-2.5 text-night [text-shadow:none]">E</b>{h.prompt}</p>}
       {toast && <p key={toast.key} role="status" className="story-toast absolute inset-x-6 top-1/4 text-center font-display text-2xl">{toast.text}</p>}
+      <RewardFlash />
       {!locked && !card && !touch && <p className="absolute inset-x-0 bottom-20 text-center text-lg">Click to look around with the mouse</p>}
     </div>}
     {touch && h && !talk && !paused && !h.fallen && <Touch h={h} />}
@@ -114,17 +119,20 @@ function Play() {
 }
 function Paused() {
   const chapter = useStory((s) => s.chapter);
-  return <div className="absolute inset-0 overflow-y-auto bg-night/90 px-6 py-10 sm:px-14"><div className="mx-auto max-w-5xl"><h2 className="mb-6 font-display text-5xl">Paused</h2><div className="mb-9 flex flex-wrap items-center gap-x-7 gap-y-2"><Primary autoFocus onClick={(e) => { e.currentTarget.blur(); void enterFullscreen().then(relock); ctl.input?.pause(false); }}>Resume</Primary><Plain onClick={() => begin(chapter)}>Restart chapter</Plain><Plain onClick={() => useStory.getState().set({ screen: 'title', paused: false, hud: null, run: useStory.getState().run + 1 })}>Leave to title</Plain></div><div className="grid gap-10 md:grid-cols-2"><Controls /><Settings /></div></div></div>;
+  const [market, setMarket] = useState(false);
+  if (market) return <Market onBack={() => setMarket(false)} />;
+  return <div className="absolute inset-0 overflow-y-auto bg-night/90 px-6 py-10 sm:px-14"><div className="mx-auto max-w-5xl"><h2 className="mb-6 font-display text-5xl">Paused</h2><div className="mb-4"><Purse /></div><div className="mb-9 flex flex-wrap items-center gap-x-7 gap-y-2"><Primary autoFocus onClick={(e) => { e.currentTarget.blur(); void enterFullscreen().then(relock); ctl.input?.pause(false); }}>Resume</Primary><Plain onClick={() => begin(chapter)}>Restart chapter</Plain><Plain onClick={() => setMarket(true)}>Market</Plain><Plain onClick={() => useStory.getState().set({ screen: 'title', paused: false, hud: null, run: useStory.getState().run + 1 })}>Leave to title</Plain></div><div className="grid gap-10 md:grid-cols-2"><Controls /><Settings /></div></div></div>;
 }
 function End() {
   const i = useStory((s) => s.chapter), c = CHAPTERS[i], last = i === CHAPTERS.length - 1, title = () => useStory.getState().set({ screen: 'title', run: useStory.getState().run + 1 });
-  return <div className="absolute inset-0 overflow-y-auto bg-night/85 px-6 py-10 sm:px-14"><div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center"><p className="text-xl text-ash">{c.title}</p><h2 className="mb-8 font-display text-5xl sm:text-6xl">{last ? 'The end of the story' : 'Chapter complete'}</h2><h3 className="mb-3 font-display text-2xl text-ember">History and invention</h3><ul className="mb-10 grid gap-3 text-xl leading-snug">{c.notes.map((n) => <li key={n}>{n}</li>)}</ul><div className="flex flex-wrap items-center gap-x-7 gap-y-2">{last ? <Primary autoFocus onClick={title}>Return to title</Primary> : <><Primary autoFocus onClick={() => begin(i + 1)}>Next: {CHAPTERS[i + 1].title}</Primary><Plain onClick={title}>Return to title</Plain></>}</div></div></div>;
+  return <div className="absolute inset-0 overflow-y-auto bg-night/85 px-6 py-10 sm:px-14"><div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center"><p className="text-xl text-ash">{c.title}</p><h2 className="mb-8 font-display text-5xl sm:text-6xl">{last ? 'The end of the story' : 'Chapter complete'}</h2><RewardSummary /><h3 className="mb-3 font-display text-2xl text-ember">History and invention</h3><ul className="mb-10 grid gap-3 text-xl leading-snug">{c.notes.map((n) => <li key={n}>{n}</li>)}</ul><div className="flex flex-wrap items-center gap-x-7 gap-y-2">{last ? <Primary autoFocus onClick={title}>Return to title</Primary> : <><Primary autoFocus onClick={() => begin(i + 1)}>Next: {CHAPTERS[i + 1].title}</Primary><Plain onClick={title}>Return to title</Plain></>}</div></div></div>;
 }
 
 export default function Story() {
   const screen = useStory((s) => s.screen);
   // Switching apps on a phone: silence the game and pause it.
   useEffect(() => { const f = () => { sound.hush(document.hidden); if (document.hidden && useStory.getState().screen === 'playing') ctl.input?.pause(true); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  useEffect(() => { void cloud.init(); }, []);
   useTheme();
   return <main className="story fixed inset-0 overflow-hidden"><StoryCanvas /><div id="story-fade" className="pointer-events-none absolute inset-0 bg-night" />{screen === 'title' ? <Title /> : screen === 'playing' ? <Play /> : <End />}</main>;
 }

@@ -74,6 +74,7 @@ export class Rig {
       if (this.weapon) this.root.remove(this.weapon.group);
       this.weapon = weaponModel(p.weapon, this.parts, true);
       this.weapon.group.traverse((o) => { o.castShadow = true; });
+      if (p.weapon === 'ada') { const look = (globalThis as { __wkAda?: string }).__wkAda; if (look) this.weapon.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material) m.material = Array.isArray(m.material) ? m.material.map((x) => { const c = (x as THREE.MeshStandardMaterial).clone(); c.color?.set(look); return c; }) : (() => { const c = (m.material as THREE.MeshStandardMaterial).clone(); c.color?.set(look); return c; })(); }); }
       this.root.add(this.weapon.group);
     }
     this.dead = p.alive ? 0 : Math.min(1, this.dead + dt * 1.7);

@@ -13,6 +13,8 @@ import { ENV, lit, litAll } from './bake';
 import { at, drift, lathe, SCANS } from './paint';
 import { strawTexture } from './straw';
 import { face, idiaMask, warMask } from './sculpt';
+import { currentLook, dressRoot } from '@/economy/dress';
+import { cosmeticKey } from '@/economy/store';
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 export interface StoryAssets { warrior: GLTF; eben: THREE.Object3D; heads: Map<string, THREE.Mesh>; beads: THREE.Texture; beadsArm: THREE.Texture; hide: THREE.Texture; env: THREE.Texture; guns: Guns; idia: THREE.BufferGeometry; war: THREE.BufferGeometry }
@@ -188,7 +190,7 @@ function shouldered(clips: THREE.AnimationClip[]): Pose {
 const AX = new THREE.Vector3(), V = new THREE.Vector3(), Q0 = new THREE.Quaternion(), E0 = new THREE.Euler();
 /** One animated person: follows an Actor from the simulation. */
 export class Body {
-  readonly root = new THREE.Group(); private mixer: THREE.AnimationMixer; private acts = new Map<string, THREE.AnimationAction>(); private now = ''; private gear: Partial<Record<Weapon | 'bow' | 'arrow', THREE.Object3D>> = {}; private tip = 0; private yaw: number; private mask?: THREE.Mesh; private kind = 'none'; private figure: THREE.Object3D; private ghost?: THREE.MeshStandardMaterial;
+  readonly root = new THREE.Group(); readonly dress = cosmeticKey(); private mixer: THREE.AnimationMixer; private acts = new Map<string, THREE.AnimationAction>(); private now = ''; private gear: Partial<Record<Weapon | 'bow' | 'arrow', THREE.Object3D>> = {}; private tip = 0; private yaw: number; private mask?: THREE.Mesh; private kind = 'none'; private figure: THREE.Object3D; private ghost?: THREE.MeshStandardMaterial;
   constructor(readonly w: Wardrobe, readonly a: Actor) {
     const f = (this.figure = clone(w.a.warrior.scene)), main = w.find(f, 'Warrior'); this.root.add(f); this.yaw = a.yaw; 
     const o = w.outfit(a.look), bow = w.find(f, 'Bow'), arrow = w.find(f, 'Arrow');
@@ -210,6 +212,9 @@ export class Body {
     if (['folk', 'buyer', 'porter', 'elderfolk', 'smithy', 'drummer', 'marketer'].includes(a.look)) { const k = 0.94 + (a.id % 5) * 0.018; f.scale.x *= k; f.scale.z *= k; f.scale.y *= 0.98 + (a.id % 3) * 0.015; }
     this.head = main.skeleton.bones[w.bones.indexOf(B.head)]; this.hurts = new Wounds(f, main.skeleton, w.bones);
     if (o) for (const [n, side] of [[B.uL, 1], [B.uR, -1]] as const) this.arms.push([main.skeleton.bones[w.bones.indexOf(n)], side]);
+    const look = currentLook();
+    if (a.kind === 'hero') dressRoot(this.root, look, true);
+    else if (a.kind === 'ally') this.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material && (m as THREE.SkinnedMesh).isSkinnedMesh) { const src = m.material as THREE.MeshStandardMaterial; m.material = src.clone(); (m.material as THREE.MeshStandardMaterial).color.set(look.allies); } });
     this.mixer = new THREE.AnimationMixer(f); for (const c of w.a.warrior.animations) { const q = this.mixer.clipAction(c); this.acts.set(c.name, q); }
     f.traverse((q) => { q.castShadow = q.receiveShadow = true; q.frustumCulled = false; });
     for (const q of shouldered(w.a.warrior.animations)) { const b = f.getObjectByName(q.bone); if (b) this.stance.push([b, q.prop === 'position' ? new THREE.Vector3(...q.v) : new THREE.Quaternion(...q.v)]); }
