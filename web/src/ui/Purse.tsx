@@ -49,11 +49,11 @@ export function RewardFlash() {
 
 export function RewardSummary() {
   const lines = useEconomy((s) => s.summary), unsaved = useEconomy((s) => s.unsaved);
-  if (unsaved) return <p role="status" className="mb-8 max-w-xl border-2 border-[#8e5628] bg-[#3a2418]/80 px-5 py-4 text-lg">These rewards could not be saved to your account. Check your connection before you play on.</p>;
+  if (unsaved) return <p role="status" className="max-w-xl border-2 border-[#8e5628] bg-[#3a2418]/80 px-5 py-4 text-lg">These rewards could not be saved to your account. Check your connection before you play on.</p>;
   if (!lines?.length) return null;
   const cowries = lines.reduce((n, l) => n + l.cowries, 0), manillas = lines.reduce((n, l) => n + l.manillas, 0);
   return (
-    <section className="mb-8 border-2 border-[#8e5628] bg-[#3a2418]/80 px-5 py-4" aria-label="Rewards">
+    <section className="border-2 border-[#8e5628] bg-[#3a2418]/80 px-5 py-4" aria-label="Rewards">
       <h3 className="mb-3 font-display text-2xl text-ember">Rewards</h3>
       <ul className="grid gap-2 text-lg">{lines.map((l, i) => <li key={i} className="flex justify-between gap-4"><span>{l.why}</span><span className="tabular-nums">{l.cowries ? `+${l.cowries} cowries` : ''}{l.cowries && l.manillas ? ' · ' : ''}{l.manillas ? `+${l.manillas} manillas` : ''}{!l.cowries && !l.manillas ? '—' : ''}</span></li>)}</ul>
       <p className="mt-3 flex gap-4 font-bold"><span className="inline-flex items-center gap-1"><CowrieIcon />{cowries} cowries</span><span className="inline-flex items-center gap-1"><ManillaIcon />{manillas} manillas</span></p>

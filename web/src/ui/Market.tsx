@@ -69,7 +69,7 @@ export function Market({ onBack }: { onBack: () => void }) {
             <p className="mt-3 text-center font-display text-2xl">{item.name}</p>
             <p className="mt-1 text-center text-ash">{item.blurb}</p>
             <p className="mt-1 text-center text-sm text-ash">{SLOT_SEEN[item.slot]}</p>
-            <p className="mt-3 text-center"><Price item={item} /></p>
+            {!owned && <p className="mt-3 text-center"><Price item={item} /></p>}
             <button onClick={() => void act()} disabled={worn || busy || short > 0} className="mt-4 min-h-12 w-full bg-[#d23a22] px-4 text-lg font-bold text-white hover:bg-[#a82a16] disabled:bg-[#5a3020] disabled:text-ash">{worn ? 'Equipped' : owned ? 'Equip' : short ? `${short} more ${short === 1 ? item.currency.slice(0, -1) : item.currency} needed` : 'Buy and equip'}</button>
             {note && <p role="status" className="mt-2 text-center text-ash">{note}</p>}
           </div>
