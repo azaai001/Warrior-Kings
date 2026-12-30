@@ -133,7 +133,7 @@ export function Scene({ assets }: { assets: Assets }) {
     if (reloading && !l.reloading && w.type !== 'bow') sound.reload(w.reload);
     l.reloading = reloading;
 
-    l.fx!.update(dt, snap.arrows, snap.points, snap.keg, (team) => (team < 0 ? '#c9c4b8' : TEAM_COLOURS[team]));
+    l.fx!.update(dt, snap.arrows, snap.points, snap.keg, (team) => (team < 0 ? '#c9c4b8' : TEAM_COLOURS[team]), cam.position);
     aimSun(sun, b.x - Math.sin(input.yaw) * 7, b.z - Math.cos(input.yaw) * 7);
     torches.update(b.x - Math.sin(input.yaw) * 3, b.z - Math.cos(input.yaw) * 3, t);
     grade.hurt(Math.min(1, l.hurt + (alive ? Math.max(0, 0.75 - me.hp / (FULL_HP * 0.6)) : 0.8)));
@@ -235,7 +235,7 @@ export function Scene({ assets }: { assets: Assets }) {
         if (enemy) { if (!e.quiet) l.shooters.set(e.id, globals.uTime.value); graze(e.o, e.h); }
         { const foe = other(e.id), d = Math.hypot(e.o[0] - s.view.x, e.o[2] - s.view.z); if (!e.quiet && foe && foe.team !== mine && (!l.heard || globals.uTime.value - l.heard.t > 1.5 || d < Math.hypot(l.heard.at[0] - s.view.x, l.heard.at[1] - s.view.z))) l.heard = { at: [e.o[0], e.o[2]], t: globals.uTime.value }; if (d < 14) l.fight = Math.max(l.fight, 4); }
         if (!e.quiet) l.fx?.muzzle(at, [dir.x, dir.y, dir.z], e.w !== 'repeater');
-        l.fx?.tracer(at, e.h, enemy ? 'foe' : 'mate'); l.fx?.impact(e.h, e.o, e.flesh); if (!e.flesh) l.fx?.mark(e.o, e.h);
+        l.fx?.tracer(at, e.h, enemy ? 'foe' : 'mate'); l.fx?.impact(e.h, e.o, e.flesh, Math.hypot(e.h[0] - s.view.x, e.h[2] - s.view.z) < 0.8); if (!e.flesh) l.fx?.mark(e.o, e.h);
         sound.shot(e.w, e.quiet, e.o); if (!e.flesh) sound.dirt(e.h); break;
       }
       case 'swing': if (e.id !== s.me) sound.whoosh(e.cleave, spot(e.id)); break;
