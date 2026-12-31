@@ -31,7 +31,7 @@ export function Menu() {
           <img src={LOGO} alt="" width={52} height={52} className="size-13 short:size-10" />
           <h1 className="font-display text-2xl leading-none md:text-3xl short:text-2xl">Warrior Kings</h1>
         </div>
-        <nav className="flex gap-x-3 md:gap-x-6" aria-label="Main">
+        <nav className="flex gap-x-3 max-md:order-last max-md:w-full md:gap-x-6" aria-label="Main">
           <a href={STORY} className="flex min-h-11 items-center border-b-3 border-transparent px-1 text-lg text-ash hover:text-frost md:text-xl short:text-lg">Story</a>
           {TABS.map((t) => <button key={t} onClick={() => setTab(t)} aria-current={t === tab ? 'page' : undefined} className={`min-h-11 border-b-3 px-1 text-lg transition-colors md:text-xl short:text-lg ${t === tab ? 'border-ember font-bold text-frost' : 'border-transparent text-ash hover:text-frost'}`}>{t}</button>)}
         </nav>
@@ -56,7 +56,7 @@ function Play({ armoury, loading }: { armoury: () => void; loading: ReactNode })
   const { mode, map, set, ready, screen, loadout } = useGame(), busy = !ready || screen === 'joining', m = MODES[mode];
   return (
     <>
-      <div className={`${EDGE} flex min-h-0 flex-1 overflow-y-auto`}>
+      <div className={`${EDGE} flex min-h-32 flex-1 overflow-y-auto`}>
         <div className="mt-auto flex w-full items-end justify-between gap-8 py-5 short:py-3">
           <div>
             <h2 className="font-display text-[clamp(2.1rem,5.9cqw,4.5rem)] leading-none text-balance">{m.name}</h2>
@@ -70,12 +70,12 @@ function Play({ armoury, loading }: { armoury: () => void; loading: ReactNode })
           <dl aria-label="Controls" className="hidden shrink-0 grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 bg-night/85 px-4 py-3 text-[0.95rem] md:grid short:hidden pointer-coarse:hidden">{KEYS.map(([k, v]) => <div key={k} className="contents"><dt className="font-bold">{k}</dt><dd className="text-ash">{v}</dd></div>)}</dl>
         </div>
       </div>
-      <div className={`${EDGE} flex shrink-0 gap-2 pb-[max(1.25rem,var(--safe-bottom))] sm:gap-3 md:pb-[max(2.25rem,var(--safe-bottom))] short:gap-2 short:pb-[max(1.25rem,var(--safe-bottom))]`}>
-        <div role="radiogroup" aria-label="Game mode" className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-4 md:gap-3 short:gap-2">
-          {MODE_IDS.map((id: ModeId) => <button key={id} role="radio" aria-checked={id === mode} onClick={() => set({ mode: id })} className={`min-h-11 px-2 text-left text-sm sm:min-h-14 sm:px-3 sm:text-base leading-tight font-bold transition-colors md:min-h-20 md:text-xl short:min-h-15 short:px-2 short:text-base ${id === mode ? 'bg-frost text-night' : 'bg-clay hover:bg-[#623a2c]'}`}>{MODES[id].name}</button>)}
+      <div className={`${EDGE} flex shrink-0 gap-2 max-[30rem]:flex-wrap pb-[max(1.25rem,var(--safe-bottom))] sm:gap-3 md:pb-[max(2.25rem,var(--safe-bottom))] short:gap-2 short:pb-[max(1.25rem,var(--safe-bottom))]`}>
+        <div role="radiogroup" aria-label="Game mode" className="grid min-w-0 flex-1 grid-cols-2 max-[30rem]:basis-full gap-2 min-[30rem]:grid-cols-[repeat(4,auto)] lg:gap-3 short:gap-1.5">
+          {MODE_IDS.map((id: ModeId) => <button key={id} role="radio" aria-checked={id === mode} onClick={() => set({ mode: id })} className={`min-h-11 px-2 text-left text-sm sm:min-h-14 leading-tight font-bold transition-colors md:min-h-20 md:text-base lg:px-3 lg:text-xl short:min-h-15 short:px-1.5 short:text-[0.8rem] sm:short:px-2 sm:short:text-sm lg:short:text-base ${id === mode ? 'bg-frost text-night' : 'bg-clay hover:bg-[#623a2c]'}`}>{MODES[id].name}</button>)}
         </div>
-        {MATCH_SERVER && <button disabled={busy} onClick={() => void play(mode, true)} className="min-h-14 border-2 border-frost bg-night/80 px-4 text-lg leading-tight font-bold transition-colors hover:bg-clay disabled:opacity-45 sm:max-w-40 short:max-w-28 short:px-2 short:text-base">{screen === 'joining' ? 'Finding a match' : 'Find online match'}</button>}
-        <button disabled={busy} onClick={() => void play(mode, false)} className="min-h-14 max-w-32 shrink-0 bg-ember px-3 text-lg leading-tight font-bold sm:max-w-none sm:px-6 sm:text-xl text-night transition-colors hover:bg-[#f0b75f] disabled:opacity-45 md:px-9 md:text-2xl short:px-3 short:text-lg">Play against bots</button>
+        {MATCH_SERVER && <button disabled={busy} onClick={() => void play(mode, true)} className="min-h-14 border-2 border-frost bg-night/80 px-2 max-[30rem]:flex-1 text-base leading-tight font-bold transition-colors hover:bg-clay disabled:opacity-45 sm:max-w-28 lg:max-w-40 lg:px-4 lg:text-lg short:max-w-24 short:px-2 short:text-sm lg:short:max-w-28 lg:short:text-base">{screen === 'joining' ? 'Finding a match' : 'Find online match'}</button>}
+        <button disabled={busy} onClick={() => void play(mode, false)} className="min-h-14 shrink-0 max-[30rem]:flex-1 min-[30rem]:max-w-32 bg-ember px-3 text-lg leading-tight font-bold text-night transition-colors hover:bg-[#f0b75f] disabled:opacity-45 lg:max-w-none lg:px-9 lg:text-2xl short:max-w-24 sm:short:max-w-28 short:px-2 short:text-base lg:short:max-w-none lg:short:px-5 lg:short:text-lg">Play against bots</button>
       </div>
     </>
   );
