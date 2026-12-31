@@ -30,6 +30,8 @@ The site is built for `https://beninwarriorkings.com` (`src/lib/site.ts`) and ho
 then `npx wrangler deploy`, from this folder (`wrangler.jsonc`, `public/_headers`). Set `NEXT_PUBLIC_MATCH_SERVER` to a `wss://`
 address when building; without one the live site offers bot matches only. The match server needs a Node host.
 
+The Android app in `android/` opens this site; `public/.well-known/assetlinks.json` ties the two together (see `android/README.md`).
+
 Errors from the browser and the match server go to [Sentry](https://sentry.io) once `NEXT_PUBLIC_SENTRY_DSN` is set. For
 readable stack traces from the built site, also set `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` when building.
 

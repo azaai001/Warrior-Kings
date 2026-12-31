@@ -1,0 +1,4 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": { "namespace": "android_app", "package_name": "com.beninwarriorkings.app", "sha256_cert_fingerprints": ["40:80:28:59:A6:81:DC:05:7E:3B:40:55:74:A8:01:66:33:7B:A0:F2:39:4A:39:0F:4A:8F:4B:19:6E:3C:1A:7A"] }
+}]

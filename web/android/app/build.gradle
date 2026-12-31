@@ -1,0 +1,23 @@
+plugins { id 'com.android.application' }
+
+// The signing key stays outside the repository: see README.md.
+def keys = new Properties(), keyFile = new File(System.getenv('WARRIOR_KEYS') ?: "${System.getProperty('user.home')}/warrior-kings-signing/key.properties")
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+
+android {
+    namespace = 'com.beninwarriorkings.app'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'com.beninwarriorkings.app' // can never change once the app is on Google Play
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1 // one higher for every upload
+        versionName = '1.0'
+    }
+    signingConfigs {
+        if (keyFile.exists()) release { storeFile = new File(keyFile.parentFile, keys.storeFile); storePassword = keys.storePassword; keyAlias = keys.keyAlias; keyPassword = keys.storePassword }
+    }
+    buildTypes { release { minifyEnabled = false; if (keyFile.exists()) signingConfig = signingConfigs.release } }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }
