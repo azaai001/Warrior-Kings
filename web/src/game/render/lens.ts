@@ -3,7 +3,7 @@ import { Uniform } from 'three';
 
 /**
  * A camera lens for both games. `depth` throws whatever is not at `focus` metres out of focus, for scenes that are
- * watched rather than fought; `edge` softens and darkens the rim of the picture while aiming; a trace of colour
+ * watched rather than fought; `edge` softens and darkens the rim of the picture once the player has fallen; a trace of colour
  * fringing stays in the corners. Nothing near the middle of the screen is ever blurred in a fight.
  */
 export class LensEffect extends Effect {

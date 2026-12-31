@@ -44,6 +44,7 @@ readable stack traces from the built site, also set `SENTRY_ORG`, `SENTRY_PROJEC
 | `npm run assets:fetch` | Rebuild textures and props; needs the [`ktx`](https://github.com/KhronosGroup/KTX-Software) CLI (`KTX_BIN=...`) |
 | `npm run assets:models` | Rebuild fighters and weapons in Blender 4.5 (`BLENDER_BIN`, `KTX_BIN`; about 15 min). Needs three head models, see below |
 | `npm run assets:guns` | Fit the four guns of the bought Fab pack (`scripts/models/weapoms*.fbx`, `BLENDER_BIN`, `KTX_BIN`; about 2 min a gun, `ONLY=revolver` bakes one) |
+| `npm run assets:m4` | Fit the bought M4 and rifle scope (`scripts/models/m4_animations.zip`, `lowpoly10xscope.zip`, `BLENDER_BIN`, `KTX_BIN`; about 20 s) |
 
 ## Folder structure
 
@@ -164,6 +165,14 @@ To rebuild the models, download `rocketbox-threejs-mid.zip` from the rocketbox-t
 The AK-47, the pump shotgun, the revolver and the sawn-off come from "LOW POLY GUNS" by SNDK STUDIOS BR on Fab (Fab Standard licence). The licence lets the
 game use them but not share the files, so the pack and `public/assets/models/armoury.glb` are ignored by git: **never commit them**.
 Without them the game still runs, with its own older guns. Build the live site on a computer that has `armoury.glb`.
+
+The M4 (with its recorded reload) and the rifle scope (by powers28) are bought too, and are treated the same way: `armoury_m4.glb` and the `armoury_m4_*` and
+`armoury_optic_*` pictures are ignored by git, and must be on the computer that builds the live site.
+
+The Marksman Rifle is `scripts/models/sm_rifle.fbx`, fitted by `npm run assets:rifle` (`armoury_dmr*`). Its picture did not come with it, so the script bakes its
+steel and sand-coloured polymer. The champion, one in three of Benin's fighters who are not the player, is a gladiator fitted by `npm run assets:champion` (`champion.glb`, `champion_*`);
+his clay skin is made brown there. Both are ignored by git until their licences are known, and must be on the computer that builds the live site. Without them
+the rifle is drawn as the older repeater and the champion as a warrior.
 
 ### Fab packs for the maps
 

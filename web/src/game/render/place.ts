@@ -95,7 +95,7 @@ export function loadPlace(id: PlaceId, assets: Assets, gl: THREE.WebGLRenderer):
 async function build(id: PlaceId, assets: Assets, gl: THREE.WebGLRenderer): Promise<World> {
   const base = process.env.NEXT_PUBLIC_BASE_PATH ?? '', { list, level, ground, land, hills } = PLACES[id];
   const draco = new DRACOLoader().setDecoderPath(`${base}/decoders/`).setWorkerLimit(1), ktx2 = new KTX2Loader().setTranscoderPath(`${base}/decoders/`).setWorkerLimit(2).detectSupport(gl);
-  const picture = async (n: string) => { const t = await ktx2.loadAsync(`${base}/assets/tex/${n}.ktx2`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+  const picture = async (n: string) => { const t = await ktx2.loadAsync(`${base}/assets/tex/${n}.ktx2`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
   try {
     const [model, stone, diff, nor] = await Promise.all([new GLTFLoader().setDRACOLoader(draco).loadAsync(`${base}/assets/models/place_${id}.glb`), picture('wall_diff'), ground === 'mud' ? assets.tex.mud_diff : picture('cobble_diff'), ground === 'mud' ? assets.tex.mud_nor : picture('cobble_nor')]);
     const root = new THREE.Group(), mat = weathered(stone, assets.tex.wood_diff), shapes = new Map<string, THREE.BufferGeometry>(); model.scene.updateMatrixWorld(true);

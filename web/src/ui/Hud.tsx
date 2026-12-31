@@ -30,7 +30,7 @@ export function Hud() {
       <div ref={(el) => { live2d.hit = el; }} className="absolute top-1/2 left-1/2 size-7 opacity-0" aria-hidden><svg viewBox="0 0 28 28" stroke="currentColor" strokeWidth="2.4"><path d="M3 3l7 7M25 3l-7 7M3 25l7-7M25 25l-7-7" /></svg></div>
       {h && over && <Board over h={h} />}
       {h && !over && <>
-        {h.scoped && <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0,transparent_37vmin,#050607_38vmin)]"><div className="absolute top-1/2 left-1/2 h-px w-[74vmin] -translate-x-1/2 bg-black/80" /><div className="absolute top-1/2 left-1/2 h-[74vmin] w-px -translate-y-1/2 bg-black/80" /></div>}
+        {h.scoped && <Spyglass foe={!!h.foe} />}
         {h.alive && !h.scoped && <Crosshair h={h} />}
         {h.alive && !h.melee && <Ammo h={h} touch={touch} />}
         {h.alive && h.foe && <p className="absolute top-[calc(50%+2.4rem)] left-1/2 -translate-x-1/2 text-lg leading-none font-bold whitespace-nowrap text-theirs">{h.foe}</p>}
@@ -66,6 +66,18 @@ function Ammo({ h, touch }: { h: H; touch: boolean }) {
       {h.reloading > 0 && !bow ? <div role="status" className={`${PANEL} absolute top-[calc(50%+4.4rem)] left-1/2 w-44 -translate-x-1/2 px-3 pt-1.5 pb-2`}><p className="flex justify-between leading-tight"><b>Reloading</b><span className="tabular-nums">{h.wait.toFixed(1)} s</span></p><div className="mt-1 h-1.5 bg-frost/20"><div className="h-full bg-ember" style={{ width: `${h.reloading * 100}%` }} /></div></div>
         : note && <p className="absolute top-[calc(50%+4.4rem)] left-1/2 -translate-x-1/2 text-lg leading-tight font-bold whitespace-nowrap text-theirs">{!touch && !spent && h.canReload && <b className="mr-2 bg-frost px-1.5 text-night [text-shadow:none]">R</b>}{note}</p>}
     </>
+  );
+}
+
+/** The view down the scope: a dark tube, a soft shadow inside it, and hairs that thin towards the middle. */
+function Spyglass({ foe }: { foe: boolean }) {
+  return (
+    <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_33vmin,#0506078c_39vmin,#050607_41.5vmin,#1c1e21_41.7vmin,#3a3d42_42.2vmin,#141518_43vmin,#050607_43.3vmin)]">
+      <svg viewBox="-100 -100 200 200" className="absolute top-1/2 left-1/2 size-[83vmin] -translate-1/2" stroke="#0a0a0a" aria-hidden>
+        <path d="M-100 0H-34M34 0H100M0 100V34" strokeWidth="1.5" /><path d="M-34 0H-3M3 0H34M0 34V3M0 -34V-3M-10 -1.6V1.6M-20 -1.6V1.6M10 -1.6V1.6M20 -1.6V1.6M-1.6 10H1.6M-1.6 20H1.6" strokeWidth="0.4" />
+        <circle r="0.8" stroke="none" className={foe ? 'fill-theirs' : 'fill-ember'} />
+      </svg>
+    </div>
   );
 }
 

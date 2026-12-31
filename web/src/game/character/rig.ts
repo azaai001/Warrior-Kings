@@ -4,7 +4,8 @@ import { weaponModel, type WeaponModel, type WeaponParts } from '../render/weapo
 import type { FighterModel } from './models';
 import { finish } from '../../economy/dress';
 import { WEAPONS } from '../sim/weapons';
-import { BOLT, BOLT_TIME, BROKEN, CYLINDER, HINGE, MAGAZINE, RELOADS, SHELLS, between, dropped, pumped, swung, contactOf, landing, stanceOf, step, type Drill, type HandKey } from './moves';
+import type { GunLoadout, Loadout } from '../sim/weapons';
+import { BOLT, BOLT_TIME, BROKEN, CYLINDER, HINGE, MAGAZINE, RELOADS, SHELLS, BOX, STANAG, between, dropped, pumped, swung, contactOf, landing, stanceOf, step, type Drill, type HandKey } from './moves';
 import { BONES, type Bone } from './skeleton';
 
 /** Beyond this distance a fighter uses the lighter mesh. */
@@ -19,6 +20,8 @@ const UP = V(0, 1, 0), t1 = V(), t2 = V(), t3 = V(), t4 = V(), mat = new THREE.M
 
 /** Where a player's own view sits against the modelled eyes: a little up and forward, so broad shoulders and their armour stay out of the sights. */
 const PERCH = V(0, 0.17, 0.07);
+
+const same = (a: GunLoadout, l: Loadout) => [l.primary, l.secondary].some((b) => a.id === b.id && a.optic === b.optic && a.barrel === b.barrel && a.magazine === b.magazine);
 
 /** Skinned fighter posed entirely in code: feet are planted with IK, hands are IK'd onto the weapon. */
 export class Rig {
@@ -85,8 +88,8 @@ export class Rig {
 
   /** The magazine is in the gun, or in the hand at `at`, or out of sight at the belt. */
   private carry(m: THREE.Object3D, at: THREE.Vector3, g: THREE.Group) {
-    const t = this.load, held = t > MAGAZINE.out && t < MAGAZINE.in; m.visible = !(t > MAGAZINE.gone && t < MAGAZINE.fresh);
-    if (held) m.position.copy(at).applyMatrix4(mat.copy(g.matrix).invert()).sub(t1.set(...MAGAZINE.at)); else m.position.set(0, 0, 0);
+    const t = this.load, M = this.weapon!.id === 'carbine' ? STANAG : this.weapon!.id === 'marksman' ? BOX : MAGAZINE, held = t > M.out && t < M.in; m.visible = !(t > M.gone && t < M.fresh);
+    if (held) m.position.copy(at).applyMatrix4(mat.copy(g.matrix).invert()).sub(t1.fromArray(M.at)); else m.position.set(0, 0, 0);
   }
 
   private limb(up: Bone, low: Bone, end: Bone, target: THREE.Vector3, a: number, b: number, pole: THREE.Vector3, front: number) {
@@ -101,11 +104,15 @@ export class Rig {
     this.aim(low, this.pos[end].clone().sub(mid), f);
   }
 
+  /** What the player's own guns are fitted with. Their gun is always drawn in full; of others, only its kind is known. */
+  gear: Loadout | null = null;
+  private fitted: GunLoadout | null = null;
   /** The gun in hand is the mesh with its moving part. */
   private full = false;
   private arm(id: PublicPlayer['weapon'], full: boolean) {
     if (this.weapon) this.root.remove(this.weapon.group);
-    this.weapon = weaponModel(id, this.parts, !full); this.full = full;
+    const l = this.gear; this.fitted = l ? (l.primary.id === id ? l.primary : l.secondary.id === id ? l.secondary : null) : null;
+    this.weapon = weaponModel(this.fitted ?? id, this.parts, !full); this.full = full;
     this.weapon.group.traverse((o) => { o.castShadow = true; const m = o as THREE.Mesh; if (this.blade && id === 'ada' && m.isMesh) m.material = finish(m.material as THREE.Material, this.blade, 0.85); });
     this.root.add(this.weapon.group);
   }
@@ -126,7 +133,8 @@ export class Rig {
     this.mesh.castShadow = distance < 22; // farther shadows fall outside the live shadow's reach
     // ---- reload and weapon in hand
     const drilling = p.reloading && p.alive;
-    if (!this.weapon || this.weapon.id !== p.weapon) { this.draw = this.weapon ? 1 : 0; this.bolt = 9; this.load = -1; this.loadK = 0; this.arm(p.weapon, false); }
+    if (!this.weapon || this.weapon.id !== p.weapon) { this.draw = this.weapon ? 1 : 0; this.bolt = 9; this.load = -1; this.loadK = 0; this.arm(p.weapon, !!this.gear); }
+    else if (this.fitted && this.gear && !same(this.fitted, this.gear)) this.arm(p.weapon, true); // refitted between lives
     if (!drilling) { this.load = -1; if (this.full && this.weapon!.moves && distance > FAR + 2) this.arm(p.weapon, false); }
     else {
       if (this.load < 0) { this.load = 0; if (this.weapon!.moves && distance < FAR && !this.full) this.arm(p.weapon, true); } // its magazine comes out, its pump slides, or it opens

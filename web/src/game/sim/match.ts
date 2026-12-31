@@ -470,4 +470,4 @@ export class Match {
 
 const BOT_NAMES = [['Osaro', 'Efosa', 'Osagie', 'Eghosa', 'Iyare', 'Nosa', 'Osaze', 'Uyi'], ['Private Hughes', 'Private Webb', 'Corporal Marsh', 'Private Doyle', 'Sergeant Pike', 'Private Lamb', 'Private Shaw', 'Corporal Finch', 'Private Reed', 'Private Cole', 'Private Hart', 'Private Moss']] as const;
 /** Guns each side's bots carry. Bows and the ada belong to Benin. */
-const BOT_GUNS: WeaponId[][] = [['repeater', 'repeater', 'longrifle', 'repeater', 'musket', 'bow', 'sawnoff'], ['repeater', 'repeater', 'longrifle', 'repeater', 'musket', 'sawnoff']];
+const BOT_GUNS: WeaponId[][] = [['repeater', 'repeater', 'longrifle', 'marksman', 'musket', 'bow', 'sawnoff'], ['repeater', 'carbine', 'longrifle', 'carbine', 'musket', 'sawnoff']];

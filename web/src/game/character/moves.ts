@@ -15,11 +15,23 @@ const HOME: readonly HandKey[] = [[0, 'home'], [1, 'home']], STILL: readonly Gun
 /** Where the left hand takes hold of the repeater's magazine, and when it leaves the gun, is swapped at the belt, and goes home. */
 export const MAGAZINE = { at: [0, -0.09, -0.16] as const, out: 0.17, gone: 0.4, fresh: 0.48, in: 0.73 };
 
+/** The same for the M4, in the time of its own recording. */
+export const STANAG = { at: [0, -0.085, -0.146] as const, out: 0.28, gone: 0.4, fresh: 0.45, in: 0.72 };
+
+/** The marksman rifle is loaded like the M4, its magazine a little further along. */
+const FURTHER = -0.022, along = (k: HandKey): HandKey => (k[1] === 'gun' ? [k[0], 'gun', k[2]!, k[3]!, k[4]! + FURTHER] : k);
+export const BOX = { ...STANAG, at: [STANAG.at[0], STANAG.at[1], STANAG.at[2] + FURTHER] as const };
+
 export const RELOADS: Partial<Record<WeaponId, Drill>> = {
   repeater: { // old magazine out, a fresh one from the belt, then the cocking handle
     gun: [[0, 0, 0, 0, 0, 0, 0], [0.12, 0.02, -0.02, 0, -0.32, -0.12, 0.5], [0.7, 0.02, -0.02, 0, -0.32, -0.12, 0.5], [0.735, 0.02, 0.01, 0, -0.38, -0.12, 0.46], [0.8, 0, -0.01, 0, -0.12, 0, -0.18], [0.9, 0, -0.01, -0.02, -0.1, 0, -0.18], [1, 0, 0, 0, 0, 0, 0]],
     left: [[0, 'home'], [0.12, 'gun', ...MAGAZINE.at], [0.17, 'gun', ...MAGAZINE.at], [0.25, 'gun', 0, -0.27, -0.12], [0.4, 'hips', 0.21, 0.03, 0.17], [0.48, 'hips', 0.21, 0.03, 0.17], [0.62, 'gun', 0, -0.25, -0.14], [0.71, 'gun', ...MAGAZINE.at], [0.76, 'gun', ...MAGAZINE.at], [0.86, 'home'], [1, 'home']],
     right: [[0, 'home'], [0.76, 'home'], [0.82, 'gun', 0.045, 0.06, -0.1], [0.87, 'gun', 0.055, 0.06, 0.02], [0.9, 'gun', 0.05, 0.06, -0.04], [0.97, 'home'], [1, 'home']],
+  },
+  carbine: { // recorded with the M4 (scripts/models/m4.py): tipped over, magazine out and a fresh one in, a slap from below, and back up
+    gun: [[0, 0, 0, 0, 0, 0, 0], [0.06, 0, -0.006, 0.013, 0.02, 0.006, -0.08], [0.11, 0, 0.021, 0.021, -0.11, 0.033, 0.17], [0.17, 0, 0.03, 0.001, -0.217, 0.11, 0.425], [0.28, 0, 0.006, -0.007, -0.167, 0.09, 0.413], [0.34, 0.002, -0.012, -0.007, -0.061, 0.06, 0.377], [0.39, 0.003, -0.009, -0.007, -0.066, 0.06, 0.302], [0.45, 0.001, 0.015, -0.006, -0.209, 0.098, 0.348], [0.5, 0, 0.025, -0.006, -0.256, 0.139, 0.486], [0.6, 0, 0.011, -0.007, -0.176, 0.091, 0.456], [0.66, 0.001, 0.003, -0.006, -0.21, 0.102, 0.456], [0.72, 0.001, 0.013, -0.006, -0.169, 0.073, 0.422], [0.77, 0, 0.009, -0.006, -0.167, 0.067, 0.395], [0.83, 0, -0.02, 0.003, 0.006, 0.019, 0.277], [0.88, 0, -0.017, 0.018, 0.065, 0.017, 0.04], [0.94, 0, 0.004, 0.006, -0.016, -0.009, -0.022], [1, 0, 0, 0, 0, 0, 0]],
+    left: [[0, 'home'], [0.06, 'home'], [0.2, 'gun', ...STANAG.at], [0.28, 'gun', ...STANAG.at], [0.34, 'gun', -0.014, -0.29, -0.122], [0.4, 'hips', 0.21, 0.03, 0.17], [0.45, 'hips', 0.21, 0.03, 0.17], [0.5, 'gun', -0.044, -0.22, -0.062], [0.55, 'gun', -0.025, -0.181, -0.154], [0.6, 'gun', 0, -0.153, -0.157], [0.66, 'gun', 0, -0.115, -0.148], [0.72, 'gun', ...STANAG.at], [0.77, 'gun', -0.032, -0.184, -0.168], [0.81, 'gun', 0, -0.125, -0.146], [0.89, 'home'], [1, 'home']],
+    right: HOME,
   },
   longrifle: { // bolt back, a clip from the belt pressed in from above, bolt home
     gun: [[0, 0, 0, 0, 0, 0, 0], [0.1, 0.02, -0.05, 0, -0.28, 0.1, -0.3], [0.58, 0.02, -0.05, 0, -0.28, 0.1, -0.22], [0.66, 0.02, -0.075, 0, -0.24, 0.1, -0.22], [0.84, 0.02, -0.05, 0, -0.28, 0.1, -0.3], [1, 0, 0, 0, 0, 0, 0]],
@@ -33,6 +45,7 @@ export const RELOADS: Partial<Record<WeaponId, Drill>> = {
   },
   bow: { gun: STILL, left: HOME, right: [[0, 'home'], [0.35, 'hips', -0.27, 0.02, 0.04], [0.5, 'hips', -0.27, 0.08, 0.06], [1, 'home']] },
 };
+RELOADS.marksman = { ...RELOADS.carbine!, left: RELOADS.carbine!.left.map(along) };
 /** The pump shotgun: two shells pushed in from below, then the fore-end back and forward. */
 export const SHELLS: Drill = {
   gun: [[0, 0, 0, 0, 0, 0, 0], [0.12, 0.02, 0.02, 0, -0.16, 0.15, -0.55], [0.74, 0.02, 0.02, 0, -0.16, 0.15, -0.55], [0.83, 0, 0, 0, -0.05, 0, 0], [0.88, 0, 0, -0.025, -0.02, 0, 0], [0.94, 0, 0, 0.01, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0]],

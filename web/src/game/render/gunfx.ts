@@ -10,9 +10,9 @@ function image(n: number, f: (x: number, y: number) => [number, number]) {
   const t = new THREE.DataTexture(d, n, n); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
 /** Burning gas seen from the front: a hot core and uneven spikes. */
-const star = () => image(96, (x, y) => { const r = Math.hypot(x, y), a = Math.atan2(y, x), spike = 0.36 + 0.3 * Math.abs(Math.cos(a * 2.5 + 0.4)) ** 6 + 0.16 * Math.abs(Math.sin(a * 4.5 + 1)) ** 4, k = Math.max(0, 1 - r / spike); return [1, Math.min(1, k * k * 2.6 + Math.max(0, 0.3 - r) * 2)]; });
+const star = () => image(256, (x, y) => { const r = Math.hypot(x, y), a = Math.atan2(y, x), spike = 0.36 + 0.3 * Math.abs(Math.cos(a * 2.5 + 0.4)) ** 6 + 0.16 * Math.abs(Math.sin(a * 4.5 + 1)) ** 4, k = Math.max(0, 1 - r / spike); return [1, Math.min(1, k * k * 2.6 + Math.max(0, 0.3 - r) * 2)]; });
 /** The same from the side: a tongue that leaves the barrel and tapers. */
-const tongue = () => image(96, (x, y) => { const t = (y + 1) / 2, w = 0.5 * Math.sin(Math.min(1, t * 1.25 + 0.12) * Math.PI) ** 0.7 * (1 - t * 0.45), k = Math.max(0, 1 - Math.abs(x) / Math.max(0.02, w)); return [1, k * (1 - t) ** 0.8 * (0.8 + 0.2 * Math.sin(t * 40))]; });
+const tongue = () => image(256, (x, y) => { const t = (y + 1) / 2, w = 0.5 * Math.sin(Math.min(1, t * 1.25 + 0.12) * Math.PI) ** 0.7 * (1 - t * 0.45), k = Math.max(0, 1 - Math.abs(x) / Math.max(0.02, w)); return [1, k * (1 - t) ** 0.8 * (0.8 + 0.2 * Math.sin(t * 40))]; });
 /** A chipped hole: dark centre, pale broken rim. */
 const chip = () => image(48, (x, y) => { const a = Math.atan2(y, x), r = Math.hypot(x, y) * (1 + 0.16 * Math.sin(a * 5 + 1) + 0.1 * Math.sin(a * 11)); return [r < 0.34 ? 0.02 : 0.42, r < 0.34 ? 0.96 : Math.max(0, 1 - (r - 0.34) / 0.5) * 0.55]; });
 

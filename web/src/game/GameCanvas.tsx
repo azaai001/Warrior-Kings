@@ -10,6 +10,8 @@ import { DPR, Governor } from './render/Governor';
 import { PostFx } from './render/PostFx';
 import { EXPOSURE, Scene } from './render/Scene';
 
+const aiming = () => (rt.session?.view.ads ?? 0) > 0.3;
+
 function Loader() {
   const gl = useThree((s) => s.gl), quality = useGame((s) => s.settings.quality);
   const [assets, setAssets] = useState<Assets | null>(null);
@@ -24,7 +26,7 @@ function Loader() {
     if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { wk: { rt, useGame, gl } });
     return () => { on = false; input.dispose(); rt.input = null; };
   }, [gl]);
-  return assets ? <><Scene assets={assets} /><PostFx quality={quality} /><Governor range={DPR} /></> : null;
+  return assets ? <><Scene assets={assets} /><PostFx quality={quality} /><Governor range={DPR} aiming={aiming} /></> : null;
 }
 
 export default function GameCanvas() {

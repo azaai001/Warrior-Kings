@@ -8,14 +8,14 @@ import { fading, outlined } from '../render/materials';
 import { BONES, type Bone } from './skeleton';
 
 /** The story's people, cut to the arena's skeleton: Benin's warriors on one side, British soldiers on the other. */
-export type Look = 'asoro' | 'warrior' | 'soldierA' | 'soldierB' | 'officer';
+export type Look = 'asoro' | 'warrior' | 'champion' | 'soldierA' | 'soldierB' | 'officer';
 /** How a fighter is drawn for this player: outlined as an enemy or a comrade, or plain for the player's own. */
 export type Side = 'foe' | 'mate' | 'self';
-/** An officer for every four soldiers. */
-export const lookFor = (side: 0 | 1, id: number): Look => (side === 0 ? 'warrior' : id % 4 === 0 ? 'officer' : id % 2 ? 'soldierA' : 'soldierB');
+/** An officer for every four soldiers, and a champion for every three warriors. */
+export const lookFor = (side: 0 | 1, id: number): Look => (side === 0 ? (id % 3 === 0 ? 'champion' : 'warrior') : id % 4 === 0 ? 'officer' : id % 2 ? 'soldierA' : 'soldierB');
 const TINTS = ['#d2cac4', '#b9b4b8', '#dcc4a8', '#c4b0a0', '#a8a4a0'];
 
-type Joints = Record<Bone, THREE.Vector3>;
+type Joints = Record<Bone, THREE.Vector3>; type P3 = [number, number, number];
 /** How the arena's poses fit a body: where its joints are, the length of its limbs, what brings each part from its bind pose to hang straight down, and where each closed hand holds, from its wrist. */
 export interface Frame { joints: Joints; inverses: THREE.Matrix4[]; arm: [number, number]; leg: [number, number]; hips: number; ankle: number; apart: number; /** The aiming eye, from the head's joint. */ eye: THREE.Vector3; hold: { handL: THREE.Vector3; handR: THREE.Vector3 } }
 export interface FighterModel { near: THREE.BufferGeometry; far: THREE.BufferGeometry; materials: THREE.Material[]; frame: Frame }
@@ -27,8 +27,9 @@ const FOLLOW: Record<string, Bone> = { 'root': 'hips', [B.s2]: 'spine', [B.neck]
 const LIMBS: Partial<Record<Bone, Bone>> = { armL: 'foreL', foreL: 'handL', handL: 'handL', armR: 'foreR', foreR: 'handR', handR: 'handR', thighL: 'shinL', shinL: 'footL', thighR: 'shinR', shinR: 'footR' };
 const DOWN = new THREE.Vector3(0, -1, 0);
 
-function frameOf(joint: (name: string) => THREE.Vector3, [w, h]: [number, number]): Frame {
-  const raw = Object.fromEntries(BONES.map((b) => [b, joint(AT[b]).multiply(new THREE.Vector3(w, h, w))])) as Joints, len = (a: Bone, b: Bone) => raw[a].distanceTo(raw[b]);
+/** `fists` and `eye` are where the closed hands hold and the right eye sits, in the body's own space. */
+function frameOf(raw: Joints, fists: Record<'handL' | 'handR', THREE.Vector3>, sight: THREE.Vector3, w: number): Frame {
+  const len = (a: Bone, b: Bone) => raw[a].distanceTo(raw[b]);
   const inverses = BONES.map((b) => {
     const end = LIMBS[b], q = new THREE.Quaternion(); // a hand keeps in line with its forearm
     if (end) { const from = b === end ? raw[b === 'handL' ? 'foreL' : 'foreR'] : raw[b]; q.setFromUnitVectors(raw[end].clone().sub(from).normalize(), DOWN); }
@@ -36,9 +37,9 @@ function frameOf(joint: (name: string) => THREE.Vector3, [w, h]: [number, number
   });
   // The story's people stand a little behind their own feet; the arena turns a body about its hips.
   const z = raw.hips.z, joints = Object.fromEntries(BONES.map((b) => [b, raw[b].clone().setZ(raw[b].z - z)])) as Joints;
-  const hold = (b: 'handL' | 'handR', s: number) => new THREE.Vector3(s * 0.386 * w, 0.82 * h, -0.008 * w).applyMatrix4(inverses[BONES.indexOf(b)]);
-  const eye = new THREE.Vector3(-0.034 * w, 1.7 * h, 0.035 * w).sub(raw.head);
-  return { eye, hold: { handL: hold('handL', 1), handR: hold('handR', -1) }, joints, inverses, arm: [len('armL', 'foreL'), len('foreL', 'handL')], leg: [len('thighL', 'shinL'), len('shinL', 'footL')], hips: joints.hips.y - 0.02, ankle: joints.footL.y, apart: 0.17 * w };
+  const hold = (b: 'handL' | 'handR') => fists[b].clone().applyMatrix4(inverses[BONES.indexOf(b)]);
+  const eye = sight.clone().sub(raw.head);
+  return { eye, hold: { handL: hold('handL'), handR: hold('handR') }, joints, inverses, arm: [len('armL', 'foreL'), len('foreL', 'handL')], leg: [len('thighL', 'shinL'), len('shinL', 'footL')], hips: joints.hips.y - 0.02, ankle: joints.footL.y, apart: 0.17 * w };
 }
 
 /** Plain float copy with every attribute a fighter has, following the arena's bones. */
@@ -69,17 +70,27 @@ export class Models {
 
   private shape(look: Look) {
     const old = this.cut.get(look); if (old) return old;
-    const o = OUTFITS[look], scale = o?.scale ?? [1, 1], joint = (n: string) => new THREE.Vector3().setFromMatrixPosition(this.body.skeleton.boneInverses[this.bones.indexOf(n)].clone().invert());
+    if (look === 'champion') { // comes already cut to the arena's bones, from scripts/models/champion.py
+      const { geometry, frame: { joints, hold, eye } } = this.assets.champion!, v = (a: P3) => new THREE.Vector3(...a), near = fit(geometry, BONES.map((_, i) => i), [1, 1]); near.addGroup(0, near.index!.count, 0);
+      const model = { near, far: lighter(near), frame: frameOf(Object.fromEntries(BONES.map((b) => [b, v(joints[b])])) as Joints, { handL: v(hold.handL), handR: v(hold.handR) }, v(eye), 1), slots: [0] }; this.cut.set(look, model); return model;
+    }
+    const o = OUTFITS[look], scale: [number, number] = o?.scale ?? [1, 1], [w, h] = scale, joint = (n: string) => new THREE.Vector3().setFromMatrixPosition(this.body.skeleton.boneInverses[this.bones.indexOf(n)].clone().invert());
     // Slot 0 is the armoured body or the head; the rest are the tailor's stuffs.
     const parts = [{ g: o ? fit(this.assets.people.heads.get(o.head)!.geometry, BONES.indexOf('head'), scale) : fit(this.body.geometry, this.map, scale), groups: null as THREE.BufferGeometry['groups'] | null }];
     if (o || look === 'asoro') { const c = o ? sew(this.bones, look) : trim(this.bones); parts.push({ g: fit(c, this.map, scale), groups: c.groups }); }
     const near = mergeGeometries(parts.map((p) => p.g))!, slots: number[] = []; let at = 0;
     for (const { g, groups } of parts) { for (const q of groups ?? [{ start: 0, count: g.index!.count, materialIndex: -1 }]) { near.addGroup(at + q.start, q.count, slots.length); slots.push(q.materialIndex! + 1); } at += g.index!.count; }
-    const model = { near, far: lighter(near), frame: frameOf(joint, scale), slots }; this.cut.set(look, model); return model;
+    const model = { near, far: lighter(near), frame: frameOf(Object.fromEntries(BONES.map((b) => [b, joint(AT[b]).multiply(new THREE.Vector3(w, h, w))])) as Joints, { handL: new THREE.Vector3(0.386 * w, 0.82 * h, -0.008 * w), handR: new THREE.Vector3(-0.386 * w, 0.82 * h, -0.008 * w) }, new THREE.Vector3(-0.034 * w, 1.7 * h, 0.035 * w), w), slots }; this.cut.set(look, model); return model;
   }
 
   /** `id` picks a warrior's shade. The player's own finery and that of comrades comes from the purse. */
   fighter(look: Look, id: number, side: Side): FighterModel {
+    if (look === 'champion') {
+      if (!this.assets.champion) return this.fighter('warrior', id, side);
+      const { slots: _, ...model } = this.shape(look), key = `champion|${side}`; let m = this.made.get(key) as THREE.MeshStandardMaterial | undefined;
+      if (!m) this.made.set(key, (m = side === 'self' ? fading(this.assets.champion.material, this.solid) : outlined(this.assets.champion.material, side === 'foe')));
+      return { ...model, materials: [side === 'mate' ? finish(m, currentLook().allies, 0.7) : m] };
+    }
     const { slots, ...model } = this.shape(look), o = OUTFITS[look], wear = currentLook();
     const materials = slots.map((s) => {
       const tint = !s && look === 'warrior' ? TINTS[id % TINTS.length] : '', key = `${s ? s : o?.head ?? 'body'}|${tint}|${side}`; let m = this.made.get(key) as THREE.MeshStandardMaterial | undefined;

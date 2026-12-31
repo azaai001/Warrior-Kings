@@ -8,7 +8,7 @@ import { goalFor, walk } from '../src/game/sim/guide';
 import { findPath } from '../src/game/sim/nav';
 import { Btn, EYE, MOVE, copyBody, newBody, stepMove, stepWeapon, type Cmd } from '../src/game/sim/player';
 import { levelFor, xpForLevel } from '../src/game/sim/progression';
-import { defaultLoadout, gun, sanitizeLoadout, stats, type WeaponId } from '../src/game/sim/weapons';
+import { WEAPONS, defaultLoadout, gun, sanitizeLoadout, stats, type WeaponId } from '../src/game/sim/weapons';
 import level from '../src/game/world/level.json';
 
 const cmd = (p: Player, o: Partial<Cmd> = {}): Cmd => ({ seq: p.lastSeq + 1, mx: 0, mz: 0, yaw: 0, pitch: 0, b: 0, vt: 1e9, ...o });
@@ -132,16 +132,28 @@ describe('movement', () => {
 });
 
 describe('recoil', () => {
-  it.each(['repeater', 'longrifle', 'musket', 'revolver', 'sawnoff'] as const)('holding the trigger on a %s never walks the aim away', (id) => {
+  it('the M4 is softer than the AK-47 up close and harder far away, takes a scope but not the drum, and stays locked until level 3', () => {
+    const { m, a, b } = duel('carbine'); b.hp = 1e6; for (let i = 0; i < 30; i++) { m.pushCmd(a, cmd(a, { b: Btn.fire })); m.step(); } expect(a.body.mag[0]).toBeLessThan(28);
+    const at = (id: 'repeater' | 'carbine', d: number) => { const w = WEAPONS[id], k = Math.min(1, Math.max(0, (d - w.falloff[0]) / (w.falloff[1] - w.falloff[0]))); return w.damage + (w.minDamage - w.damage) * k; };
+    expect(at('carbine', 8)).toBeLessThan(at('repeater', 8)); expect(at('carbine', 34)).toBeGreaterThan(at('repeater', 34));
+    const fit = (level: number) => sanitizeLoadout({ primary: { id: 'carbine', optic: 'longGlass', magazine: 'drumMagazine' }, secondary: gun('ada') }, level).primary;
+    expect(fit(2).id).toBe('repeater'); expect(fit(3)).toEqual(gun('carbine')); expect(fit(6)).toEqual({ ...gun('carbine'), optic: 'longGlass' });
+  });
+  it('the Marksman Rifle fires once for each pull, reaches further than the M4, has its own sight, and stays locked until level 6', () => {
+    const { m, a, b } = duel('marksman'); b.hp = 1e6; for (let i = 0; i < 60; i++) { m.pushCmd(a, cmd(a, { b: Btn.fire })); m.step(); } expect(a.body.mag[0]).toBe(WEAPONS.marksman.magazine - 1);
+    expect(WEAPONS.marksman.falloff[0]).toBeGreaterThan(WEAPONS.carbine.falloff[0]); const fit = (level: number) => sanitizeLoadout({ primary: { id: 'marksman', optic: 'longGlass', barrel: 'rifledBarrel' }, secondary: gun('ada') }, level).primary;
+    expect(fit(5).id).toBe('repeater'); expect(fit(6)).toEqual({ ...gun('marksman'), barrel: 'rifledBarrel' });
+  });
+  it.each(['repeater', 'carbine', 'marksman', 'longrifle', 'musket', 'revolver', 'sawnoff'] as const)('holding the trigger on a %s never walks the aim away', (id) => {
     const l = { primary: gun(id), secondary: gun('ada') }, b = newBody(l), r = new Recoil(); b.reserve[0] = 999;
     let pitch = 0, yaw = 0, top = 0, wide = 0, shots = 0;
     for (let i = 0; i < 60 * 8; i++) {
-      stepWeapon(b, { seq: i + 1, mx: 0, mz: 0, yaw: 0, pitch: 0, b: id === 'repeater' || i % 2 ? Btn.fire : 0, vt: 0 }, l, (f) => { if (f.kind === 'bullet') { shots++; pitch += f.kick[0]; yaw += f.kick[1]; r.kick(...f.kick); } });
+      stepWeapon(b, { seq: i + 1, mx: 0, mz: 0, yaw: 0, pitch: 0, b: WEAPONS[id].type === 'auto' || i % 2 ? Btn.fire : 0, vt: 0 }, l, (f) => { if (f.kind === 'bullet') { shots++; pitch += f.kick[0]; yaw += f.kick[1]; r.kick(...f.kick); } });
       top = Math.max(top, pitch); wide = Math.max(wide, Math.abs(yaw));
       const [u, s] = r.settle(1 / 60); pitch -= u; yaw -= s;
     }
     expect(shots).toBeGreaterThan(1); const deg = 180 / Math.PI;
-    expect(top * deg).toBeLessThan(id === 'repeater' ? 1.2 : 3.5); expect(wide * deg).toBeLessThan(1);
+    expect(top * deg).toBeLessThan(WEAPONS[id].type === 'auto' ? 1.2 : 3.5); expect(wide * deg).toBeLessThan(1);
     for (let i = 0; i < 60; i++) { const [u, s] = r.settle(1 / 60); pitch -= u; yaw -= s; }
     expect(Math.abs(pitch) * deg).toBeLessThan(0.01); expect(Math.abs(yaw) * deg).toBeLessThan(0.01);
   });

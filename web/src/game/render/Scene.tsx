@@ -79,7 +79,7 @@ export function Scene({ assets }: { assets: Assets }) {
   useEffect(() => {
     let on = true;
     const warm = new THREE.Group();
-    const cast: [Look, 'foe' | 'mate' | 'self'][] = [['asoro', 'self'], ['warrior', 'mate'], ['warrior', 'foe'], ['soldierA', 'foe'], ['soldierB', 'foe'], ['officer', 'foe']];
+    const cast: [Look, 'foe' | 'mate' | 'self'][] = [['asoro', 'self'], ['warrior', 'mate'], ['warrior', 'foe'], ['champion', 'mate'], ['champion', 'foe'], ['soldierA', 'foe'], ['soldierB', 'foe'], ['officer', 'foe']];
     const rigs = cast.map(([look, side]) => new Rig(kit.models.fighter(look, 0, side), kit.parts)), fx = new Fx(kit.parts, true, []), crates = new Supplies();
     warm.add(crates.root, ...rigs.map((r) => r.root), fx.root); warm.position.y = -50; scene.add(warm);
     gl.compileAsync(scene, camera).catch(() => {}).finally(() => { warm.removeFromParent(); if (on) { warmed.current = world; useGame.getState().set({ ready: true }); } });
@@ -141,7 +141,7 @@ export function Scene({ assets }: { assets: Assets }) {
     // The camera has weight: it dips with each stride and landing, and leans a little into a side-step. Where shots go does not change.
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; if (b.grounded && !l.stood) l.landed = 0; l.stood = b.grounded; l.landed += dt; l.tilt = spring(l.tilt, alive && !scoped && !calm ? -(b.vx * Math.cos(input.yaw) - b.vz * Math.sin(input.yaw)) * 0.0022 * (1 - ads * 0.7) : 0, dt, 7);
     cam.rotation.z += l.tilt; if (!scoped && !calm && alive) cam.position.y += (b.grounded ? Math.cos((l.steps / (speed > 5 ? 2.1 : 1.7)) * Math.PI * 2) * 0.004 * Math.min(1, speed / 4) * (1 + l.sprint) * (1 - ads * 0.8) : 0) - (l.landed < 0.3 ? Math.sin((l.landed / 0.3) * Math.PI) * 0.05 : 0);
-    lens.set(0, 4, alive ? ads : 0.8 * l.dead);
+    lens.set(0, 4, 0.8 * l.dead); // an aimed picture stays sharp to its edges
     const zoom = scoped ? w.zoom : 1 + (Math.max(1, w.zoom * 0.9) - 1) * ads;
     input.zoom = zoom;
     const wide = fieldOfView({ aim: 0, sprint: l.sprint, tactical: 0, combat: 0, calm }) + (g.settings.fov - 78) * 0.5 + l.punch;
@@ -159,7 +159,7 @@ export function Scene({ assets }: { assets: Assets }) {
         l.banner = look.banner ? bannerCloth(look.banner) : undefined; if (l.banner) { l.banner.material = fading(l.banner.material as THREE.MeshStandardMaterial, kit.models.solid); r.rig.pin(l.banner, 'chest'); }
         l.group.add(r.rig.root); l.faceYaw = input.aimYaw; }
       l.faceYaw += Math.atan2(Math.sin(input.aimYaw - l.faceYaw), Math.cos(input.aimYaw - l.faceYaw)) * (1 - Math.exp(-22 * dt)); l.facePitch = spring(l.facePitch, input.aimPitch, dt, 22);
-      r.rig.first = first; r.rig.armour(own.plate, breastplate);
+      r.rig.first = first; r.rig.gear = me.loadout; r.rig.armour(own.plate, breastplate);
       r.rig.update({ ...own, alive, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, eye: b.eye, stance: b.stance, grounded: b.grounded, yaw: l.faceYaw, pitch: l.facePitch, weapon: load.id, ads: b.ads, charge: b.charge, swing: b.swing, cleave: b.cleave, reloading }, dt, 0, reloading ? 1 - b.reloadT / w.reload : -1);
       if (first) { r.rig.under(cam.position, cam.getWorldDirection(AHEAD)); kit.models.solid.value = 1; } else kit.models.solid.value = spring(kit.models.solid.value, solidity([cam.position.x, cam.position.y, cam.position.z], b, input.yaw), dt, 14);
       // Pressed against a wall the camera comes right up to the head; never look at it from the inside.
@@ -255,9 +255,9 @@ export function Scene({ assets }: { assets: Assets }) {
     const w = stats(load), v = s.view, o = { x: v.x, y: v.y + v.eye, z: v.z }, rays = [f.spread, ...(f.pellets ?? [])].map(([x, y]) => { const d = direction(input.aimYaw + x, input.aimPitch + y), t = rayWorld(o.x, o.y, o.z, ...d, 120); return { d, t, h: [o.x + d[0] * t, o.y + d[1] * t, o.z + d[2] * t] as const }; }), { d } = rays[0];
     const at = l.self ? l.self.rig.muzzle(new THREE.Vector3()) : new THREE.Vector3(o.x, o.y, o.z);
     if (!w.quiet) l.fx!.muzzle(at, d, big, true, s.view.ads);
-    for (const r of rays) l.fx!.tracer(at, r.h); if (load.id === 'repeater') l.fx!.shell(l.self ? l.self.rig.port(new THREE.Vector3()) : at, d);
+    for (const r of rays) l.fx!.tracer(at, r.h); if (w.type === 'auto' || load.id === 'marksman') l.fx!.shell(l.self ? l.self.rig.port(new THREE.Vector3()) : at, d);
     for (const { t, h } of rays) if (t < 119) { l.fx!.impact(h, [o.x, o.y, o.z], false); l.fx!.mark([o.x, o.y, o.z], h); }
-    if (load.id === 'repeater' && !w.quiet) sound.gun(true, undefined, s.view.mag[s.view.slot]); else sound.shot(load.id, w.quiet);
+    if ((w.type === 'auto' || load.id === 'marksman') && !w.quiet) sound.gun(true, undefined, s.view.mag[s.view.slot]); else sound.shot(load.id, w.quiet);
     l.self?.rig.kick(); l.shake = Math.max(l.shake, big ? 0.75 : 0.28); l.punch = big ? 3.4 : 1.6; l.roll = (Math.random() - 0.5) * (big ? 0.03 : 0.014);
     input.kick(...f.kick);
   }
@@ -273,7 +273,7 @@ export function Scene({ assets }: { assets: Assets }) {
         const mine = s.snap?.players.find((q) => q.id === s.me)?.team, enemy = !MODES[s.mode].teams || other(e.id)?.team !== mine;
         if (enemy) { if (!e.quiet) l.shooters.set(e.id, globals.uTime.value); graze(e.o, e.h); }
         { const foe = other(e.id), d = Math.hypot(e.o[0] - s.view.x, e.o[2] - s.view.z); if (!e.quiet && foe && foe.team !== mine && (!l.heard || globals.uTime.value - l.heard.t > 1.5 || d < Math.hypot(l.heard.at[0] - s.view.x, l.heard.at[1] - s.view.z))) l.heard = { at: [e.o[0], e.o[2]], t: globals.uTime.value }; if (d < 14) l.fight = Math.max(l.fight, 4); }
-        if (!e.quiet) l.fx?.muzzle(at, [dir.x, dir.y, dir.z], e.w !== 'repeater' && e.w !== 'revolver');
+        if (!e.quiet) l.fx?.muzzle(at, [dir.x, dir.y, dir.z], e.w !== 'repeater' && e.w !== 'carbine' && e.w !== 'marksman' && e.w !== 'revolver');
         l.fx?.tracer(at, e.h, enemy ? 'foe' : 'mate'); l.fx?.impact(e.h, e.o, e.flesh, Math.hypot(e.h[0] - s.view.x, e.h[2] - s.view.z) < 0.8); if (!e.flesh) l.fx?.mark(e.o, e.h);
         for (const q of e.more ?? []) { l.fx?.tracer(at, q.h, enemy ? 'foe' : 'mate'); l.fx?.impact(q.h, e.o, q.flesh, false); if (!q.flesh) l.fx?.mark(e.o, q.h); }
         sound.shot(e.w, e.quiet, e.o); if (!e.flesh) sound.dirt(e.h); break;
