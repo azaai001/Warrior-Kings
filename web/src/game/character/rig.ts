@@ -5,7 +5,7 @@ import type { FighterModel } from './models';
 import { finish } from '../../economy/dress';
 import { WEAPONS } from '../sim/weapons';
 import type { GunLoadout, Loadout } from '../sim/weapons';
-import { BOLT, BOLT_TIME, BROKEN, CYLINDER, HINGE, MAGAZINE, RELOADS, SHELLS, BOX, STANAG, between, dropped, pumped, swung, contactOf, landing, stanceOf, step, type Drill, type HandKey } from './moves';
+import { BOLT, BOLT_TIME, BROKEN, CYLINDER, HINGE, MAGAZINE, RELOADS, SHELLS, BOX, STANAG, between, dropped, pumped, swung, contactOf, landing, letGo, stanceOf, step, type Drill, type HandKey } from './moves';
 import { pose, type Down, type Motion, type Motions } from './motion';
 import { BONES, type Bone } from './skeleton';
 
@@ -81,6 +81,24 @@ export class Rig {
   /** How the round ended for this fighter, while there is nothing left to do but show it. */
   mood: 'won' | 'lost' | null = null;
   private down: Down | null = null; private fallen = 0; private show = 0; private played = 0; private turnOf = Math.floor(Math.random() * 4);
+  /** The gun after the hand has let it go, where the world is and not the body: from here, to there, in so many seconds. */
+  private loose: { t: number; from: THREE.Vector3; to: THREE.Vector3; turn: THREE.Quaternion; flat: THREE.Quaternion } | null = null;
+  /** It drops out of the hand to that side of the body, clear of the arms, and lies there on its flank until the fighter is back. */
+  private letFall(dt: number, ground: number) {
+    const g = this.weapon!.group, { root } = this; root.updateMatrix(); q1.copy(root.quaternion).invert();
+    if (!this.loose) {
+      const from = g.position.clone().applyMatrix4(root.matrix), turn = root.quaternion.clone().multiply(g.quaternion), side = this.weapon!.bow ? 1 : -1, h = this.heading ?? 0;
+      const out = side * ((from.x - root.position.x) * Math.cos(h) - (from.z - root.position.z) * Math.sin(h)), push = side * Math.max(0, 0.68 - out), to = from.clone().add(t1.set(Math.cos(h) * push, 0, -Math.sin(h) * push));
+      // The barrel keeps its heading; the flank that is nearer the ground goes down.
+      const ahead = V(0, 0, -1).applyQuaternion(turn).setY(0), up = V(1, 0, 0).applyQuaternion(turn).y < 0 ? -1 : 1; if (ahead.lengthSq() < 0.01) ahead.set(Math.sin(h), 0, Math.cos(h)); ahead.normalize();
+      const x = V(0, up, 0), z = ahead.negate(), flat = new THREE.Quaternion().setFromRotationMatrix(mat.makeBasis(x, z.clone().cross(x), z));
+      g.position.set(0, 0, 0); g.quaternion.identity(); g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert(), box = new THREE.Box3(), part = new THREE.Box3();
+      g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); box.union(part.copy(m.geometry.boundingBox!).applyMatrix4(mat.multiplyMatrices(inv, m.matrixWorld))); });
+      to.y = box.isEmpty() ? 0.03 : up > 0 ? -box.min.x : box.max.x; this.loose = { t: 0, from, to, turn, flat };
+    }
+    const l = this.loose, s = letGo(l.from.y - ground - l.to.y, (l.t += dt)); g.visible = true;
+    g.position.lerpVectors(l.from, l.to, s.k).setY(ground + l.to.y + s.y).sub(root.position).applyQuaternion(q1); g.quaternion.copy(q1).multiply(q2.copy(l.turn).slerp(l.flat, smooth(s.k, 0, 1)));
+  }
   /** Lay what was acted over the pose, as far as `k`, with the body on the ground and the gun still in the hand that held it. */
   private act(k: number) {
     const { pos, rot } = this, { joints, arm, leg, ankle, handed } = { ...this.model.frame, handed: this.weapon!.bow ? 'handL' : 'handR' } as const, g = this.weapon!.group;
@@ -165,7 +183,7 @@ export class Rig {
     }
     this.loadK = damp(this.loadK, drilling ? 1 : 0, 22, dt); this.bolt += dt; this.draw = damp(this.draw, 0, 9, dt);
     this.dead = p.alive ? 0 : Math.min(1, this.dead + dt * 1.7);
-    if (p.alive) { this.down = null; this.fallen = 0; } else { if (!this.lag && this.motions) this.down = this.blow[1] < -0.2 ? 'pitched' : Math.random() < 0.55 ? 'knees' : null; if (!this.lag && this.motions && !this.down) this.fall = -1; this.fallen += dt; } // from the front, thrown back or brought to the knees
+    if (p.alive) { this.down = null; this.fallen = 0; } else { if (!this.lag) this.fallen = 0; if (!this.lag && this.motions) this.down = this.blow[1] < -0.2 ? 'pitched' : Math.random() < 0.55 ? 'knees' : null; if (!this.lag && this.motions && !this.down) this.fall = -1; this.fallen += dt; } // from the front, thrown back or brought to the knees
     if (p.alive && this.lag) { this.lag = 0; this.fall = Math.random() < 0.5 ? 1 : -1; }
     if (!p.alive) this.lag = 1;
     this.throwT += dt;
@@ -347,14 +365,13 @@ export class Rig {
 
     this.root.position.set(p.x, p.y, p.z);
     this.root.rotation.set(0, heading, -this.bank * (1 - this.dead));
-    if (this.down) g.visible = this.fallen < (this.down === 'knees' ? 0.85 : 0.6);
-    else if (this.dead > 0) { // buckle, then topple
+    if (this.dead > 0 && !this.down) { // buckle, then topple
       const k = this.dead * this.dead * (3 - 2 * this.dead), a = k * 1.5 * this.fall;
       this.root.rotateX(a);
       this.root.position.y += 0.13 * k;
       this.root.position.x -= Math.sin(heading) * 0.55 * k * this.fall; this.root.position.z -= Math.cos(heading) * 0.55 * k * this.fall;
-      g.visible = this.dead < 0.6;
-    } else g.visible = true;
+    }
+    if (p.alive) { this.loose = null; g.visible = true; } else if (this.loose || this.fallen > 0.28) this.letFall(dt, p.y);
   }
 
   dispose() { this.mesh.skeleton.dispose(); this.root.removeFromParent(); }

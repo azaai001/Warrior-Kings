@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOLT, BREECH, RELOADS, SHELLS, between, contactOf, landing, stanceOf, step } from '../src/game/character/moves';
+import { BOLT, BREECH, RELOADS, SHELLS, between, contactOf, landing, letGo, stanceOf, step } from '../src/game/character/moves';
 
 describe('fighters on the move', () => {
   it('keeps a planted foot still on the ground at every pace', () => {
@@ -8,6 +8,9 @@ describe('fighters on the move', () => {
   });
   it('lands deep from standing and light into a run', () => {
     expect(landing(0, 1).depth).toBeGreaterThan(landing(6, 1).depth * 2); expect(landing(0, 1).time).toBeGreaterThan(landing(6, 1).time); expect(landing(0, 0.4).depth).toBeLessThan(landing(0, 1).depth); expect(landing(20, 1)).toEqual(landing(6, 1));
+  });
+  it('drops a gun to the ground, where it knocks once and lies still', () => {
+    for (const h of [0, 0.3, 1.4]) { let last = letGo(h, 0); expect(last.y).toBeCloseTo(h, 6); for (let t = 0; t < 2; t += 1 / 60) { const s = letGo(h, t); expect(s.y).toBeGreaterThanOrEqual(0); expect(Math.abs(s.y - last.y)).toBeLessThan(0.1); expect(s.k).toBeGreaterThanOrEqual(last.k); last = s; } expect(last).toEqual({ y: 0, k: 1 }); }
   });
   it('steps without a jump, and leaves the ground with both feet only at a run', () => {
     for (const run of [0, 1]) for (const s of [stanceOf(1), stanceOf(6.3)]) for (const at of [s, 1]) { const a = step(at - 1e-6, s, run), b = step(at === 1 ? 0 : at + 1e-6, s, run); for (const k of ['along', 'lift', 'pitch'] as const) expect(a[k]).toBeCloseTo(b[k], 2); }

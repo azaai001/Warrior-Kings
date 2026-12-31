@@ -99,3 +99,9 @@ export function step(u: number, stance: number, run: number): Step {
 
 /** How far the knees give on landing (m) and for how long (s): deep and slow from standing, light and quick into a run. `air` is 0..1, how fully the jump was taken. */
 export function landing(speed: number, air: number) { const run = Math.min(1, Math.max(0, speed / 6)); return { depth: (0.2 - 0.12 * run) * Math.min(1, 0.4 + air * 0.6), time: 0.42 - 0.16 * run }; }
+
+/** A gun let go `h` metres up, `t` seconds ago: how high it is now, and how far it has got, 0..1, towards lying flat. It knocks once against the ground. */
+export function letGo(h: number, t: number) {
+  const long = Math.sqrt((2 * Math.max(0.02, h)) / 9.8), hop = 0.2, u = (t - long) / hop;
+  return { y: t < long ? Math.max(0, h - 4.9 * t * t) : u < 1 ? 0.16 * Math.min(h, 0.4) * u * (1 - u) : 0, k: Math.min(1, t / long) };
+}
