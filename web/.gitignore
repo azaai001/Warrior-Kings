@@ -11,3 +11,10 @@ next-env.d.ts
 /scripts/models/weapoms*
 /public/assets/models/armoury.glb
 /public/assets/tex/armoury_*
+
+# Fab packs for the bot maps and what is made from them: allowed in the game, not in a public repository (see scripts/models/places.mjs)
+/scripts/models/*.zip
+/scripts/models/*.crdownload
+/scripts/models/*.apk
+/public/assets/models/place_*.glb
+/public/assets/tex/hide_*.webp

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hides } from './hides';
 import { ALTAR, CAMPS, COLUMNS, HALL, HOUSES, LAMPS, PALACE, PALMS, STALLS, TREES, GATE, GATES, LOTS, WALL, beyond, inBlock } from '../sim/place';
 import { ROAD_HALF, SOUTH } from '../sim/road';
 import { litAll, type Flame } from './bake';
@@ -214,7 +215,7 @@ function hall() {
 export interface Place { root: THREE.Group; casters: Set<THREE.Object3D>; bake: string; fires: Flame[]; update(flags: Record<string, number>, dt: number): void; dispose(): void }
 export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
   const root = new THREE.Group();
-  if (room) { root.add(hall()); litAll(root); return { root, casters: new Set(), bake: 'room', fires: [], update() {}, dispose: () => drop(root) }; }
+  if (room) { root.add(hall(), hides([['cow', HALL.x - 3.2, 1.6, 0.4, 2.6], ['deer', HALL.x + 3.2, -1.4, -0.5, 2.3]], 0.03)); litAll(root); return { root, casters: new Set(), bake: 'room', fires: [], update() {}, dispose: () => drop(root) }; }
   const solid = paint({ size: 0.5, tone: 0.33, worn: true }), straw = paint({ size: 0.42, tone: 0.75, bump: 1.6, kind: 'straw' }), metal = paint({ size: 0.16, tone: 0.4, metal: 0.8, rough: 0.42, bump: 0.6 }), leaf = foliage();
   const b = new Batch(), roofs = new Batch(), bronze = new Batch(), walls = new Batch(), town = new Batch(), townRoofs = new Batch();
   const span = 52 - 7.8; rampart(walls, span, -(7.8 + span / 2), 42.5, Math.PI); rampart(walls, span, 7.8 + span / 2, 42.5, Math.PI);
@@ -250,6 +251,9 @@ export function buildPlace(room: boolean, eben?: THREE.Object3D): Place {
   const headG = bronzeHead(), headM = new THREE.MeshStandardMaterial({ color: '#8a5426', metalness: 0.85, roughness: 0.38 }), tuskM = new THREE.MeshStandardMaterial({ color: IVORY, roughness: 0.5 }), tuskG = tusk();
   const heads = [0, -1.05, 1.05, -2.1, 2.1].map((x, i) => { const g = new THREE.Group(), h = new THREE.Mesh(headG, headM), k = new THREE.Mesh(tuskG, tuskM); h.castShadow = k.castShadow = true; k.position.y = 0.38; g.add(h, k); g.position.set(ALTAR[0] + x, 0.86, ALTAR[1] - 1.25 + Math.abs(x) * 0.08); g.rotation.y = -x * 0.12; g.scale.setScalar(i ? 1.25 : 1.5); root.add(g); return g; });
   if (eben) { eben.scale.setScalar(2.5); eben.position.set(7, 0.3, -48.6); eben.traverse((o) => { o.castShadow = true; }); root.add(eben); }
+
+  // Hides before the altar, and spread out for sale in the market.
+  root.add(hides([['cow', 0, -46.7, 0, 2.9], ['deer', 14, 4.9, 0.3, 1.9], ['cow', 14.6, 11.7, 1.9, 2], ['deer', -15, 5.3, 2.6, 1.9]]));
 
   // The kingdom's flag over the great gate and at the palace gate
   root.add(flag(-6, 14, 42.5, 6.4, 2.9, 0.18), flag(6, 14, 42.5, 6.4, 2.9, 0.18), flag(-5.6, 0, -28.4, 9, 2, 0.1), flag(5.6, 0, -28.4, 9, 2, 0.1));

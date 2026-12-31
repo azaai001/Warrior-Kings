@@ -1,7 +1,7 @@
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Bomb } from '../sim/grenade';
 import * as THREE from 'three';
-import level from '../world/level.json';
+import { level } from '../sim/level';
 import type { Arrow, Point } from '../sim/match';
 import { groundAt, rayWorld } from '../sim/collision';
 import { GunFx, normalAt } from './gunfx';

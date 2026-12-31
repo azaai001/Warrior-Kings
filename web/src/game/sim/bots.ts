@@ -1,4 +1,4 @@
-import level from '../world/level.json';
+import { level } from './level';
 import { rayWorld } from './collision';
 import type { Match, Player } from './match';
 import { MODES } from './modes';

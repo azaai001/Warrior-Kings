@@ -1,5 +1,6 @@
 import { isTouch } from '@/lib/mobile';
 import { create } from 'zustand';
+import type { MapId } from '../sim/level';
 import type { ModeId, Phase, Team } from '../sim/modes';
 import type { RosterRow } from '../sim/snapshot';
 import { defaultLoadout, sanitizeLoadout, type Loadout } from '../sim/weapons';
@@ -28,6 +29,8 @@ interface State {
   menuOpen: boolean; scoreboard: boolean;
   loaded: number; ready: boolean; error: string | null;
   mode: ModeId; online: boolean;
+  /** Where to fight. Online matches are always at the outpost. */
+  map: MapId;
   /** The code of the match among friends being played. */
   code: string | null;
   hud: Hud | null; roster: RosterRow[]; feed: FeedRow[]; banner: Banner | null;
@@ -59,7 +62,7 @@ function restore(): typeof defaults {
 }
 
 export const useGame = create<State>((set, get) => ({
-  screen: 'menu', menuOpen: false, scoreboard: false, loaded: 0, ready: false, error: null, mode: 'tdm', online: false, code: null,
+  screen: 'menu', menuOpen: false, scoreboard: false, loaded: 0, ready: false, error: null, mode: 'tdm', map: 'outpost', online: false, code: null,
   hud: null, roster: [], feed: [], banner: null, account: null, asked: null,
   ...(typeof window === 'undefined' ? defaults : restore()),
   set: (p) => set(p.settings && !p.asked && p.settings.quality !== get().settings.quality ? { ...p, asked: null } : p),

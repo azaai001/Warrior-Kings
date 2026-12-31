@@ -2,6 +2,7 @@ import type { Input } from './input';
 import { LocalSession, NetSession, type Session } from './session';
 import { sound } from './audio';
 import { persist, useGame } from './store';
+import { openMap } from '../sim/level';
 import type { ModeId } from '../sim/modes';
 import { cloud } from '@/lib/cloud';
 import { enterFullscreen } from '@/lib/mobile';
@@ -16,6 +17,7 @@ export const MATCH_SERVER = typeof location !== 'undefined' && location.protocol
 export async function play(mode: ModeId, online: boolean, friends?: { code: string; make: boolean }) {
   const g = useGame.getState();
   if (g.screen !== 'menu' || !g.ready) return;
+  if (online) { g.set({ map: 'outpost' }); openMap('outpost'); } // the match server knows no other
   sound.start(g.settings.volume);
   const full = enterFullscreen();
   g.set({ screen: 'joining', mode, online, code: friends?.code ?? null, error: null, feed: [], banner: null, hud: null, roster: [], menuOpen: false });

@@ -95,6 +95,9 @@ do not allow it from a web page, only from the home screen. The title screen off
 ## How the arena works
 
 - **One simulation.** `Match` runs in the tab for bot games and on the server online. Bots and people use the same `Cmd`.
+- **Maps.** Matches against bots are fought at the Outpost, in the Town or in the Castle; the menu chooses. `sim/level.ts` holds the place being fought over, and
+  `perLevel` works derived lists out again when it changes. The town and the castle are each one list of what stands where (`world/town.ts`, `world/castle.ts`): the
+  rules take their colliders from it and `render/place.ts` draws it. Nearly every piece has a twin half way round the middle, so neither side is favoured. Online matches are always at the Outpost, so the match server knows nothing of the others. `tests/maps.test.ts` checks both.
 - **Sides.** People are always Benin warriors, up to four together, against British soldiers played by bots; warrior bots make up the numbers in
   team modes. In Free for All a lone warrior faces three soldiers, and each warrior who joins brings one more. Warriors fight each other there too.
 - **People.** The fighters are the story's own (`story/render/tailor.ts` sews their clothes). `character/models.ts` moves them onto the arena's
@@ -161,3 +164,10 @@ To rebuild the models, download `rocketbox-threejs-mid.zip` from the rocketbox-t
 The AK-47, the pump shotgun, the revolver and the sawn-off come from "LOW POLY GUNS" by SNDK STUDIOS BR on Fab (Fab Standard licence). The licence lets the
 game use them but not share the files, so the pack and `public/assets/models/armoury.glb` are ignored by git: **never commit them**.
 Without them the game still runs, with its own older guns. Build the live site on a computer that has `armoury.glb`.
+
+### Fab packs for the maps
+
+The town is built from "Slum Alley" and the castle from "Medieval Castle", both by Atlas Kits, with vehicles and tents from "Military Free" and stones from "Free
+Realistic Rocks". The hides on the story's floors are from "Animal Rug Pack - Free Version". They come from Fab under its Standard licence: the game may use them but not share the files, so
+the zips in `scripts/models` and what `npm run assets:places` makes from them (`place_*.glb`, `hide_*.webp`) are ignored by git: **never commit them**. A copy built without
+them offers only the Outpost. Build the live site on a computer that has them. The kits came without their pictures, so the colours are ours and `render/place.ts` adds the stone, brick and rust.

@@ -1,8 +1,8 @@
-import level from '../world/level.json';
+import { level, perLevel } from './level';
 import { supplyBoxes } from './supplies';
 
-const boxes = [...(level.colliders.boxes as [number, number, number, number, number][]), ...supplyBoxes];
-const circles = level.colliders.circles as [number, number, number, number][];
+let boxes: [number, number, number, number, number][] = [], circles: [number, number, number, number][] = [];
+perLevel(() => { boxes = [...level.colliders.boxes, ...supplyBoxes]; circles = level.colliders.circles; });
 export const STEP = 0.36;
 
 /** Highest standable surface under a body at (x,z) whose feet are at y. */

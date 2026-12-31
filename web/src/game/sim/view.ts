@@ -1,14 +1,15 @@
 import { cameraInside, rig, spring } from '../../story/sim/camera';
 import type { Box, Circle, Map2D } from '../../story/sim/place';
-import level from '../world/level.json';
+import { level, perLevel } from './level';
 import { rayCylinder, rayWorld } from './collision';
 import { EYE, direction } from './player';
 
-/** The castle as the story's camera sees it. Its circles have no height there, so barrels and wells are left out. */
-export const ARENA: Map2D = {
-  boxes: level.colliders.boxes as Box[], circles: (level.colliders.circles as Circle[]).filter((c) => c[3] > 1.5),
-  bounds: { x0: -23, z0: -23, x1: 23, z1: 25 },
-};
+/** The arena as the story's camera sees it. Its circles have no height there, so barrels and wells are left out. */
+export const ARENA: Map2D = { boxes: [], circles: [], bounds: { x0: 0, z0: 0, x1: 0, z1: 0 } };
+perLevel(() => {
+  const h = level.half; ARENA.boxes = level.colliders.boxes as Box[]; ARENA.circles = (level.colliders.circles as Circle[]).filter((c) => c[3] > 1.5);
+  ARENA.bounds = { x0: -h, z0: -h, x1: h, z1: h + 2 };
+});
 type V3 = [number, number, number];
 interface Stand { x: number; y: number; z: number; eye: number }
 

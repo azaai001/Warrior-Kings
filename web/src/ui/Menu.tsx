@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { MATCH_SERVER, play } from '@/game/client/runtime';
 import { useGame } from '@/game/client/store';
 import { MODES, MODE_IDS, type ModeId } from '@/game/sim/modes';
+import { MAPS, OPEN_MAPS } from '@/game/sim/level';
 import { levelProgress } from '@/game/sim/progression';
 import { WEAPONS } from '@/game/sim/weapons';
 import { cloud, type LeaderRow } from '@/lib/cloud';
@@ -42,7 +43,7 @@ export function Menu() {
         </div>
       </header>
       {error && <p role="alert" className="mx-[max(1.5rem,var(--safe-left))] flex items-center justify-between gap-4 bg-theirs px-4 py-2 font-bold text-night">{error}<button onClick={() => set({ error: null })} className="min-h-11 shrink-0 underline underline-offset-4">Dismiss</button></p>}
-      {playing ? <Play armoury={() => setTab('Armoury')} loading={ready ? null : <div className="mt-3 max-w-sm" role="status"><div className="mb-1">{loaded < 1 ? `Loading the outpost, ${Math.round(loaded * 100)}%` : 'Opening the gate'}</div><div className="h-1.5 bg-frost/25"><div className="h-full bg-ember transition-[width]" style={{ width: `${loaded * 100}%` }} /></div></div>} />
+      {playing ? <Play armoury={() => setTab('Armoury')} loading={ready ? null : <div className="mt-3 max-w-sm" role="status"><div className="mb-1">{loaded < 1 ? `Loading, ${Math.round(loaded * 100)}%` : 'Opening the gate'}</div><div className="h-1.5 bg-frost/25"><div className="h-full bg-ember transition-[width]" style={{ width: `${loaded * 100}%` }} /></div></div>} />
         : tab === 'Market' ? <div className="relative min-h-0 flex-1"><Market onBack={() => setTab('Play')} /></div> : <section className={`${EDGE} min-h-0 flex-1 overflow-y-auto pt-5 pb-10`}><div className="max-w-2xl">{tab === 'Armoury' ? <Armoury /> : tab === 'Record' ? <Record /> : <SettingsPanel />}</div></section>}
     </main>
   );
@@ -50,9 +51,9 @@ export function Menu() {
 
 const KEYS = [['WASD', 'Move'], ['Shift', 'Sprint'], ['C', 'Crouch, take cover'], ['V', 'See through your own eyes'], ['Space', 'Jump'], ['Left mouse', 'Fire'], ['Right mouse', 'Aim'], ['R', 'Reload'], ['G', 'Throw a grenade'], ['1, 2 or wheel', 'Switch weapon'], ['F', 'Plant or defuse'], ['Tab', 'Scores'], ['M or Esc', 'Menu']];
 
-/** The chosen mode is spelled out over the outpost; choosing and starting stay in one row at the foot of the screen, always in view. */
+/** The chosen mode is spelled out over the map; choosing and starting stay in one row at the foot of the screen, always in view. */
 function Play({ armoury, loading }: { armoury: () => void; loading: ReactNode }) {
-  const { mode, set, ready, screen, loadout } = useGame(), busy = !ready || screen === 'joining', m = MODES[mode];
+  const { mode, map, set, ready, screen, loadout } = useGame(), busy = !ready || screen === 'joining', m = MODES[mode];
   return (
     <>
       <div className={`${EDGE} flex min-h-0 flex-1 overflow-y-auto`}>
@@ -60,7 +61,8 @@ function Play({ armoury, loading }: { armoury: () => void; loading: ReactNode })
           <div>
             <h2 className="font-display text-[clamp(2.1rem,5.9cqw,4.5rem)] leading-none text-balance">{m.name}</h2>
             <p className="mt-2 text-lg md:text-xl short:mt-1.5 short:text-lg">{m.blurb}</p>
-            <p className="mt-2 max-w-xl text-ash short:hidden">They burned Benin City and carried its bronzes away. Now British soldiers hold an outpost on Benin’s red earth, with bronzes on its walls, and the warriors are through the gate. This battle is imagined. The burning, in 1897, was real.</p>
+            {OPEN_MAPS.length > 1 && <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 short:mt-1"><div role="radiogroup" aria-label="Where to fight" className="flex">{OPEN_MAPS.map((id) => <button key={id} role="radio" aria-checked={id === map} disabled={screen === 'joining'} onClick={() => set({ map: id, error: null })} className={`min-h-11 border-2 px-3 font-bold not-first:-ml-0.5 sm:px-4 ${id === map ? 'z-1 border-frost bg-frost text-night' : 'border-ash bg-night/60 hover:border-frost'}`}>{MAPS[id].name}</button>)}</div>{MATCH_SERVER && map !== 'outpost' && <span className="text-ash">Against bots only. Online matches are at the Outpost.</span>}</div>}
+            <p className="mt-2 max-w-xl text-ash short:hidden">{MAPS[map].about}</p>
             <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 short:mt-0"><span><span className="text-ash">You carry</span> <b>{WEAPONS[loadout.primary.id].name}</b> <span className="text-ash">and</span> <b>{WEAPONS[loadout.secondary.id].name}</b></span><button onClick={armoury} className="min-h-11 border-2 border-ash bg-night/60 px-4 font-bold hover:border-frost short:border-0 short:bg-transparent short:px-1 short:underline short:underline-offset-4">Change</button></p>
             {MATCH_SERVER && <Friends busy={busy} mode={mode} />}
             {loading}

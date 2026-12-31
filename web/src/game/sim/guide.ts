@@ -1,4 +1,4 @@
-import level from '../world/level.json';
+import { level } from './level';
 import { POINT_NAMES } from './herald';
 import { MODES, PHASE, type ModeId, type Phase, type Team } from './modes';
 import { findPath } from './nav';
@@ -24,7 +24,7 @@ export function goalFor(mode: ModeId, s: State, me: { x: number; z: number; team
     const [id, [x, z]] = (Object.entries(level.sites) as [string, number[]][]).reduce((a, b) => (far(b[1][0], b[1][1]) < far(a[1][0], a[1][1]) ? b : a));
     return { at: [x, z], label: `${attack ? 'Plant at' : 'Defend'} ${id}`, id, foe: false };
   }
-  return heard ? { at: heard, label: 'Gunfire', id: null, foe: true } : far(0, 0) > 8 ? { at: [0, 0], label: 'Outpost yard', id: null, foe: false } : null;
+  return heard ? { at: heard, label: 'Gunfire', id: null, foe: true } : far(0, 0) > 8 ? { at: [0, 0], label: level.middle, id: null, foe: false } : null;
 }
 
 /** The walk there, with the corners of the grid rounded off. Starts at the player. */

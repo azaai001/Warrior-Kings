@@ -1,6 +1,6 @@
 import { GRENADE, blastAt, roll, toss, type Bomb } from './grenade';
 import { ARMOUR, SUPPLIES, SUPPLY, type SupplyKind } from './supplies';
-import level from '../world/level.json';
+import { level } from './level';
 import { raySphere, rayCylinder, rayWorld } from './collision';
 import { FULL_HP, MODES, PHASE, REGEN, type ModeId, type Phase, type Team } from './modes';
 import { botThink, newBrain, type Brain } from './bots';

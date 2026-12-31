@@ -8,7 +8,7 @@ export const globals = { uTime: { value: 0 } };
 export const FOG = new THREE.Color('#d9cdb9');
 export const TORCH = new THREE.Color(1.0, 0.42, 0.13);
 
-const NOISE = /* glsl */ `
+export const NOISE = /* glsl */ `
 float wkHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float wkNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(wkHash(i), wkHash(i+vec2(1,0)), f.x), mix(wkHash(i+vec2(0,1)), wkHash(i+vec2(1,1)), f.x), f.y); }

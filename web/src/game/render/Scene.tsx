@@ -1,6 +1,6 @@
 'use client';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Models, lookFor, type Look } from '../character/models';
 import { Rig } from '../character/rig';
@@ -34,7 +34,8 @@ import { Supplies, breastplate } from './supplies';
 import { bannerCloth, currentLook, dropBanner } from '@/economy/dress';
 import { cosmeticKey, useEconomy } from '@/economy/store';
 import { TICK } from '../sim/player';
-import level from '../world/level.json';
+import { level, mapId, openMap } from '../sim/level';
+import { loadPlace, type World } from './place';
 
 /** Hot, hazy daylight, before the player's brightness setting. */
 export const EXPOSURE = 1.12;
@@ -46,7 +47,8 @@ const AHEAD = new THREE.Vector3();
 export function Scene({ assets }: { assets: Assets }) {
   const { gl, scene, camera, size } = useThree();
   const quality = useGame((s) => s.settings.quality);
-  const world = useMemo(() => buildWorld(assets), [assets]);
+  const outpost = useMemo<World>(() => buildWorld(assets), [assets]), map = useGame((s) => s.map);
+  const [world, setWorld] = useState(outpost);
   const kit = useMemo(() => ({ parts: weaponParts(assets), models: new Models(assets) }), [assets]);
   const sun = useMemo(() => skyLight(quality === 'high' ? 2048 : quality === 'medium' ? 1536 : 1024), [quality]);
   const motes = useMemo(() => dust(quality === 'high' ? 900 : quality === 'medium' ? 500 : 200), [quality]);
@@ -62,6 +64,17 @@ export function Scene({ assets }: { assets: Assets }) {
     return () => { l.group.removeFromParent(); l.trail.root.removeFromParent(); l.stopWarm(); };
   }, [assets, scene, camera]);
 
+  const warmed = useRef<World | null>(null); // the last world whose shaders are ready
+  // Another map is fetched when it is picked. The rules change to it only once it can be seen.
+  useEffect(() => {
+    let on = true; const g = useGame.getState();
+    const show = (w: World) => { live.current.crates?.dispose(); live.current.crates = null; openMap(map); setWorld(w); if (warmed.current === w) g.set({ ready: true }); };
+    if (map === 'outpost') { show(outpost); return; }
+    g.set({ ready: false });
+    loadPlace(map, assets, gl).then((w) => { if (on) show(w); }).catch((e) => { console.error(e); if (on) g.set({ map: 'outpost', error: 'That map could not be loaded. Check your connection and pick it again.' }); });
+    return () => { on = false; };
+  }, [map, outpost, assets, gl]);
+
   // Compile every shader up front so the first shot does not hitch.
   useEffect(() => {
     let on = true;
@@ -69,9 +82,9 @@ export function Scene({ assets }: { assets: Assets }) {
     const cast: [Look, 'foe' | 'mate' | 'self'][] = [['asoro', 'self'], ['warrior', 'mate'], ['warrior', 'foe'], ['soldierA', 'foe'], ['soldierB', 'foe'], ['officer', 'foe']];
     const rigs = cast.map(([look, side]) => new Rig(kit.models.fighter(look, 0, side), kit.parts)), fx = new Fx(kit.parts, true, []), crates = new Supplies();
     warm.add(crates.root, ...rigs.map((r) => r.root), fx.root); warm.position.y = -50; scene.add(warm);
-    gl.compileAsync(scene, camera).catch(() => {}).finally(() => { warm.removeFromParent(); if (on) useGame.getState().set({ ready: true }); });
+    gl.compileAsync(scene, camera).catch(() => {}).finally(() => { warm.removeFromParent(); if (on) { warmed.current = world; useGame.getState().set({ ready: true }); } });
     return () => { on = false; };
-  }, [gl, scene, camera, kit]);
+  }, [gl, scene, camera, kit, world]);
 
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.1), g = useGame.getState(), l = live.current, s = rt.session, input = rt.input, cam = camera as THREE.PerspectiveCamera;
@@ -82,7 +95,7 @@ export function Scene({ assets }: { assets: Assets }) {
     if (!s || !input) sound.mood(1, 0);
     if (!s || !input) { // menu: a slow drift across the yard towards the keep
       const t = globals.uTime.value * 0.035;
-      cam.position.set(Math.sin(t) * 6.5 + 1, 2.5 + Math.sin(t * 1.7) * 0.5, 15.5 + Math.cos(t * 0.8) * 1.6); cam.lookAt(Math.sin(t * 0.6) * 1.5, 4.7, -14);
+      if (mapId === 'outpost') cam.position.set(Math.sin(t) * 6.5 + 1, 2.5 + Math.sin(t * 1.7) * 0.5, 15.5 + Math.cos(t * 0.8) * 1.6); else cam.position.set(Math.sin(t) * 2.6, 2.7 + Math.sin(t * 1.7) * 0.4, 9.8 + Math.cos(t * 0.8) * 0.9); cam.lookAt(Math.sin(t * 0.6) * 1.5, mapId === 'castle' ? 6.6 : 4.7, -14);
       const look = (window as { wk?: { look?: number[] } }).wk?.look; if (look) { cam.position.set(look[0], look[1], look[2]); cam.lookAt(look[3], look[4], look[5]); } // `?debug` only: a fixed view for pictures
       fov(cam, look ? 68 : 52); aimSun(sun, look?.[3] ?? 0, look?.[5] ?? 2); torches.update(cam.position.x, cam.position.z - 8, globals.uTime.value);
       return;
@@ -327,7 +340,7 @@ export function Scene({ assets }: { assets: Assets }) {
   );
 }
 
-const pointsOf = () => level.points as unknown as Record<string, [number, number]>;
+const pointsOf = () => level.points;
 
 function fov(cam: THREE.PerspectiveCamera, v: number) { if (Math.abs(cam.fov - v) > 0.01) { cam.fov = v; cam.updateProjectionMatrix(); } }
 

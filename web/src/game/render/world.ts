@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FLAG, FLAG_SHAPE } from '@/lib/flag';
-import level from '../world/level.json';
+import outpost from '../world/level.json';
+import { level, type Level } from '../sim/level';
 import type { Assets, ModelName } from './assets';
 import { buildOutpost } from './outpost';
 import { FOG, TORCH, globals, worldMaterials } from './materials';
@@ -17,14 +18,14 @@ export function buildWorld(assets: Assets): { root: THREE.Group; update(t: numbe
     root.add(m);
   });
   props(assets, root);
-  const post = buildOutpost(); root.add(outside(), sky(assets.sky), flames(), post.root, ...banners());
+  const post = buildOutpost(); root.add(outside(), sky(assets.sky), flames(outpost.torches), post.root, ...banners());
   root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
   return { root, update: post.update };
 }
 
 function props(assets: Assets, root: THREE.Group) {
-  const by = new Map<ModelName, (typeof level.props)[number][]>();
-  for (const p of level.props) by.set(p.model as ModelName, [...(by.get(p.model as ModelName) ?? []), p]);
+  const by = new Map<ModelName, (typeof outpost.props)[number][]>();
+  for (const p of outpost.props) by.set(p.model as ModelName, [...(by.get(p.model as ModelName) ?? []), p]);
   const at = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   for (const [name, list] of by) {
     const src = assets.models[name];
@@ -46,12 +47,12 @@ function props(assets: Assets, root: THREE.Group) {
 }
 
 /** Red savanna and low hills beyond the walls, deep in dust. */
-function outside() {
+export function outside(land = '#b98a5a', hills: readonly [string, string] = ['#b7ab93', '#c2b8a6'], from = 25) {
   const g = new THREE.Group();
-  const field = new THREE.Mesh(new THREE.RingGeometry(25, 340, 48, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#b98a5a', roughness: 1 }));
+  const field = new THREE.Mesh(new THREE.RingGeometry(from, 340, 48, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: land, roughness: 1 }));
   field.position.y = -0.15;
   g.add(field);
-  for (const [r, h, col, seed] of [[240, 15, '#b7ab93', 1], [320, 30, '#c2b8a6', 5]] as const) {
+  for (const [r, h, col, seed] of [[240, 15, hills[0], 1], [320, 30, hills[1], 5]] as const) {
     const seg = 160, pos: number[] = [], idx: number[] = [];
     for (let i = 0; i <= seg; i++) {
       const a = (i / seg) * Math.PI * 2, y = h * (0.5 + 0.26 * Math.sin(a * 5 + seed) + 0.14 * Math.sin(a * 13 + seed * 3) + 0.05 * Math.sin(a * 37 + seed));
@@ -69,7 +70,7 @@ function outside() {
 }
 
 /** A hot, dusty sky: pale at the foot, thin blue overhead, with a trace of the cloud picture in it. */
-function sky(map: THREE.Texture) {
+export function sky(map: THREE.Texture) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(420, 40, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms: { map: { value: map }, fog: { value: FOG }, uTime: globals.uTime },
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -84,11 +85,11 @@ function sky(map: THREE.Texture) {
   return m;
 }
 
-function flames() {
+export function flames(torches: Level['torches']) {
   const g = new THREE.InstancedBufferGeometry(), base = new THREE.PlaneGeometry(1, 1.6);
   g.index = base.index; g.setAttribute('position', base.attributes.position); g.setAttribute('uv', base.attributes.uv);
-  g.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(level.torches.flatMap((t) => [...t.p, 0.36 + t.power * 0.2])), 4));
-  g.instanceCount = level.torches.length;
+  g.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(torches.flatMap((t) => [...t.p, 0.36 + t.power * 0.2])), 4));
+  g.instanceCount = torches.length;
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: globals.uTime },
     vertexShader: `attribute vec4 at; varying vec2 v; varying float s;

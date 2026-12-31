@@ -11,6 +11,7 @@
     "assets:fetch": "node scripts/fetch-assets.mjs",
     "assets:models": "node scripts/models/build.mjs",
     "assets:guns": "node scripts/models/armoury.mjs",
+    "assets:places": "node scripts/models/places.mjs",
     "assets:story": "node scripts/build-benin.mjs",
     "assets:castle": "node scripts/build-castle.mjs",
     "assets:music": "${VOICE_PYTHON:-python3} scripts/music/theme.py",
