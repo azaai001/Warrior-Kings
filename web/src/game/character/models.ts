@@ -17,7 +17,7 @@ const TINTS = ['#d2cac4', '#b9b4b8', '#dcc4a8', '#c4b0a0', '#a8a4a0'];
 
 type Joints = Record<Bone, THREE.Vector3>; type P3 = [number, number, number];
 /** How the arena's poses fit a body: where its joints are, the length of its limbs, what brings each part from its bind pose to hang straight down, and where each closed hand holds, from its wrist. */
-export interface Frame { joints: Joints; inverses: THREE.Matrix4[]; arm: [number, number]; leg: [number, number]; hips: number; ankle: number; apart: number; /** The aiming eye, from the head's joint. */ eye: THREE.Vector3; hold: { handL: THREE.Vector3; handR: THREE.Vector3 } }
+export interface Frame { joints: Joints; inverses: THREE.Matrix4[]; arm: [number, number]; leg: [number, number]; hips: number; ankle: number; apart: number; /** The aiming eye, from the head's joint. */ eye: THREE.Vector3; hold: { handL: THREE.Vector3; handR: THREE.Vector3 }; /** Hinges of loose cloth, from belt to hem: in front, then behind. Each but the last is one more bone, after the usual ones. */ drape?: THREE.Vector3[][] }
 export interface FighterModel { near: THREE.BufferGeometry; far: THREE.BufferGeometry; materials: THREE.Material[]; frame: Frame }
 
 /** The arena's bones, and the joint of the story's skeleton that each one turns about. */
@@ -71,8 +71,8 @@ export class Models {
   private shape(look: Look) {
     const old = this.cut.get(look); if (old) return old;
     if (look === 'champion') { // comes already cut to the arena's bones, from scripts/models/champion.py
-      const { geometry, frame: { joints, hold, eye } } = this.assets.champion!, v = (a: P3) => new THREE.Vector3(...a), near = fit(geometry, BONES.map((_, i) => i), [1, 1]); near.addGroup(0, near.index!.count, 0);
-      const model = { near, far: lighter(near), frame: frameOf(Object.fromEntries(BONES.map((b) => [b, v(joints[b])])) as Joints, { handL: v(hold.handL), handR: v(hold.handR) }, v(eye), 1), slots: [0] }; this.cut.set(look, model); return model;
+      const { geometry, frame: { joints, hold, eye, drape } } = this.assets.champion!, v = (a: P3) => new THREE.Vector3(...a), near = fit(geometry, Array.from({ length: BONES.length + 6 }, (_, i) => i), [1, 1]); near.addGroup(0, near.index!.count, 0);
+      const model = { near, far: lighter(near), frame: { ...frameOf(Object.fromEntries(BONES.map((b) => [b, v(joints[b])])) as Joints, { handL: v(hold.handL), handR: v(hold.handR) }, v(eye), 1), drape: drape?.map((c) => c.map(v)) }, slots: [0] }; this.cut.set(look, model); return model;
     }
     const o = OUTFITS[look], scale: [number, number] = o?.scale ?? [1, 1], [w, h] = scale, joint = (n: string) => new THREE.Vector3().setFromMatrixPosition(this.body.skeleton.boneInverses[this.bones.indexOf(n)].clone().invert());
     // Slot 0 is the armoured body or the head; the rest are the tailor's stuffs.

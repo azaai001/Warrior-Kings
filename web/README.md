@@ -171,7 +171,7 @@ The M4 (with its recorded reload) and the rifle scope (by powers28) are bought t
 
 The Marksman Rifle is `scripts/models/sm_rifle.fbx`, fitted by `npm run assets:rifle` (`armoury_dmr*`). Its picture did not come with it, so the script bakes its
 steel and sand-coloured polymer. The champion, one in three of Benin's fighters who are not the player, is a gladiator fitted by `npm run assets:champion` (`champion.glb`, `champion_*`);
-his clay skin is made brown there. Both are ignored by git until their licences are known, and must be on the computer that builds the live site. Without them
+his clay skin is made brown there. The game may use both but not share the files, so they are ignored by git, and must be on the computer that builds the live site. Without them
 the rifle is drawn as the older repeater and the champion as a warrior.
 
 ### Acted motions
@@ -179,7 +179,7 @@ the rifle is drawn as the older repeater and the champion as a warrior.
 `npm run assets:moves` (needs Blender 4.5) takes the falls, cheers and ways of standing about from two packs in `scripts/models`, Combat Essentials (`combat_essentials*.zip`)
 and Basic Motions (`animation_pack_basic*.unitypackage`), and writes `public/assets/models/moves.bin`. In the arena the fallen pitch forward or go down on their knees, and
 when a round is decided the winners cheer and the losers hang their heads; in the story people fall the same way, and townsfolk talk with their hands, fold their arms and
-call out their wares. It is drawing only: `src/game/character/motion.ts` plays it, and neither simulation knows of it. The packs came without a licence, so they and the file
+call out their wares. It is drawing only: `src/game/character/motion.ts` plays it, and neither simulation knows of it. The game may use the packs but not share them, so they and the file
 are ignored by git, and must be on the computer that builds the live site. Without the file the dead topple stiffly and nobody cheers.
 
 ### Fab packs for the maps

@@ -3,7 +3,7 @@ import type { Bone } from '../character/skeleton';
 
 type P3 = [number, number, number];
 /** The gladiator who fights among Benin's warriors, fitted by scripts/models/champion.mjs: its shape on the arena's bones, and where its joints, fists and right eye are. */
-export interface Champion { geometry: THREE.BufferGeometry; frame: { joints: Record<Bone, P3>; hold: Record<'handL' | 'handR', P3>; eye: P3 }; material: THREE.MeshStandardMaterial }
+export interface Champion { geometry: THREE.BufferGeometry; frame: { joints: Record<Bone, P3>; hold: Record<'handL' | 'handR', P3>; eye: P3; /** The hinges of the cloths at his belt, from belt to hem: the one in front, then the one behind. */ drape?: P3[][] }; material: THREE.MeshStandardMaterial }
 
 /** The file cannot be shared, so a copy of this project may lack it; then there is none, and the story's warrior takes the place. */
 export async function loadChampion(load: (url: string) => Promise<{ scene: THREE.Object3D }>, picture: (url: string) => Promise<THREE.Texture>): Promise<Champion | null> {

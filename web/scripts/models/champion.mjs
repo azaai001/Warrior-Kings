@@ -1,7 +1,7 @@
 /**
  * npm run assets:champion - fits the gladiator to the arena: public/assets/models/champion.glb and champion_* pictures.
  * Reads the pack from scripts/models: glad*.zip, or the unfinished browser download it first came as, which holds the body and all but a few small pictures.
- * Its licence did not come with it and this repository is public, so neither the pack nor the results are committed. Without them every fighter of Benin is
+ * The game may use it but not share the files, and this repository is public, so neither the pack nor the results are committed. Without them every fighter of Benin is
  * the story's warrior.
  */
 import { spawnSync } from 'node:child_process';

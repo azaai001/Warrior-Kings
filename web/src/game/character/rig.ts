@@ -57,13 +57,34 @@ export class Rig {
     for (const [mid, end, [a, b]] of [['foreL', 'handL', model.frame.arm], ['foreR', 'handR', model.frame.arm], ['shinL', 'footL', model.frame.leg], ['shinR', 'footR', model.frame.leg]] as const) { this.bones[mid].position.set(0, -a, 0); this.bones[end].position.set(0, -b, 0); } // limbs hang straight, whatever the bind pose
     this.mesh.add(this.bones.hips);
     this.mesh.updateMatrixWorld(true);
-    this.mesh.bind(new THREE.Skeleton(BONES.map((b) => this.bones[b]), model.frame.inverses), new THREE.Matrix4());
+    const all = BONES.map((b) => this.bones[b]), inverses = [...model.frame.inverses];
+    model.frame.drape?.forEach((c, i) => { // loose cloth: a chain of bones from the hips
+      let from: THREE.Object3D = this.bones.hips, at = model.frame.joints.hips; const bones = c.slice(0, -1).map((h) => { const b = new THREE.Bone(); b.position.copy(h).sub(at); from.add(b); from = b; at = h; all.push(b); inverses.push(new THREE.Matrix4().makeTranslation(-h.x, -h.y, -h.z)); return b; });
+      this.drapes.push({ bones, start: c[0].clone().sub(model.frame.joints.hips), long: bones.map((_, k) => c[k].distanceTo(c[k + 1])), side: i ? -1 : 1, now: bones.map(() => 0), speed: bones.map(() => 0) });
+    });
+    this.mesh.bind(new THREE.Skeleton(all, inverses), new THREE.Matrix4());
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     // One generous bound: skinned bounds would otherwise be recomputed from every vertex.
     this.mesh.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 1.6);
     this.root.add(this.mesh);
   }
 
+  private drapes: { bones: THREE.Bone[]; start: THREE.Vector3; long: number[]; side: 1 | -1; now: number[]; speed: number[] }[] = [];
+  /** Cloth hangs straight down, unless a leg on its side of the body holds it off or it reaches the ground, where it lies. It swings to rest. Angles are about the hips, forward from their own down. */
+  private drape(dt: number, ground: number) {
+    const { rot, root } = this, hips = q1.copy(root.quaternion).multiply(rot.hips), down = t1.set(0, -1, 0).applyQuaternion(q2.copy(hips).invert()), flat = Math.hypot(down.y, down.z), fall = flat > 0.25 ? Math.atan2(down.z, -down.y) : 0;
+    const own = q2.copy(rot.hips).invert(), bend = (b: Bone) => { t2.set(0, -1, 0).applyQuaternion(rot[b]).applyQuaternion(own); return Math.atan2(t2.z, -t2.y); }, thighs = [bend('thighL'), bend('thighR')], shins = [bend('shinL'), bend('shinR')];
+    const ax = t3.set(0, -1, 0).applyQuaternion(hips).y, az = t4.set(0, 0, 1).applyQuaternion(hips).y, trail = clamp(this.vz * 0.05, -0.2, 0.35); // how much a step down or forward along the hips takes one down in the world
+    for (const d of this.drapes) {
+      root.updateMatrix(); let y = t2.copy(d.start).applyQuaternion(rot.hips).add(this.pos.hips).applyMatrix4(root.matrix).y - ground, before = 0;
+      d.bones.forEach((b, k) => {
+        const legs = k < 2 ? thighs : shins, leg = clamp(d.side > 0 ? Math.max(...legs) : Math.min(...legs), -1.9, 1.9), off = (a: number) => (d.side > 0 ? Math.max(a, leg) : Math.min(a, leg));
+        d.speed[k] += ((off(fall - trail) - d.now[k]) * 170 - d.speed[k] * 15) * dt; let a = off(d.now[k] + d.speed[k] * dt); const drop = (v: number) => (ax * Math.cos(v) + az * Math.sin(v)) * d.long[k];
+        if (y + drop(a) < 0.03) for (let i = 1; i <= 36; i++) { const out = a + d.side * i * 0.09, back = a - d.side * i * 0.09, way = drop(out) > drop(back) ? 0.09 : -0.09; let clear = a + d.side * way * i, under = clear - d.side * way; if (y + drop(clear) < 0.03 && i < 36) continue; for (let n = 0; n < 8; n++) { const half = (clear + under) / 2; if (y + drop(half) >= 0.03) clear = half; else under = half; } a = clear; d.speed[k] = 0; break; } // just touching
+        d.now[k] = a; b.quaternion.setFromAxisAngle(t2.set(1, 0, 0), before - a); y += drop(a); before = a;
+      });
+    }
+  }
   /** Fix something modelled in the body's own space to a bone. */
   pin(o: THREE.Object3D, b: Bone) { const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(this.model.frame.inverses[BONES.indexOf(b)]); g.add(o); this.bones[b].add(g); }
   /** Puts on what `make` gives, or takes it off. Hidden from the wearer's own eyes, where it would fill the picture. */
@@ -372,6 +393,7 @@ export class Rig {
       this.root.position.x -= Math.sin(heading) * 0.55 * k * this.fall; this.root.position.z -= Math.cos(heading) * 0.55 * k * this.fall;
     }
     if (p.alive) { this.loose = null; g.visible = true; } else if (this.loose || this.fallen > 0.28) this.letFall(dt, p.y);
+    if (this.drapes.length) this.drape(dt, p.y);
   }
 
   dispose() { this.mesh.skeleton.dispose(); this.root.removeFromParent(); }

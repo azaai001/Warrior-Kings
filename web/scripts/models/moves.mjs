@@ -1,6 +1,6 @@
 /**
  * npm run assets:moves - the acted motions: falls, cheers, grief, and how people stand about. Writes public/assets/models/moves.bin.
- * Reads combat_essentials*.zip and animation_pack_basic*.unitypackage from scripts/models. No licence came with either and this repository is public, so
+ * Reads combat_essentials*.zip and animation_pack_basic*.unitypackage from scripts/models. The game may use them but not share the files, and this repository is public, so
  * neither the packs nor the result is committed. Without the file everyone moves as the code alone bends them.
  *
  * The file: the length of a header, the header, then for every frame sixteen turns (x y z w) and how far the hips have gone (x z, to 4 m), as 16-bit numbers.
