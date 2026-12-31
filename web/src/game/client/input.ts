@@ -75,8 +75,9 @@ export class Input {
   latch(b: number) { this.latched |= b; if (b & (Btn.jump | Btn.sprint)) this.duck = false; if (b & Btn.slot1) this.slot = 1; if (b & Btn.slot2) this.slot = 2; }
   swap() { this.latch(this.slot === 1 ? Btn.slot2 : Btn.slot1); }
 
-  look(dx: number, dy: number) {
-    const { sensitivity, invertY } = useGame.getState().settings, k = (0.0021 * sensitivity) / this.zoom;
+  /** `speed` is the mouse's unless a finger does the turning. */
+  look(dx: number, dy: number, speed = useGame.getState().settings.sensitivity) {
+    const { invertY } = useGame.getState().settings, k = (0.0021 * speed) / this.zoom;
     this.yaw -= dx * k;
     this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * k * (invertY ? -1 : 1)));
     const down = dy * k * (invertY ? -1 : 1); if (down > 0) this.recoil.pull(down);

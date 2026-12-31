@@ -3,11 +3,12 @@ import { persist, useGame, type Quality, type Settings } from '@/game/client/sto
 import { sound } from '@/game/client/audio';
 import { tune } from './theme';
 import { cloud } from '@/lib/cloud';
+import { isTouch } from '@/lib/mobile';
 
 export function SettingsPanel() {
   const { settings: s, set, account } = useGame();
   const change = (p: Partial<Settings>) => { set({ settings: { ...s, ...p } }); if (p.volume !== undefined) sound.volume(p.volume); if (p.music !== undefined) tune(); if (p.voice !== undefined) sound.speaking(p.voice); persist(); };
-  const range = (label: string, k: 'volume' | 'music' | 'voice' | 'sensitivity' | 'fov' | 'brightness', min: number, max: number, step: number, show: (v: number) => string) => (
+  const range = (label: string, k: 'volume' | 'music' | 'voice' | 'sensitivity' | 'touchLook' | 'fov' | 'brightness', min: number, max: number, step: number, show: (v: number) => string) => (
     <label className="grid grid-cols-[9rem_1fr_3.5rem] items-center gap-4"><span>{label}</span><input type="range" min={min} max={max} step={step} value={s[k]} onChange={(e) => change({ [k]: Number(e.target.value) })} /><span className="text-right text-ash tabular-nums">{show(s[k])}</span></label>
   );
   return (
@@ -16,7 +17,7 @@ export function SettingsPanel() {
       <label className="grid grid-cols-[9rem_1fr] items-center gap-4"><span>Graphics</span><select value={s.quality} onChange={(e) => change({ quality: e.target.value as Quality })} className="border border-frost/30 bg-slate px-3 py-2"><option value="low">Low: older laptops and phones</option><option value="medium">Medium</option><option value="high">High: dedicated graphics card</option></select></label>
       <label className="grid grid-cols-[9rem_1fr] items-center gap-4"><span>View in the arena</span><select value={s.view} onChange={(e) => change({ view: e.target.value as Settings['view'] })} className="border border-frost/30 bg-slate px-3 py-2"><option value="third">Over the shoulder</option><option value="first">Through your own eyes</option></select></label>
       {range('Brightness', 'brightness', 0.6, 2, 0.05, (v) => `${Math.round(v * 100)}%`)}
-      {range('Mouse sensitivity', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2))}
+      {isTouch() ? range('Touch look speed', 'touchLook', 0.2, 3, 0.05, (v) => v.toFixed(2)) : range('Mouse sensitivity', 'sensitivity', 0.2, 3, 0.05, (v) => v.toFixed(2))}
       {range('Field of view', 'fov', 60, 100, 1, (v) => `${Math.round(62 + (v - 78) / 2)}°`)}
       {range('Volume', 'volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`)}
       {range('Music', 'music', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`)}

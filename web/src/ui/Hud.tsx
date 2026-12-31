@@ -1,12 +1,11 @@
 'use client';
-import { at } from '@/lib/mobile';
-import { useReducer, useRef, useState, useSyncExternalStore, type PointerEvent as PE } from 'react';
+import { useReducer, useState, useSyncExternalStore } from 'react';
 import { quit, rt } from '@/game/client/runtime';
 import { useGame, type Hud as H } from '@/game/client/store';
 import { live2d } from '@/game/render/Scene';
 import { FULL_HP, MODES, PHASE, TEAM_NAMES } from '@/game/sim/modes';
 import { Btn } from '@/game/sim/player';
-import { Icon, Key, useLook } from './Keys';
+import { Icon, Key, Stick, useLook } from './Keys';
 import { Purse, RewardFlash, RewardSummary } from './Purse';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -168,23 +167,19 @@ function Board({ over, h }: { over: boolean; h: H }) {
 
 /** Left thumb walks, right thumb looks, also while it holds Fire. */
 function Touch({ h }: { h: H }) {
-  const stick = useRef<{ id: number; x: number; y: number } | null>(null), knob = useRef<HTMLDivElement>(null), look = useLook((x, y) => rt.input?.look(x, y)), [, redraw] = useReducer((n: number) => n + 1, 0);
+  const look = useLook((x, y) => rt.input?.look(x, y, useGame.getState().settings.touchLook)), [, redraw] = useReducer((n: number) => n + 1, 0);
   const set = (bits: number, on: boolean) => { if (rt.input) rt.input.touch.b = on ? rt.input.touch.b | bits : rt.input.touch.b & ~bits; };
   const hold = (bits: number) => ({ look, press: () => { rt.input?.latch(bits); set(bits, true); }, release: () => set(bits, false) }), tap = (bits: number) => ({ look, press: () => rt.input?.latch(bits) });
   const toggle = (bits: number) => ({ look, on: !!((rt.input?.touch.b ?? 0) & bits), press: () => { set(bits, !((rt.input?.touch.b ?? 0) & bits)); redraw(); } });
-  const move = (e: PE) => {
-    const s = stick.current, i = rt.input; if (!s || s.id !== e.pointerId || !i) return;
-    const p = at(e), dx = Math.max(-1, Math.min(1, (p.x - s.x) / 55)), dy = Math.max(-1, Math.min(1, (p.y - s.y) / 55));
-    i.touch.mx = dx; i.touch.mz = -dy; if (dy < -0.92) i.touch.b |= Btn.sprint; else i.touch.b &= ~Btn.sprint;
-    if (knob.current) knob.current.style.transform = `translate(${dx * 38}px, ${dy * 38}px)`;
+  const walk = (x: number, y: number) => {
+    const i = rt.input; if (!i) return;
+    i.touch.mx = Math.max(-1, Math.min(1, x)); i.touch.mz = Math.max(-1, Math.min(1, -y)); set(Btn.sprint, y < -0.92);
   };
-  const drop = () => { stick.current = null; if (rt.input) { rt.input.touch.mx = rt.input.touch.mz = 0; rt.input.touch.b &= ~Btn.sprint; } if (knob.current) knob.current.style.transform = ''; };
+  const stop = () => { if (rt.input) rt.input.touch.mx = rt.input.touch.mz = 0; set(Btn.sprint, false); };
   return (
     <div className="controls arena" onContextMenu={(e) => e.preventDefault()}>
       <div className="pointer-events-auto absolute inset-y-0 right-0 w-1/2 touch-none" onPointerDown={look.down} onPointerMove={look.move} onPointerUp={(e) => look.up(e.pointerId)} onPointerCancel={(e) => look.up(e.pointerId)} />
-      <div className="pointer-events-auto absolute bottom-0 left-0 h-3/5 w-2/5 touch-none" onPointerDown={(e) => { stick.current = { id: e.pointerId, ...at(e) }; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}>
-        <div className="absolute bottom-10 left-10 grid size-28 place-items-center rounded-full border-2 border-frost/60 bg-night/40"><div ref={knob} className="size-12 rounded-full bg-frost/80" /></div>
-      </div>
+      <Stick className="bottom-10 left-10 border-2 border-frost/60" walk={walk} stop={stop} />
       {h.alive && <>
         <Key slot="main" icon={h.melee ? 'blade' : 'gun'} label="Fire" {...hold(Btn.fire)} />
         {h.melee ? <Key key="cleave" slot="diag" icon="heavy" label="Cleave" {...hold(Btn.aim)} /> : <Key key="aim" slot="diag" icon="aim" label="Aim" {...toggle(Btn.aim)} />}

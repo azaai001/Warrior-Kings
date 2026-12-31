@@ -6,7 +6,7 @@ import { defaultLoadout, sanitizeLoadout, type Loadout } from '../sim/weapons';
 import { levelFor } from '../sim/progression';
 
 export type Quality = 'low' | 'medium' | 'high';
-export interface Settings { quality: Quality; volume: number; /** Spoken lines, on top of the main volume. */ voice: number; /** The theme, on top of the main volume. */ music: number; /** Show the way to the next goal. */ guide: boolean; /** Over the shoulder, or through the fighter's own eyes. */ view: 'third' | 'first'; sensitivity: number; fov: number; brightness: number; invertY: boolean; name: string }
+export interface Settings { quality: Quality; volume: number; /** Spoken lines, on top of the main volume. */ voice: number; /** The theme, on top of the main volume. */ music: number; /** Show the way to the next goal. */ guide: boolean; /** Over the shoulder, or through the fighter's own eyes. */ view: 'third' | 'first'; sensitivity: number; /** How fast a finger turns the view. */ touchLook: number; fov: number; brightness: number; invertY: boolean; name: string }
 export interface Career { xp: number; kills: number; deaths: number; wins: number; matches: number; headshots: number }
 
 export interface Hud {
@@ -42,7 +42,7 @@ interface State {
 const KEY = 'warrior-kings:v1';
 // Phones start on low graphics; the setting can be raised.
 const defaults = {
-  settings: { quality: isTouch() ? 'low' : 'medium', volume: 0.7, voice: 1, music: 0.6, guide: true, view: 'third', sensitivity: 1, fov: 78, brightness: 1, invertY: false, name: '' } as Settings,
+  settings: { quality: isTouch() ? 'low' : 'medium', volume: 0.7, voice: 1, music: 0.6, guide: true, view: 'third', sensitivity: 1, touchLook: 1, fov: 78, brightness: 1, invertY: false, name: '' } as Settings,
   career: { xp: 0, kills: 0, deaths: 0, wins: 0, matches: 0, headshots: 0 } as Career,
   loadout: defaultLoadout(),
 };
@@ -52,6 +52,8 @@ function restore(): typeof defaults {
     const career = { ...defaults.career, ...raw.career };
     // Older versions saved a quality that the game had lowered by itself. Ask such players' computers again, once.
     if (!raw.v && raw.settings && !isTouch()) raw.settings.quality = raw.settings.quality === 'high' ? 'high' : 'medium';
+    // Fingers used to share the mouse's setting: keep what a player had chosen.
+    if (raw.settings) raw.settings.touchLook ??= raw.settings.sensitivity ?? 1;
     return { settings: { ...defaults.settings, ...raw.settings }, career, loadout: sanitizeLoadout(raw.loadout, levelFor(career.xp)) };
   } catch { return defaults; }
 }

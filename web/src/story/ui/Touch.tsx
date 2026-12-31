@@ -1,7 +1,7 @@
 'use client';
-import { useEffect, useRef, useSyncExternalStore, type PointerEvent as PE } from 'react';
-import { at } from '@/lib/mobile';
-import { Icon, Key, useLook } from '@/ui/Keys';
+import { useEffect, useSyncExternalStore } from 'react';
+import { useGame } from '@/game/client/store';
+import { Icon, Key, Stick, useLook } from '@/ui/Keys';
 import { ctl } from '../input';
 import type { Hud } from '../store';
 
@@ -10,22 +10,18 @@ export const useCoarse = () => useSyncExternalStore((f) => { const m = query(); 
 
 /** Left thumb walks, right thumb looks, also while it holds Attack. Push the stick to its edge to run. */
 export function Touch({ h }: { h: Hud }) {
-  const stick = useRef<{ id: number; x: number; y: number } | null>(null), knob = useRef<HTMLDivElement>(null), look = useLook((x, y) => ctl.input?.look(x, y));
+  const look = useLook((x, y) => ctl.input?.look(x, y, useGame.getState().settings.touchLook));
   useEffect(() => () => { ctl.input?.clear(); }, []); // a thumb may still be down when a scene interrupts
-  const walk = (e: PE) => {
-    const s = stick.current, t = ctl.input?.touch; if (!s || s.id !== e.pointerId || !t) return;
-    const p = at(e), x = (p.x - s.x) / 55, y = (p.y - s.y) / 55, n = Math.hypot(x, y), k = n > 1 ? 1 / n : 1;
+  const walk = (x: number, y: number) => {
+    const t = ctl.input?.touch, n = Math.hypot(x, y), k = n > 1 ? 1 / n : 1; if (!t) return;
     t.strafe = x * k; t.forward = -y * k; t.sprint = n > 1.15;
-    if (knob.current) knob.current.style.transform = `translate(${x * k * 38}px, ${y * k * 38}px)`;
   };
-  const stop = (e: PE) => { if (stick.current?.id !== e.pointerId) return; stick.current = null; const t = ctl.input?.touch; if (t) { t.strafe = t.forward = 0; t.sprint = false; } if (knob.current) knob.current.style.transform = ''; };
+  const stop = () => { const t = ctl.input?.touch; if (t) { t.strafe = t.forward = 0; t.sprint = false; } };
   const attack = (on: boolean) => { if (ctl.input) ctl.input.touch.attack = on; };
   const tap = (press: string) => () => ctl.input?.tap(press), blade = h.weapon === 'ada' || h.weapon === 'eben', gun = h.weapon === 'rifle' || h.weapon === 'assault';
   return <div className="controls" onContextMenu={(e) => e.preventDefault()}>
     <div className="pointer-events-auto absolute inset-y-0 right-0 w-1/2 touch-none" onPointerDown={look.down} onPointerMove={look.move} onPointerUp={(e) => look.up(e.pointerId)} onPointerCancel={(e) => look.up(e.pointerId)} />
-    <div className="pointer-events-auto absolute bottom-0 left-0 h-3/5 w-2/5 touch-none" onPointerDown={(e) => { if (stick.current) return; stick.current = { id: e.pointerId, ...at(e) }; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={walk} onPointerUp={stop} onPointerCancel={stop}>
-      <div className="absolute bottom-8 left-6 grid size-28 place-items-center rounded-full border border-frost/40 bg-night/40"><div ref={knob} className="size-12 rounded-full bg-frost/55" /></div>
-    </div>
+    <Stick className="bottom-8 left-6 border border-frost/40" walk={walk} stop={stop} />
     {!h.ghost && <>
       {h.arms.length > 0 && <Key slot="main" icon={h.reload > 0 ? 'reload' : gun ? 'gun' : 'blade'} label={h.reload > 0 ? 'Reloading' : 'Attack'} look={look} press={() => attack(true)} release={() => attack(false)} note={h.weapon === 'assault' ? h.mag : undefined} />}
       <Key slot="side" icon="dodge" label="Dodge" look={look} press={tap('dodge')} />

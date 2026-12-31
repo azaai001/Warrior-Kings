@@ -33,13 +33,13 @@ const relock = () => { const s = useStory.getState(); if (s.screen === 'playing'
 const open = (i: number, done: string[]) => i === 0 || done.includes(CHAPTERS[i - 1].id) || done.includes(CHAPTERS[i].id);
 
 function Settings() {
-  const s = useGame((g) => g.settings), put = (p: Partial<typeof s>) => { useGame.getState().set({ settings: { ...s, ...p } }); persist(); if (p.volume !== undefined) sound.volume(p.volume); if (p.music !== undefined) tune(); if (p.voice !== undefined) sound.speaking(p.voice); };
+  const coarse = useCoarse(), s = useGame((g) => g.settings), put = (p: Partial<typeof s>) => { useGame.getState().set({ settings: { ...s, ...p } }); persist(); if (p.volume !== undefined) sound.volume(p.volume); if (p.music !== undefined) tune(); if (p.voice !== undefined) sound.speaking(p.voice); };
   return <div className="grid max-w-md gap-5">
     <label className="grid gap-1">Brightness<input type="range" min={0.6} max={2} step={0.05} value={s.brightness} onChange={(e) => put({ brightness: +e.target.value })} /></label>
     <label className="grid gap-1">Volume<input type="range" min={0} max={1} step={0.05} value={s.volume} onChange={(e) => put({ volume: +e.target.value })} /></label>
     <label className="grid gap-1">Music<input type="range" min={0} max={1} step={0.05} value={s.music} onChange={(e) => put({ music: +e.target.value })} /></label>
     <label className="grid gap-1">Voices<input type="range" min={0} max={1} step={0.05} value={s.voice} onChange={(e) => put({ voice: +e.target.value })} /></label>
-    <label className="grid gap-1">Mouse speed<input type="range" min={0.3} max={2.5} step={0.1} value={s.sensitivity} onChange={(e) => put({ sensitivity: +e.target.value })} /></label>
+    <label className="grid gap-1">{coarse ? 'Touch look speed' : 'Mouse speed'}<input type="range" min={0.3} max={2.5} step={0.1} value={coarse ? s.touchLook : s.sensitivity} onChange={(e) => put(coarse ? { touchLook: +e.target.value } : { sensitivity: +e.target.value })} /></label>
     <label className="flex items-center gap-3"><input type="checkbox" className="size-5 accent-ember" checked={s.invertY} onChange={(e) => put({ invertY: e.target.checked })} />Invert up and down</label>
     <label className="flex items-center gap-3"><input type="checkbox" className="size-5 accent-ember" checked={s.guide} onChange={(e) => put({ guide: e.target.checked })} />Show the way to the next goal</label>
     <fieldset><legend className="mb-2">Picture quality</legend><div className="flex gap-2">{(['low', 'medium', 'high'] as const).map((q) => <button key={q} aria-pressed={s.quality === q} onClick={() => put({ quality: q })} className={`min-h-11 px-5 capitalize ${s.quality === q ? 'bg-ember font-bold text-night' : 'bg-slate hover:bg-[#4a271a]'}`}>{q}</button>)}</div></fieldset>

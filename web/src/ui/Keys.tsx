@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, type PointerEvent as PE, type ReactNode } from 'react';
 import { at } from '@/lib/mobile';
+import { push, type Spot } from '@/lib/stick';
 
 const P: Record<string, ReactNode> = {
   blade: <path d="M20 4 9.5 14.5M20 4l-1 5-7.5 7.500M20 4l-5 1-7.5 7.500M6 12l6 6M8.5 15.5 4 20" />,
@@ -32,6 +33,27 @@ export function useLook(turn: (dx: number, dy: number) => void): Look {
     move: (e) => { const l = eye.current; if (l?.id !== e.pointerId) return; const p = at(e); turn((p.x - l.x) * 2.4, (p.y - l.y) * 2.4); l.x = p.x; l.y = p.y; },
     up: (id) => { if (eye.current?.id === id) eye.current = null; },
   };
+}
+
+/** The walking stick. It comes to wherever the thumb lands, follows a thumb that strays too far, and goes home when let go. `walk` gets the push, 1 at the edge. */
+export function Stick({ className, walk, stop }: { /** Where it rests, and its rim. */ className: string; walk: (x: number, y: number) => void; stop: () => void }) {
+  const held = useRef<{ id: number; base: Spot; home: Spot } | null>(null), ring = useRef<HTMLDivElement>(null), knob = useRef<HTMLDivElement>(null);
+  const place = (el: HTMLElement | null, x: number, y: number) => { if (el) el.style.transform = `translate(${x}px, ${y}px)`; };
+  const down = (e: PE) => {
+    if (held.current || !ring.current) return;
+    const r = ring.current.getBoundingClientRect(), home = at({ clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }), base = at(e);
+    held.current = { id: e.pointerId, base, home }; e.currentTarget.setPointerCapture(e.pointerId);
+    place(ring.current, base.x - home.x, base.y - home.y);
+  };
+  const move = (e: PE) => {
+    const s = held.current; if (s?.id !== e.pointerId) return;
+    const p = push(s.base, at(e)), k = 38 / Math.max(1, Math.hypot(p.x, p.y)); s.base = p.base;
+    place(ring.current, s.base.x - s.home.x, s.base.y - s.home.y); place(knob.current, p.x * k, p.y * k); walk(p.x, p.y);
+  };
+  const up = (e: PE) => { if (held.current?.id !== e.pointerId) return; held.current = null; place(ring.current, 0, 0); place(knob.current, 0, 0); stop(); };
+  return <div data-stick className="pointer-events-auto absolute bottom-0 left-0 h-3/5 w-2/5 touch-none" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <div ref={ring} className={`absolute grid size-28 place-items-center rounded-full bg-night/40 ${className}`}><div ref={knob} className="size-12 rounded-full bg-frost/80" /></div>
+  </div>;
 }
 
 /**
