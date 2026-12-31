@@ -14,6 +14,7 @@ next-env.d.ts
 
 # Fab packs for the bot maps and what is made from them: allowed in the game, not in a public repository (see scripts/models/places.mjs)
 /scripts/models/*.zip
+/scripts/models/*.unitypackage
 /scripts/models/*.crdownload
 /scripts/models/*.apk
 /public/assets/models/place_*.glb
@@ -22,4 +23,6 @@ next-env.d.ts
 # The marksman rifle and the gladiator, likewise (see scripts/models/rifle.mjs and champion.mjs)
 /scripts/models/*.fbx
 /public/assets/models/champion.glb
+# The acted motions, likewise (see scripts/models/moves.mjs)
+/public/assets/models/moves.bin
 /public/assets/tex/champion_*

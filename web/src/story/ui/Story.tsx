@@ -79,13 +79,17 @@ const Bar = ({ value, color, label }: { value: number; color: string; label: str
 const Power = ({ k, name, rest, on }: { k: string; name: string; rest: number; on?: number }) => <li className={rest && !on ? 'text-ash' : ''}><b className="mr-2 text-ember">{k}</b>{name}{on ? <b className="ml-2">{on}</b> : rest ? <span className="ml-2">{rest} s</span> : null}</li>;
 
 function Talk({ h }: { h: Hud }) {
-  const skip = () => ctl.input && dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
-  if (h.tell) return <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-night/95 to-transparent px-6 pt-28 pb-14 text-center"><p key={h.lineKey} aria-live="polite" className="mx-auto max-w-3xl font-display text-2xl leading-snug text-balance sm:text-3xl">{h.tell}</p><Next onClick={skip} /></div>;
+  if (h.tell) return <><Next /><div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-night/95 to-transparent px-6 pt-28 pb-14 text-center"><p key={h.lineKey} aria-live="polite" className="mx-auto max-w-3xl font-display text-2xl leading-snug text-balance sm:text-3xl">{h.tell}</p><Hint /></div></>;
   if (!h.line) return null; const [who, text] = h.line;
-  return <div className={`absolute inset-x-0 bottom-0 bg-linear-to-t to-transparent px-6 pt-28 [text-shadow:0_1px_4px_#000] pb-10 sm:pb-12 ${h.choice ? 'from-night/80' : 'from-night via-night/65 via-55%'}`}><div className="mx-auto max-w-3xl"><div className={h.choice ? 'w-fit bg-night/85 px-4 py-2' : ''}><p className="font-display text-xl text-ember">{VOICES[who] ?? who}</p><p aria-live="polite" className={`mt-1 text-2xl leading-snug ${h.choice ? '' : 'min-h-16'}`}>{text}</p></div>
-    {h.choice ? <div className="mt-4 grid gap-2">{h.choice.map((c, i) => <button key={c.text} onClick={() => { if (ctl.input) { ctl.input.choice = i; ctl.input.lock(); } }} className="flex min-h-12 gap-4 transition-colors duration-150 bg-slate/95 px-4 py-2.5 text-left text-xl hover:bg-[#701a0d]"><b className="text-ember">{i + 1}</b>{c.text}</button>)}</div> : <Next onClick={skip} />}</div></div>;
+  return <>{!h.choice && <Next />}<div className={`pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t to-transparent px-6 pt-28 [text-shadow:0_1px_4px_#000] pb-10 sm:pb-12 ${h.choice ? 'from-night/80' : 'from-night via-night/65 via-55%'}`}><div className="mx-auto max-w-3xl"><div className={h.choice ? 'w-fit bg-night/85 px-4 py-2' : ''}><p className="font-display text-xl text-ember">{VOICES[who] ?? who}</p><p aria-live="polite" className={`mt-1 text-2xl leading-snug ${h.choice ? '' : 'min-h-16'}`}>{text}</p></div>
+    {h.choice ? <div className="pointer-events-auto mt-4 grid gap-2">{h.choice.map((c, i) => <button key={c.text} onClick={() => { if (ctl.input) { ctl.input.choice = i; ctl.input.lock(); } }} className="flex min-h-12 gap-4 transition-colors duration-150 bg-slate/95 px-4 py-2.5 text-left text-xl hover:bg-[#701a0d]"><b className="text-ember">{i + 1}</b>{c.text}</button>)}</div> : <Hint />}</div></div></>;
 }
-const Next = ({ onClick }: { onClick: () => void }) => <button onClick={onClick} className="mt-3 min-h-11 text-lg text-frost/85 transition-colors duration-150 hover:text-white">Next <span className="ml-1 text-base pointer-coarse:hidden">(Enter)</span></button>;
+/** The whole screen: a tap or click anywhere goes on. A tap meant for the fight that a scene has just interrupted does not count. */
+function Next() {
+  const since = useRef(0); useEffect(() => { since.current = performance.now(); }, []);
+  return <button aria-label="Next" onMouseDown={(e) => e.preventDefault() /* keeps Enter and Space with the game */} onClick={() => { if (performance.now() - since.current > 350) ctl.input?.tap('next'); }} className="absolute inset-0 touch-manipulation outline-none focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ember" />;
+}
+const Hint = () => <p aria-hidden className="mt-3 text-lg text-frost/85"><span className="pointer-coarse:hidden">Click anywhere or press Enter</span><span className="hidden pointer-coarse:inline">Tap anywhere to continue</span></p>;
 
 function Play() {
   const { hud: h, toast, paused, locked, chapter, run } = useStory(), c = CHAPTERS[chapter], [card, setCard] = useState(true), was = useRef(false), touch = useCoarse();

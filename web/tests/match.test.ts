@@ -54,7 +54,7 @@ describe('weapons', () => {
     a.body.mag[0] = 4;
     m.pushCmd(a, cmd(a, { b: Btn.reload })); m.step();
     for (let i = 0; i < 140; i++) { m.pushCmd(a, cmd(a)); m.step(); }
-    expect(a.body.mag[0]).toBe(30); expect(a.body.reserve[0]).toBe(94);
+    expect(a.body.mag[0]).toBe(30); expect(a.body.reserve[0]).toBe(stats(a.loadout.primary).reserve - 26);
   });
   it('a drawn bow looses an arrow that flies and hits', () => {
     const { m, a, b } = duel('bow');

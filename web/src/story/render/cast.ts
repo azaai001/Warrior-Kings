@@ -7,6 +7,8 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { COMBO, COUNTER, HEAVY, SWING, type Actor, type Weapon } from '../sim/world';
 import { BREECH, MAGAZINE, RELOADS, between, type HandKey } from '@/game/character/moves';
+import { BONES } from '@/game/character/skeleton';
+import { loadMotions, pose as posed, type Down, type Motion, type Motions } from '@/game/character/motion';
 import { loadArmoury } from '@/game/render/armoury';
 import { barrel, gun, type Guns } from './arms';
 import { sameSkin, woundable, Wounds, type Strike } from './gore';
@@ -20,20 +22,20 @@ import { bannerCloth, currentLook, dropBanner, finish, painted } from '@/economy
 import { cosmeticKey } from '@/economy/store';
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
-export interface StoryAssets { warrior: GLTF; eben: THREE.Object3D; heads: Map<string, THREE.Mesh>; beads: THREE.Texture; beadsArm: THREE.Texture; hide: THREE.Texture; env: THREE.Texture; guns: Guns; idia: THREE.BufferGeometry; war: THREE.BufferGeometry }
+export interface StoryAssets { warrior: GLTF; eben: THREE.Object3D; heads: Map<string, THREE.Mesh>; beads: THREE.Texture; beadsArm: THREE.Texture; hide: THREE.Texture; env: THREE.Texture; guns: Guns; /** How people were recorded falling and standing about; missing from a copy without the pack. */ motions: Motions | null; idia: THREE.BufferGeometry; war: THREE.BufferGeometry }
 let pending: Promise<StoryAssets> | undefined;
 export function loadStory(gl: THREE.WebGLRenderer, progress: (p: number) => void) { return (pending ??= load(gl, progress).catch((e) => { pending = undefined; throw e; })); }
 async function load(gl: THREE.WebGLRenderer, progress: (p: number) => void): Promise<StoryAssets> {
   const ktx = new KTX2Loader().setTranscoderPath(`${BASE}/decoders/`).setWorkerLimit(2).detectSupport(gl), draco = new DRACOLoader().setDecoderPath(`${BASE}/decoders/`).setWorkerLimit(2), gltf = new GLTFLoader().setKTX2Loader(ktx).setDRACOLoader(draco);
   let n = 0; const tick = <T,>(v: T) => { progress(++n / 16); return v; }, tex = async (f: string) => { const t = await ktx.loadAsync(`${BASE}/assets/tex/${f}.ktx2`); t.wrapS = t.wrapT = THREE.RepeatWrapping; return tick(t); };
-  const [warrior, eben, heads, beads, beadsArm, hide, earthMap, earthNor, hdr, arsenal, bought, ...skins] = await Promise.all([gltf.loadAsync(`${BASE}/assets/story/warrior.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/eben.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/heads.glb`).then(tick), tex('mail_nor'), tex('mail_arm'), tex('leather_nor'), tex('mud_diff'), tex('mud_nor'), new HDRLoader().loadAsync(`${BASE}/assets/sky/ibl.hdr`).then(tick), gltf.loadAsync(`${BASE}/assets/models/weapons.glb`).then(tick), loadArmoury((u) => gltf.loadAsync(u), (u) => ktx.loadAsync(u), ['ak']), ...['rifle_diff', 'rifle_nor', 'rifle_arm', 'kit_diff', 'kit_nor', 'kit_arm'].map(tex)]);
+  const [warrior, eben, heads, beads, beadsArm, hide, earthMap, earthNor, hdr, arsenal, bought, motions, ...skins] = await Promise.all([gltf.loadAsync(`${BASE}/assets/story/warrior.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/eben.glb`).then(tick), gltf.loadAsync(`${BASE}/assets/story/heads.glb`).then(tick), tex('mail_nor'), tex('mail_arm'), tex('leather_nor'), tex('mud_diff'), tex('mud_nor'), new HDRLoader().loadAsync(`${BASE}/assets/sky/ibl.hdr`).then(tick), gltf.loadAsync(`${BASE}/assets/models/weapons.glb`).then(tick), loadArmoury((u) => gltf.loadAsync(u), (u) => ktx.loadAsync(u), ['ak']), loadMotions(), ...['rifle_diff', 'rifle_nor', 'rifle_arm', 'kit_diff', 'kit_nor', 'kit_arm'].map(tex)]);
   ktx.dispose(); draco.dispose(); await simplifierReady();
   for (const [k, v] of Object.entries({ earthMap, earthNor })) { v.anisotropy = Math.min(2, gl.capabilities.getMaxAnisotropy()); SCANS[k as keyof typeof SCANS].value = v; }
   SCANS.straw.value = strawTexture(); SCANS.straw.value.anisotropy = Math.min(4, gl.capabilities.getMaxAnisotropy());
   const metal = (i: number) => new THREE.MeshStandardMaterial({ map: skins[i], normalMap: skins[i + 1], aoMap: skins[i + 2], roughnessMap: skins[i + 2], metalnessMap: skins[i + 2], roughness: 1, metalness: 1, envMapIntensity: 1.35 });
   const guns: Guns = { geo: new Map(arsenal.scene.children.map((o) => [(o.userData.name ?? o.name) as string, (o as THREE.Mesh).geometry])), rifle: metal(0), kit: metal(3), bought };
   const pm = new THREE.PMREMGenerator(gl); halves(hdr); hdr.mapping = THREE.EquirectangularReflectionMapping; const env = pm.fromEquirectangular(hdr).texture; hdr.dispose(); pm.dispose();
-  return { warrior, eben: eben.scene, heads: new Map(heads.scene.children.map((o) => [o.name, o as THREE.Mesh])), beads, beadsArm, hide, env, guns, idia: idiaMask(), war: warMask() };
+  return { warrior, eben: eben.scene, heads: new Map(heads.scene.children.map((o) => [o.name, o as THREE.Mesh])), beads, beadsArm, hide, env, guns, motions, idia: idiaMask(), war: warMask() };
 }
 
 /** Average light from the upper and the lower half of the surroundings. */
@@ -80,6 +82,13 @@ function carried(clips: THREE.AnimationClip[]): Pose {
   return (across = c.tracks.flatMap((t) => { const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(t.name); if (!/shoulder|arm|hand|weapon|rifle/i.test(nodeName) || propertyName === 'scale') return []; return [{ bone: nodeName, prop: propertyName, v: Array.from(t.values.slice(0, t.getValueSize())) }]; }));
 }
 
+/** The arena's bones, which the recorded motions turn, in this skeleton. */
+const PLAYED = [B.hips, B.s1, B.s3, B.head, B.uL, B.fL, B.hL, B.uR, B.fR, B.hR, B.tL, B.cL, B.pL, B.tR, B.cR, B.pR], acted = posed();
+/** How people without a trade in hand stand about, each in their own way. */
+const MANNERS: readonly Motion[] = ['chat', 'folded', 'stand', 'glad'], AT_EASE = ['folk', 'buyer', 'marketer', 'elderfolk'];
+/** How thick a body is about a joint, so that it lies on the ground and not in it. The feet are measured at the sole. */
+const THICK: Record<string, number> = { [B.hips]: 0.12, [B.s1]: 0.12, [B.s3]: 0.13, [B.head]: 0.05, [B.uL]: 0.08, [B.uR]: 0.08, [B.fL]: 0.05, [B.fR]: 0.05, [B.hL]: 0.04, [B.hR]: 0.04, [B.cL]: 0.07, [B.cR]: 0.07 };
+
 const AX = new THREE.Vector3(), V = new THREE.Vector3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), E0 = new THREE.Euler();
 /** One animated person: follows an Actor from the simulation. */
 /** Dress a material and keep what it already knows about light and wounds. */
@@ -119,7 +128,7 @@ export class Body {
     for (const q of carried(w.a.warrior.animations)) { const b = f.getObjectByName(q.bone); if (b) this.carry.push([b, q.prop === 'position' ? new THREE.Vector3(...q.v) : new THREE.Quaternion(...q.v)]); }
     const bone = (n: string) => main.skeleton.bones[w.bones.indexOf(n)]; this.joints = { hips: bone(B.hips), spine: bone(B.s1), arm: bone(B.uL), fore: bone(B.fL), hand: bone(B.hL) };
     this.palm.set(0.386, 0.82, -0.008).applyMatrix4(main.skeleton.boneInverses[w.bones.indexOf(B.hL)]);
-    litAll(f); f.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh) this.detail.push([m, m.geometry, a.kind === 'hero' ? m.geometry : lighter(m.geometry)]); }); this.gait.phase = drift(a.id * 7.7); for (const [n, q] of this.acts) { this.share.set(n, n === 'Idle' ? 1 : 0); q.play().setEffectiveWeight(n === 'Idle' ? 1 : 0); } this.play('Move', 1, 0); this.acts.get('Idle')!.time = (a.id * 0.77) % 2;
+    this.learn(main.skeleton); litAll(f); f.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh) this.detail.push([m, m.geometry, a.kind === 'hero' ? m.geometry : lighter(m.geometry)]); }); this.gait.phase = drift(a.id * 7.7); for (const [n, q] of this.acts) { this.share.set(n, n === 'Idle' ? 1 : 0); q.play().setEffectiveWeight(n === 'Idle' ? 1 : 0); } this.play('Move', 1, 0); this.acts.get('Idle')!.time = (a.id * 0.77) % 2;
   }
   /** Fix something modelled in body space to a bone. */
   private pin(o: THREE.Object3D, bone: string, sk: THREE.Skeleton) { const i = this.w.bones.indexOf(bone), g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(sk.boneInverses[i]); g.add(o); sk.bones[i].add(g); return g; }
@@ -144,10 +153,10 @@ export class Body {
   private blend = 0; private standing: Clip = 'Idle';
   private hurts: Wounds; private jolt = new THREE.Vector2(); private pooled = false;
   /** A blow lands: mark the body, rock it back, and say where the blood starts. */
-  strike(s: Strike) { const k = Math.min(0.34, 0.1 + s.power * 0.0035) / (this.a.kind === 'champion' ? 2.5 : 1), y = -(this.yaw + Math.PI), c = Math.cos(y), n = Math.sin(y); this.jolt.set((s.dir.x * c + s.dir.z * n) * k, (-s.dir.x * n + s.dir.z * c) * k); return this.hurts.strike(s); }
+  strike(s: Strike) { const k = Math.min(0.34, 0.1 + s.power * 0.0035) / (this.a.kind === 'champion' ? 2.5 : 1), y = -(this.yaw + Math.PI), c = Math.cos(y), n = Math.sin(y); this.jolt.set((s.dir.x * c + s.dir.z * n) * k, (-s.dir.x * n + s.dir.z * c) * k); this.blow = -s.dir.x * n + s.dir.z * c; return this.hurts.strike(s); }
   bloody() { this.hurts.bloody(this.gear[this.a.weapon]); }
   /** Once, when a wounded body has come to rest: where its blood gathers. */
-  rest(): THREE.Vector3 | null { if (this.pooled || this.a.act !== 'dead' || this.tip < 0.93 || !this.hurts.any) return null; this.pooled = true; return this.figure.localToWorld(new THREE.Vector3(0, 1.15, 0)); }
+  rest(): THREE.Vector3 | null { if (this.pooled || this.a.act !== 'dead' || this.tip < 0.93 || !this.hurts.any) return null; this.pooled = true; if (this.down) return this.played[2].bone.getWorldPosition(new THREE.Vector3()); return this.figure.localToWorld(new THREE.Vector3(0, 1.15, 0)); }
   /** The end of the barrel, in the world. */
   muzzle(out: THREE.Vector3) { const k = this.a.weapon, g = this.gear[k]; if ((k === 'assault' || k === 'rifle') && g) { g.updateWorldMatrix(true, false); return g.localToWorld(barrel(k, out)); } const s = Math.sin(this.a.yaw), c = Math.cos(this.a.yaw); return out.set(this.a.x - s * 1.25 + c * 0.2, 1.5, this.a.z - c * 1.25 - s * 0.2); }
   private detail: [THREE.Mesh, THREE.BufferGeometry, THREE.BufferGeometry][] = []; private far = false; private shaded = true;
@@ -197,6 +206,29 @@ export class Body {
     }
     if (mag && k === 'assault') { const out = t > MAGAZINE.out && t < MAGAZINE.in; mag.visible = !(t > MAGAZINE.gone && t < MAGAZINE.fresh); if (out) mag.position.copy(inGun.worldToLocal(hand.localToWorld(P[3].copy(this.palm)))).sub(P[0].set(...MAGAZINE.at)); else mag.position.set(0, 0, 0); }
   }
+  /** Each bone the recorded motions turn: from the pose where limbs hang straight down to how this skeleton was modelled, and for a foot how high it is above its sole. */
+  private played: { bone: THREE.Object3D; from: THREE.Quaternion; thick: number; foot: number }[] = []; private down: Down | null = null; private wasDead = false; private fallen = 0; private ease = 0; private calling = 0; private blow = 0;
+  private learn(sk: THREE.Skeleton) {
+    const i = (n: string) => this.w.bones.indexOf(n), place = (n: string) => new THREE.Vector3().setFromMatrixPosition(sk.boneInverses[i(n)].clone().invert());
+    this.played = PLAYED.map((n, j) => { const limb = ([[B.uL, B.fL], [B.fL, B.hL], [B.uR, B.fR], [B.fR, B.hR], [B.tL, B.cL], [B.cL, B.pL], [B.tR, B.cR], [B.cR, B.pR]] as string[][]).find(([a]) => a === n) ?? (n === B.hL ? [B.fL, B.hL] : n === B.hR ? [B.fR, B.hR] : null), from = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(sk.boneInverses[i(n)].clone().invert()));
+      if (limb) from.premultiply(new THREE.Quaternion().setFromUnitVectors(place(limb[1]).sub(place(limb[0])).normalize(), V.set(0, -1, 0))); const foot = BONES[j].startsWith('foot'); return { bone: sk.bones[i(n)], from, thick: THICK[n] ?? 0, foot: foot ? place(n).y : 0 }; });
+  }
+  /** Lay what was acted over the clips, as far as `k`, with the body on the ground. In a wrapper only from the waist up: the cloth hides no wide stance. */
+  private act(k: number, wrapped = false) {
+    const f = this.figure; this.root.updateWorldMatrix(true, true); const over = f.getWorldQuaternion(new THREE.Quaternion()), base = this.root.getWorldPosition(new THREE.Vector3()).y, size = f.scale.y; let low = Infinity;
+    this.played.forEach(({ bone, from }, i) => { if (wrapped && (i === 0 || i > 9)) return; this.keep(bone); bone.parent!.updateWorldMatrix(true, false); bone.quaternion.slerp(bone.parent!.getWorldQuaternion(Q1).invert().multiply(over).multiply(acted.turn[i]).multiply(from), k); bone.updateMatrixWorld(); }); if (wrapped) return;
+    for (const { bone, from, thick, foot } of this.played) { bone.getWorldPosition(V); if (thick) low = Math.min(low, V.y - thick); else if (foot) { const y = V.y; bone.getWorldQuaternion(Q1).multiply(Q0.copy(from).invert()); for (const z of [-0.06, 0.15]) low = Math.min(low, y + V.set(0, -foot, z).multiplyScalar(size).applyQuaternion(Q1).y); } }
+    const hips = this.joints.hips, at = hips.getWorldPosition(new THREE.Vector3()); at.y += (base - low) * k; at.add(V.set(acted.way[0], 0, acted.way[1]).multiplyScalar(k).applyQuaternion(over)); hips.position.copy(hips.parent!.worldToLocal(at)); hips.updateMatrixWorld(true);
+  }
+  /** Fall as people fall; and with nothing to do, stand as they stand: arms folded, talking with the hands, calling out what is for sale. */
+  private perform(dt: number, v: number) {
+    const m = this.w.a.motions, a = this.a; if (!m) return; if (this.down) { m.down(this.down, this.fallen, acted); this.act(Math.min(1, this.fallen * 9)); return; }
+    const free = a.weapon === 'none' && a.act === 'idle' && v < 0.15 && AT_EASE.includes(a.look); this.calling = free && a.look === 'marketer' && a.gesture > 0.3 ? 3 : Math.max(0, this.calling - dt);
+    this.ease += ((free ? 1 : 0) - this.ease) * Math.min(1, dt * (free ? 3 : 7)); if (this.ease < 0.01) return;
+    const n = a.id * 7.3, way = MANNERS[a.id % MANNERS.length]; m.at(way, this.age * (0.9 + drift(n) * 0.2) + n, acted, true); this.act(this.ease, true);
+    this.shout += ((this.calling > 0 ? 1 : 0) - this.shout) * Math.min(1, dt * 4); if (this.shout > 0.01) { m.at('cheer', this.age + n, acted, true); this.act(this.ease * this.shout, true); }
+  }
+  private shout = 0;
   private age = 0; private head?: THREE.Object3D;
   /** Breathing drifts in pace and heads wander, so a still crowd never moves in step. */
   private live(dt: number, still: boolean) {
@@ -231,12 +263,14 @@ export class Body {
     this.raise(dt);
     const k = this.tip * this.tip * (3 - 2 * this.tip), side = a.id % 2 ? 1 : -1;
     const lean = a.act === 'dodge' ? 0.28 : a.act === 'wind' ? -0.12 - a.tell * 0.1 : a.act === 'swing' && a.strike === 'cross' ? 0.16 : a.act === 'swing' && (a.strike === 'cleave' || a.strike === 'heavy') ? -0.18 : a.act === 'hit' ? Math.sin(Math.min(1, a.t * 5) * Math.PI) * 0.16 * side : 0;
-    this.root.position.set(a.x, 0.12 * k, a.z); this.root.rotation.set(0, this.yaw + Math.PI, 0); const alive = a.act === 'dead' ? 1 - this.tip : 1; this.figure.rotation.set(-side * k * 1.5 + this.gait.pitch * alive, a.act === 'swing' && a.strike === 'cross' ? 0.22 : a.act === 'swing' && a.strike === 'slash' ? -0.12 : 0, lean - this.gait.bank * alive); if (a.act === 'dead' && a.t > 7 && a.kind !== 'hero') this.root.position.y = 0.12 - (a.t - 7) * 0.25;
+    const gone = a.act === 'dead'; if (gone && !this.wasDead && this.w.a.motions) { this.down = this.blow > 0.2 ? 'pitched' : a.id % 5 < 3 ? 'knees' : null; this.fallen = 0; } else if (!gone) { this.down = null; this.blow = 0; } this.wasDead = gone; this.fallen += dt;
+    this.root.position.set(a.x, 0.12 * k, a.z); this.root.rotation.set(0, this.yaw + Math.PI, 0); const alive = a.act === 'dead' ? 1 - this.tip : 1; this.figure.rotation.set(-side * k * 1.5 + this.gait.pitch * alive, a.act === 'swing' && a.strike === 'cross' ? 0.22 : a.act === 'swing' && a.strike === 'slash' ? -0.12 : 0, lean - this.gait.bank * alive); if (a.act === 'dead' && a.t > 7 && a.kind !== 'hero') this.root.position.y = 0.12 - (a.t - 7) * 0.25; if (this.down) { this.figure.rotation.set(0, 0, 0); this.root.position.y = Math.min(0, this.root.position.y - 0.12); }
     this.jolt.multiplyScalar(Math.exp(-7 * dt)); this.figure.rotation.x += this.jolt.y; this.figure.rotation.z -= this.jolt.x; if (this.hurts.any && a.hp >= a.max) this.hurts.heal(); if (a.act !== 'dead') this.pooled = false; this.hurts.update(dt);
     this.strafe(dt, v); this.refill();
     this.live(dt, a.act === 'idle' && v < 0.3);
     if (a.act !== 'dead' && (a.weapon === 'none' || a.weapon === 'eben')) this.relax(a.look === 'emotan' || a.look === 'idia' || a.look === 'buyer' ? 0.2 : 0.13);
     if (a.act !== 'dead' && (a.gesture ?? 0) > 0.08) this.gesture(a.gesture);
+    this.perform(dt, v);
     this.shade(vanish);
   }
   private veil = -1;

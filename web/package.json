@@ -14,6 +14,7 @@
     "assets:m4": "node scripts/models/m4.mjs",
     "assets:rifle": "node scripts/models/rifle.mjs",
     "assets:champion": "node scripts/models/champion.mjs",
+    "assets:moves": "node scripts/models/moves.mjs",
     "assets:places": "node scripts/models/places.mjs",
     "assets:story": "node scripts/build-benin.mjs",
     "assets:castle": "node scripts/build-castle.mjs",

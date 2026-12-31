@@ -1,5 +1,5 @@
 'use client';
-import { useReducer, useState, useSyncExternalStore } from 'react';
+import { useEffect, useReducer, useState, useSyncExternalStore } from 'react';
 import { quit, rt } from '@/game/client/runtime';
 import { useGame, type Hud as H } from '@/game/client/store';
 import { live2d } from '@/game/render/Scene';
@@ -155,7 +155,9 @@ function Announce() {
   return b && <div key={b.key} className="banner absolute top-[29%] w-full text-center" role="status"><p className="font-display text-5xl">{b.title}</p>{b.sub && <p className="text-lg">{b.sub}</p>}</div>;
 }
 
+/** The scores. At the end of a match they wait a moment, so that the winners are seen to cheer. */
 function Board({ over, h }: { over: boolean; h: H }) {
+  const [open, setOpen] = useState(!over); useEffect(() => { const id = setTimeout(() => setOpen(true), 3000); return () => clearTimeout(id); }, []);
   const roster = useGame((s) => s.roster), mode = useGame((s) => s.mode), online = useGame((s) => s.online), teams = MODES[mode].teams;
   const me = roster.find((r) => r.id === h.me), sorted = [...roster].sort((a, b) => b.score - a.score || b.kills - a.kills);
   const leaders = [...roster].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
@@ -165,10 +167,12 @@ function Board({ over, h }: { over: boolean; h: H }) {
       <thead className="text-sm text-ash"><tr><th className="text-left font-normal">Name</th>{['Score', 'Kills', 'Deaths', 'Assists'].map((c) => <th key={c} className="w-16 text-right font-normal">{c}</th>)}</tr></thead>
       <tbody>{rows.map((r) => <tr key={r.id} className={`border-t border-frost/10 ${r.id === h.me ? 'bg-frost/15 font-bold' : ''}`}><td className="py-1">{r.name}{r.bot && <span className="font-normal text-ash"> bot</span>}</td><td className="text-right">{r.score}</td><td className="text-right">{r.kills}</td><td className="text-right">{r.deaths}</td><td className="text-right">{r.assists}</td></tr>)}</tbody></table>
   );
+  const title = <h2 className="font-display text-7xl">{tie ? 'Stalemate' : won ? 'Victory' : 'Defeat'}</h2>;
+  if (!open) return <div className="absolute inset-x-0 top-[12%] grid justify-items-center"><div className={`${PANEL} px-8 py-4`}>{title}</div></div>;
   return (
     <div className="pointer-events-auto absolute inset-0 z-10 grid place-items-center overflow-y-auto bg-night/85 p-4">
       <div className="flex w-full max-w-xl flex-col gap-6">
-        {over && <h2 className="font-display text-7xl">{tie ? 'Stalemate' : won ? 'Victory' : 'Defeat'}</h2>}
+        {over && title}
         {over && <RewardSummary />}
         {teams ? [h.myTeam, 1 - h.myTeam].map((t) => <div key={t}>{table(sorted.filter((r) => r.team === t), TEAM_NAMES[t as 0 | 1], t === h.myTeam ? 'text-ours' : 'text-theirs')}</div>) : table(sorted)}
         {over && <div className="flex flex-wrap items-center gap-5"><button onClick={quit} className="bg-ember px-7 py-3 text-xl font-bold text-night hover:bg-[#f0b75f]">Back to the menu</button><p className="text-ash">{me ? `${me.score} score earned. ` : ''}{online && 'The next match starts shortly.'}</p></div>}

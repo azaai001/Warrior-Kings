@@ -101,7 +101,7 @@ export function followRate(cut: boolean, combat: number) {
 
 export function fieldOfView(opts: { aim: number; sprint: number; tactical: number; combat: number; calm: boolean }) {
   const motion = opts.calm ? 0 : 1;
-  return 62 - opts.aim * 17 + (5.4 * opts.sprint + 3.2 * opts.tactical + 2.1 * opts.combat) * motion;
+  return 62 - opts.aim * 34 + (5.4 * opts.sprint + 3.2 * opts.tactical + 2.1 * opts.combat) * motion;
 }
 
 export function combatBlend(foes: number, swinging: boolean) {

@@ -6,6 +6,7 @@ import { finish } from '../../economy/dress';
 import { WEAPONS } from '../sim/weapons';
 import type { GunLoadout, Loadout } from '../sim/weapons';
 import { BOLT, BOLT_TIME, BROKEN, CYLINDER, HINGE, MAGAZINE, RELOADS, SHELLS, BOX, STANAG, between, dropped, pumped, swung, contactOf, landing, stanceOf, step, type Drill, type HandKey } from './moves';
+import { pose, type Down, type Motion, type Motions } from './motion';
 import { BONES, type Bone } from './skeleton';
 
 /** Beyond this distance a fighter uses the lighter mesh. */
@@ -20,6 +21,12 @@ const UP = V(0, 1, 0), t1 = V(), t2 = V(), t3 = V(), t4 = V(), mat = new THREE.M
 
 /** Where a player's own view sits against the modelled eyes: a little up and forward, so broad shoulders and their armour stay out of the sights. */
 const PERCH = V(0, 0.17, 0.07);
+
+/** How thick the body is about each joint: what keeps it out of the ground when it lies there. Feet stand on their soles, see `ankle`. */
+const THICK: Partial<Record<Bone, number>> = { hips: 0.12, spine: 0.12, chest: 0.13, head: 0.05, armL: 0.08, armR: 0.08, foreL: 0.05, foreR: 0.05, handL: 0.04, handR: 0.04, shinL: 0.07, shinR: 0.07 };
+/** What the winners do, one after another, and the losers. */
+const GLAD: readonly Motion[] = ['cheer', 'pump'], SORRY: readonly Motion[] = ['grieve'];
+const acted = pose();
 
 const same = (a: GunLoadout, l: Loadout) => [l.primary, l.secondary].some((b) => a.id === b.id && a.optic === b.optic && a.barrel === b.barrel && a.magazine === b.magazine);
 
@@ -42,8 +49,8 @@ export class Rig {
   /** Standing, the feet keep their ground while the body turns above them, then step round. */
   private feet = 0; private pace = 9; private heading?: number; private spin = 0; private bank = 0; private halt = 9; private going = false; private drop = { depth: 0, time: 0.36 };
 
-  /** `blade` recolours the ada, for the player's own cosmetics. */
-  constructor(private model: FighterModel, private parts: WeaponParts, private blade: string | null = null) {
+  /** `blade` recolours the ada, for the player's own cosmetics. Without `motions` a fighter topples stiffly and takes victory and defeat alike. */
+  constructor(private model: FighterModel, private parts: WeaponParts, private blade: string | null = null, private motions: Motions | null = null) {
     this.mesh = new THREE.SkinnedMesh(model.near, model.materials);
     for (const b of BONES) { this.bones[b] = new THREE.Bone(); const p = PARENT[b]; if (p) this.bones[p].add(this.bones[b]); }
     for (const b of BONES) { const p = PARENT[b]; this.bones[b].position.copy(model.frame.joints[b]); if (p) this.bones[b].position.sub(model.frame.joints[p]); }
@@ -71,6 +78,22 @@ export class Rig {
   }
   /** Which side the last blow came from, seen by this fighter: to the left, and to the front. The body is thrown the other way. */
   private blow: [number, number] = [0, 1];
+  /** How the round ended for this fighter, while there is nothing left to do but show it. */
+  mood: 'won' | 'lost' | null = null;
+  private down: Down | null = null; private fallen = 0; private show = 0; private played = 0; private turnOf = Math.floor(Math.random() * 4);
+  /** Lay what was acted over the pose, as far as `k`, with the body on the ground and the gun still in the hand that held it. */
+  private act(k: number) {
+    const { pos, rot } = this, { joints, arm, leg, ankle, handed } = { ...this.model.frame, handed: this.weapon!.bow ? 'handL' : 'handR' } as const, g = this.weapon!.group;
+    const held = q3.copy(rot[handed]).invert(), at = g.position.clone().sub(pos[handed]).applyQuaternion(held), as = held.clone().multiply(g.quaternion);
+    BONES.forEach((b, i) => rot[b].slerp(acted.turn[i], k)); pos.hips.x += (acted.way[0] - pos.hips.x) * k; pos.hips.z += (acted.way[1] - pos.hips.z) * k;
+    let low = Infinity;
+    for (const b of BONES) {
+      const p = PARENT[b]; if (p) { const long = b.startsWith('fore') ? arm[0] : b.startsWith('hand') ? arm[1] : b.startsWith('shin') ? leg[0] : b.startsWith('foot') ? leg[1] : 0; if (long) pos[b].set(0, -long, 0); else pos[b].copy(joints[b]).sub(joints[p]); pos[b].applyQuaternion(rot[p]).add(pos[p]); }
+      if (b.startsWith('foot')) { for (const z of [-0.06, 0.15]) low = Math.min(low, pos[b].y + t1.set(0, -ankle, z).applyQuaternion(rot[b]).y); } else if (THICK[b]) low = Math.min(low, pos[b].y - THICK[b]);
+    }
+    const lift = -low * k; for (const b of BONES) pos[b].y += lift;
+    g.quaternion.copy(rot[handed]).multiply(as); g.position.copy(at.applyQuaternion(rot[handed]).add(pos[handed])); g.updateMatrix();
+  }
   /** The left arm throws. */
   toss() { this.throwT = 0; }
   private throwT = 9;
@@ -142,6 +165,7 @@ export class Rig {
     }
     this.loadK = damp(this.loadK, drilling ? 1 : 0, 22, dt); this.bolt += dt; this.draw = damp(this.draw, 0, 9, dt);
     this.dead = p.alive ? 0 : Math.min(1, this.dead + dt * 1.7);
+    if (p.alive) { this.down = null; this.fallen = 0; } else { if (!this.lag && this.motions) this.down = this.blow[1] < -0.2 ? 'pitched' : Math.random() < 0.55 ? 'knees' : null; if (!this.lag && this.motions && !this.down) this.fall = -1; this.fallen += dt; } // from the front, thrown back or brought to the knees
     if (p.alive && this.lag) { this.lag = 0; this.fall = Math.random() < 0.5 ? 1 : -1; }
     if (!p.alive) this.lag = 1;
     this.throwT += dt;
@@ -186,9 +210,10 @@ export class Rig {
     // A walk rises over the planted leg; a run sinks onto it and floats between.
     this.bob = move * beat * (0.017 * (1 - run) - (0.02 + 0.004 * this.run) * run);
     const still = (1 - move) * (1 - this.dead), breath = Math.sin(clock * 1.55 + this.fall * 2) * still, shift = Math.sin(clock * 0.43 + this.fall) * still;
-    const lean = this.run * 0.2 + clamp(this.vz * 0.02, -0.08, 0.1) + push - this.slide * 0.5 + crouch * 0.35, open = 1 - this.run;
+    // Crouched, the hips stay well off the ground and the body leans over them, on one knee when still: the head is as low as if it sat, which is where a hit is looked for.
+    const squat = 1 - this.slide, lean = this.run * 0.2 + clamp(this.vz * 0.02, -0.08, 0.1) + push - this.slide * 0.5 + crouch * (0.35 + 0.6 * squat), open = 1 - this.run;
     const gait = this.gait * move, set = 0.28 * face * open * (1 - move * 0.6);
-    pos.hips.set((0.02 - 0.008 * run) * over * move + shift * 0.018, hips - crouch * 0.88 + this.slide * 0.02 + this.bob - move * (0.02 + 0.012 * run) - this.air * 0.03, -crouch * 0.12 - this.slide * 0.1);
+    pos.hips.set((0.02 - 0.008 * run) * over * move + shift * 0.018, hips - crouch * (0.88 - 0.19 * squat) + this.slide * 0.02 + this.bob - move * (0.02 + 0.012 * run) - this.air * 0.03, -crouch * (0.12 + 0.24 * squat) - this.slide * 0.1);
     rot.hips.setFromEuler(e1.set(lean * 0.4, set + this.turn + this.feet * 0.6 - wave * (0.1 + 0.08 * run) * gait, -this.vx * 0.012 + over * 0.045 * move + shift * 0.02, 'YXZ'));
     const child = (b: Bone, p0: Bone) => pos[b].copy(joints[b]).sub(joints[p0]).applyQuaternion(rot[p0]).add(pos[p0]);
     child('spine', 'hips'); rot.spine.setFromEuler(e1.set(lean * 0.8 - p.pitch * 0.25 + breath * 0.006, 0.3 * face * open + this.turn * 0.45 + this.feet * 0.25, -over * 0.02 * move - veer * 0.6, 'YXZ'));
@@ -205,7 +230,7 @@ export class Rig {
       let toe = q.pitch * roll * move, y = ankle + q.lift * move * (roll > 0.4 ? 1 : 0.55);
       // Turning on the spot, first one foot steps and then the other.
       const lifted = this.pace < 0.42 ? Math.max(0, Math.sin((this.pace / 0.42) * TAU) * (Math.sign(this.feet || 1) * side)) : 0; y += lifted * 0.06 * (1 - move); if (this.halt < 0.28 && side === trail) y += Math.sin((this.halt / 0.28) * Math.PI) * 0.09 * (1 - this.air);
-      const foot = V(side * wide + dx * along, 0, (side > 0 ? 0.11 : -0.12) * (1 - move) + dz * along - crouch * 0.05 + side * crouch * 0.3 * (1 - move));
+      const foot = V(side * wide + dx * along, 0, (side > 0 ? 0.11 : -0.12) * (1 - move) + dz * along - crouch * (0.05 + 0.1 * squat * move) + crouch * (side > 0 ? 0.24 : -0.62) * (1 - move));
       // The foot rolls over its ball to push off, and over its heel as it lands.
       y += toe > 0 ? Math.sin(toe) * 0.14 : Math.sin(-toe) * 0.05; if (toe > 0) foot.z += (1 - Math.cos(toe)) * 0.14 * Math.sign(this.gait);
       foot.y = y; foot.applyAxisAngle(UP, this.feet);
@@ -304,6 +329,15 @@ export class Rig {
     if (w.barrels) { const a = drill === BROKEN ? -dropped(T0) : 0, [y, z] = HINGE; w.barrels.rotation.x = a; w.barrels.position.set(0, y - y * Math.cos(a) + z * Math.sin(a), z - y * Math.sin(a) - z * Math.cos(a)); }
     if (w.magazine && !drill) { w.magazine.position.set(0, 0, 0); w.magazine.visible = true; }
 
+    // ---- what was acted: going down, and how the end of a round is taken
+    const idle = this.mood && this.motions && p.alive && !this.first && p.grounded && speed < 0.4 && this.hot === 0 && !drilling && p.ads < 0.2 && p.swing < 0 && p.stance === 0; this.show = damp(this.show, idle ? 1 : 0, idle ? 5 : 12, dt);
+    if (this.down) { this.motions!.down(this.down, this.fallen, acted); this.act(Math.min(1, this.fallen * 9)); }
+    else if (this.show > 0.01 && this.motions) {
+      const list = this.mood === 'lost' ? SORRY : GLAD, now = list[this.turnOf % list.length], long = this.motions.length(now); this.played += dt; this.motions.at(now, this.played, acted, list === SORRY);
+      acted.way[0] = acted.way[1] = 0; this.act(this.show * (list === SORRY ? 1 : THREE.MathUtils.smoothstep(this.played, 0, 0.3) * (1 - THREE.MathUtils.smoothstep(this.played, long - 0.35, long))));
+      if (list === GLAD && this.played > long) { this.played = 0; this.turnOf++; }
+    } else this.played = 0;
+
     this.bones.head.scale.setScalar(this.first && p.alive ? 0.001 : 1);
     // ---- write bones as parent-relative rotations
     for (const b of BONES) {
@@ -313,7 +347,8 @@ export class Rig {
 
     this.root.position.set(p.x, p.y, p.z);
     this.root.rotation.set(0, heading, -this.bank * (1 - this.dead));
-    if (this.dead > 0) { // buckle, then topple
+    if (this.down) g.visible = this.fallen < (this.down === 'knees' ? 0.85 : 0.6);
+    else if (this.dead > 0) { // buckle, then topple
       const k = this.dead * this.dead * (3 - 2 * this.dead), a = k * 1.5 * this.fall;
       this.root.rotateX(a);
       this.root.position.y += 0.13 * k;

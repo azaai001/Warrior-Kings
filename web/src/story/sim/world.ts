@@ -64,7 +64,7 @@ export const VANISH = 3, PAUSE = 5;
 export { SWING, SWING_HIT, COMBO, HEAVY, COUNTER, DODGE_TIME, DODGE_IFRAME } from './combat';
 export { cameraClear, combatBlend, fieldOfView, followRate, lockTarget, spring } from './camera';
 /** Old assault rifle: faster and lighter than the single-shot rifle, with a box magazine. 0.08 s is 5 ticks, 720 rounds a minute. */
-export const ASSAULT = { mag: 30, reserve: 120, interval: 0.08, reload: 1.85, damage: 18, head: 36, range: 78 };
+export const ASSAULT = { mag: 30, reserve: 500, interval: 0.08, reload: 1.85, damage: 18, head: 36, range: 78 };
 const REST = { vanish: 10, pause: 20, horn: 12 };
 const wrap = (a: number) => atan2(sin(a), cos(a));
 /** Yaw 0 looks along -Z (north), like the camera. */

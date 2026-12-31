@@ -174,6 +174,14 @@ steel and sand-coloured polymer. The champion, one in three of Benin's fighters 
 his clay skin is made brown there. Both are ignored by git until their licences are known, and must be on the computer that builds the live site. Without them
 the rifle is drawn as the older repeater and the champion as a warrior.
 
+### Acted motions
+
+`npm run assets:moves` (needs Blender 4.5) takes the falls, cheers and ways of standing about from two packs in `scripts/models`, Combat Essentials (`combat_essentials*.zip`)
+and Basic Motions (`animation_pack_basic*.unitypackage`), and writes `public/assets/models/moves.bin`. In the arena the fallen pitch forward or go down on their knees, and
+when a round is decided the winners cheer and the losers hang their heads; in the story people fall the same way, and townsfolk talk with their hands, fold their arms and
+call out their wares. It is drawing only: `src/game/character/motion.ts` plays it, and neither simulation knows of it. The packs came without a licence, so they and the file
+are ignored by git, and must be on the computer that builds the live site. Without the file the dead topple stiffly and nobody cheers.
+
 ### Fab packs for the maps
 
 The town is built from "Slum Alley" and the castle from "Medieval Castle", both by Atlas Kits, with vehicles and tents from "Military Free" and stones from "Free

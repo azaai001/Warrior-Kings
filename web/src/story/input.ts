@@ -30,7 +30,9 @@ export class StoryInput {
     const lock = () => { const on2 = document.pointerLockElement === el, s = useStory.getState(); s.set({ locked: on2 }); if (!on2 && s.screen === 'playing' && !s.hud?.choice && !s.paused) this.pause(true); };
     document.addEventListener('pointerlockchange', lock); this.off.push(() => document.removeEventListener('pointerlockchange', lock));
   }
-  look(dx: number, dy: number, speed = useGame.getState().settings.sensitivity) { const { invertY } = useGame.getState().settings, k = 0.0022 * speed; this.yaw -= dx * k; this.pitch = Math.max(-0.95, Math.min(0.7, this.pitch - dy * k * (invertY ? -1 : 1))); }
+  /** How much nearer aiming brings things: looking about slows by as much. */
+  zoom = 1;
+  look(dx: number, dy: number, speed = useGame.getState().settings.sensitivity) { const { invertY } = useGame.getState().settings, k = (0.0022 * speed) / this.zoom; this.yaw -= dx * k; this.pitch = Math.max(-0.95, Math.min(0.7, this.pitch - dy * k * (invertY ? -1 : 1))); }
   tap(press: string) { this.press.push(press); }
   pause(on: boolean) { this.clear(); useStory.getState().set({ paused: on }); if (!on) this.lock(); else if (document.pointerLockElement) document.exitPointerLock(); }
   lock() { if (matchMedia('(pointer: coarse)').matches) return; try { const p = this.el.requestPointerLock() as unknown as Promise<void> | undefined; p?.catch(() => {}); } catch { /* not available: dragging still works */ } }

@@ -43,6 +43,9 @@ export const EXPOSURE = 1.12;
 const TEAM_COLOURS = ['#7fa8dc', '#d2553f'];
 let key = 0;
 
+/** Once a round or the match is decided, how each side takes it. A draw pleases nobody and grieves nobody. */
+const moodOf = (snap: { phase: number; winner: number | null }, team: number) => (snap.phase !== PHASE.roundEnd && snap.phase !== PHASE.over) || snap.winner === null || snap.winner < 0 ? null : team === snap.winner ? 'won' as const : 'lost' as const;
+
 const AHEAD = new THREE.Vector3();
 export function Scene({ assets }: { assets: Assets }) {
   const { gl, scene, camera, size } = useThree();
@@ -115,8 +118,8 @@ export function Scene({ assets }: { assets: Assets }) {
       const foe = !teams || p.team !== mine, look = `${p.side}${foe}${foe ? '' : cosmeticKey()}`;
       let r = l.rigs.get(p.id);
       if (r && r.look !== look) { r.rig.dispose(); r = undefined; }
-      if (!r) { r = { rig: new Rig(kit.models.fighter(lookFor(p.side, p.id), p.id, foe ? 'foe' : 'mate'), kit.parts), look, step: 0 }; l.rigs.set(p.id, r); l.group.add(r.rig.root); }
-      r.rig.armour(p.plate, breastplate);
+      if (!r) { r = { rig: new Rig(kit.models.fighter(lookFor(p.side, p.id), p.id, foe ? 'foe' : 'mate'), kit.parts, null, assets.motions), look, step: 0 }; l.rigs.set(p.id, r); l.group.add(r.rig.root); }
+      r.rig.mood = moodOf(snap, p.team); r.rig.armour(p.plate, breastplate);
       r.rig.update(p, dt, Math.hypot(p.x - b.x, p.z - b.z) / input.zoom);
       // Bodies do not block each other, so never draw one from the inside.
       r.rig.root.visible = Math.hypot(p.x - b.x, p.z - b.z) > 0.6 || Math.abs(p.y - b.y) > 1.8;
@@ -142,7 +145,7 @@ export function Scene({ assets }: { assets: Assets }) {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; if (b.grounded && !l.stood) l.landed = 0; l.stood = b.grounded; l.landed += dt; l.tilt = spring(l.tilt, alive && !scoped && !calm ? -(b.vx * Math.cos(input.yaw) - b.vz * Math.sin(input.yaw)) * 0.0022 * (1 - ads * 0.7) : 0, dt, 7);
     cam.rotation.z += l.tilt; if (!scoped && !calm && alive) cam.position.y += (b.grounded ? Math.cos((l.steps / (speed > 5 ? 2.1 : 1.7)) * Math.PI * 2) * 0.004 * Math.min(1, speed / 4) * (1 + l.sprint) * (1 - ads * 0.8) : 0) - (l.landed < 0.3 ? Math.sin((l.landed / 0.3) * Math.PI) * 0.05 : 0);
     lens.set(0, 4, 0.8 * l.dead); // an aimed picture stays sharp to its edges
-    const zoom = scoped ? w.zoom : 1 + (Math.max(1, w.zoom * 0.9) - 1) * ads;
+    const zoom = scoped ? w.zoom : 1 + (w.zoom - 1) * ads;
     input.zoom = zoom;
     const wide = fieldOfView({ aim: 0, sprint: l.sprint, tactical: 0, combat: 0, calm }) + (g.settings.fov - 78) * 0.5 + l.punch;
     fov(cam, (2 * Math.atan(Math.tan((wide * Math.PI) / 360) / zoom) * 180) / Math.PI);
@@ -155,11 +158,11 @@ export function Scene({ assets }: { assets: Assets }) {
       const dressed = cosmeticKey(); let r = l.self;
       if (r && r.look !== dressed) { r.rig.dispose(); dropBanner(l.banner); r = null; }
       if (!r) {
-        const look = currentLook(); r = l.self = { rig: new Rig(kit.models.fighter('asoro', own.id, 'self'), kit.parts, look.ada), look: dressed };
+        const look = currentLook(); r = l.self = { rig: new Rig(kit.models.fighter('asoro', own.id, 'self'), kit.parts, look.ada, assets.motions), look: dressed };
         l.banner = look.banner ? bannerCloth(look.banner) : undefined; if (l.banner) { l.banner.material = fading(l.banner.material as THREE.MeshStandardMaterial, kit.models.solid); r.rig.pin(l.banner, 'chest'); }
         l.group.add(r.rig.root); l.faceYaw = input.aimYaw; }
       l.faceYaw += Math.atan2(Math.sin(input.aimYaw - l.faceYaw), Math.cos(input.aimYaw - l.faceYaw)) * (1 - Math.exp(-22 * dt)); l.facePitch = spring(l.facePitch, input.aimPitch, dt, 22);
-      r.rig.first = first; r.rig.gear = me.loadout; r.rig.armour(own.plate, breastplate);
+      r.rig.first = first; r.rig.mood = moodOf(snap, own.team); r.rig.gear = me.loadout; r.rig.armour(own.plate, breastplate);
       r.rig.update({ ...own, alive, x: b.x, y: b.y, z: b.z, vx: b.vx, vz: b.vz, eye: b.eye, stance: b.stance, grounded: b.grounded, yaw: l.faceYaw, pitch: l.facePitch, weapon: load.id, ads: b.ads, charge: b.charge, swing: b.swing, cleave: b.cleave, reloading }, dt, 0, reloading ? 1 - b.reloadT / w.reload : -1);
       if (first) { r.rig.under(cam.position, cam.getWorldDirection(AHEAD)); kit.models.solid.value = 1; } else kit.models.solid.value = spring(kit.models.solid.value, solidity([cam.position.x, cam.position.y, cam.position.z], b, input.yaw), dt, 14);
       // Pressed against a wall the camera comes right up to the head; never look at it from the inside.
